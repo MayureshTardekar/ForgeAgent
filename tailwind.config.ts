@@ -57,6 +57,27 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+        // Architecture Diagram Colors
+        frontend: {
+          DEFAULT: "hsl(var(--frontend))",
+          foreground: "hsl(var(--frontend-foreground))",
+          muted: "hsl(var(--frontend-muted))",
+        },
+        backend: {
+          DEFAULT: "hsl(var(--backend))",
+          foreground: "hsl(var(--backend-foreground))",
+          muted: "hsl(var(--backend-muted))",
+        },
+        "ai-layer": {
+          DEFAULT: "hsl(var(--ai-layer))",
+          foreground: "hsl(var(--ai-layer-foreground))",
+          muted: "hsl(var(--ai-layer-muted))",
+        },
+        storage: {
+          DEFAULT: "hsl(var(--storage))",
+          foreground: "hsl(var(--storage-foreground))",
+          muted: "hsl(var(--storage-muted))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
