@@ -27,9 +27,9 @@ const Index = () => {
             AI-Powered Customer Support Chatbot Builder with RAG Technology
           </p>
           <div className="flex flex-wrap justify-center gap-4">
-            <Link to="/architecture">
+            <Link to="/docs">
               <Button size="lg" className="gap-2">
-                View Architecture Diagram
+                View Documentation
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </Link>
