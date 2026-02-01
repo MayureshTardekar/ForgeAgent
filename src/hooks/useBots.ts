@@ -1,0 +1,132 @@
+import { supabase } from '@/integrations/supabase/client';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+
+export interface Bot {
+    id: string;
+    user_id: string;
+    name: string;
+    template_type: string;
+    is_active: boolean | null;
+    created_at: string | null;
+    bot_configs?: {
+        bot_id: string;
+        welcome_message: string | null;
+        primary_color: string | null;
+        personality: string | null;
+    };
+}
+
+// Fetch all bots for the current user
+export function useBots() {
+    return useQuery({
+        queryKey: ['bots'],
+        queryFn: async () => {
+            const { data, error } = await supabase
+                .from('bots')
+                .select(`
+          *,
+          bot_configs (*)
+        `)
+                .order('created_at', { ascending: false });
+
+            if (error) throw error;
+            return data as Bot[];
+        },
+    });
+}
+
+// Create a new bot
+export function useCreateBot() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async (botData: {
+            name: string;
+            template_type: string;
+            welcome_message: string;
+            personality?: string;
+            primary_color?: string;
+        }) => {
+            // Create bot
+            const { data: bot, error: botError } = await supabase
+                .from('bots')
+                .insert({
+                    name: botData.name,
+                    template_type: botData.template_type,
+                    is_active: true,
+                })
+                .select()
+                .single();
+
+            if (botError) throw botError;
+
+            // Create bot config
+            const { error: configError } = await supabase
+                .from('bot_configs')
+                .insert({
+                    bot_id: bot.id,
+                    welcome_message: botData.welcome_message,
+                    personality: botData.personality || 'professional',
+                    primary_color: botData.primary_color || '#6366f1',
+                });
+
+            if (configError) throw configError;
+
+            return bot;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['bots'] });
+            toast.success('Bot created successfully!');
+        },
+        onError: (error: Error) => {
+            toast.error(`Failed to create bot: ${error.message}`);
+        },
+    });
+}
+
+// Toggle bot active status
+export function useToggleBotActive() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async ({ botId, isActive }: { botId: string; isActive: boolean }) => {
+            const { error } = await supabase
+                .from('bots')
+                .update({ is_active: isActive })
+                .eq('id', botId);
+
+            if (error) throw error;
+        },
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: ['bots'] });
+            toast.success(`Bot ${variables.isActive ? 'activated' : 'deactivated'}`);
+        },
+        onError: (error: Error) => {
+            toast.error(`Failed to update bot: ${error.message}`);
+        },
+    });
+}
+
+// Delete a bot
+export function useDeleteBot() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async (botId: string) => {
+            const { error } = await supabase
+                .from('bots')
+                .delete()
+                .eq('id', botId);
+
+            if (error) throw error;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['bots'] });
+            toast.success('Bot deleted successfully');
+        },
+        onError: (error: Error) => {
+            toast.error(`Failed to delete bot: ${error.message}`);
+        },
+    });
+}

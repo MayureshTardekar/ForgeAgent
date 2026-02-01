@@ -1,29 +1,26 @@
-import { useState } from 'react';
-import { Plus, Bot, MessageSquare, FileText, Users } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { StatsCard } from '@/components/dashboard/StatsCard';
 import { BotCard } from '@/components/dashboard/BotCard';
-import { EmptyState } from '@/components/dashboard/EmptyState';
 import { CreateBotDialog } from '@/components/dashboard/CreateBotDialog';
-import { mockBots, mockStats, type TemplateType } from '@/lib/mockData';
-import { toast } from 'sonner';
+import { EmptyState } from '@/components/dashboard/EmptyState';
+import { StatsCard } from '@/components/dashboard/StatsCard';
+import { Button } from '@/components/ui/button';
+import { useBots, useCreateBot, useDeleteBot, useToggleBotActive } from '@/hooks/useBots';
+import type { TemplateType } from '@/lib/mockData';
+import { Bot, FileText, MessageSquare, Plus, Users } from 'lucide-react';
+import { useState } from 'react';
 
 export default function Dashboard() {
-  const [bots, setBots] = useState(mockBots);
+  const { data: bots = [], isLoading } = useBots();
+  const createMutation = useCreateBot();
+  const toggleMutation = useToggleBotActive();
+  const deleteMutation = useDeleteBot();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
   const handleToggleActive = (botId: string, isActive: boolean) => {
-    setBots(prev =>
-      prev.map(bot =>
-        bot.id === botId ? { ...bot, is_active: isActive } : bot
-      )
-    );
-    toast.success(`Bot ${isActive ? 'activated' : 'deactivated'}`);
+    toggleMutation.mutate({ botId, isActive });
   };
 
   const handleDeleteBot = (botId: string) => {
-    setBots(prev => prev.filter(bot => bot.id !== botId));
-    toast.success('Bot deleted');
+    deleteMutation.mutate(botId);
   };
 
   const handleCreateBot = (data: {
@@ -31,23 +28,19 @@ export default function Dashboard() {
     template_type: TemplateType;
     welcome_message: string;
   }) => {
-    const newBot = {
-      id: `bot-${Date.now()}`,
-      user_id: 'mock-user',
-      name: data.name,
-      template_type: data.template_type,
-      is_active: true,
-      created_at: new Date().toISOString(),
-      bot_configs: {
-        bot_id: `bot-${Date.now()}`,
-        welcome_message: data.welcome_message,
-        primary_color: '#6366f1',
-        personality: 'professional'
-      }
-    };
-    setBots(prev => [newBot, ...prev]);
-    toast.success('Bot created successfully!');
+    createMutation.mutate(data, {
+      onSuccess: () => setCreateDialogOpen(false),
+    });
   };
+
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -75,21 +68,21 @@ export default function Dashboard() {
         />
         <StatsCard
           title="Active Conversations"
-          value={mockStats.activeConversations}
+          value={0}
           icon={MessageSquare}
-          trend={{ value: 8, isPositive: true }}
+          description="Coming soon"
         />
         <StatsCard
           title="Documents"
-          value={mockStats.documentsUploaded}
+          value={0}
           icon={FileText}
           description="Across all bots"
         />
         <StatsCard
           title="Pending Handoffs"
-          value={mockStats.pendingHandoffs}
+          value={0}
           icon={Users}
-          description="Awaiting response"
+          description="Coming soon"
         />
       </div>
 

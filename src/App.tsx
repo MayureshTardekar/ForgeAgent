@@ -1,10 +1,12 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'sonner';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import Dashboard from '@/pages/Dashboard';
+import BotDocuments from '@/pages/dashboard/BotDocuments';
+import BotPreview from '@/pages/dashboard/BotPreview';
 import Index from '@/pages/Index';
 import NotFound from '@/pages/NotFound';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { Toaster } from 'sonner';
 
 const queryClient = new QueryClient();
 
@@ -18,9 +20,9 @@ function App() {
             <Route index element={<Dashboard />} />
             {/* Placeholder routes - pages coming in later phases */}
             <Route path="bots" element={<Dashboard />} />
-            <Route path="bots/:id" element={<Dashboard />} />
-            <Route path="bots/:id/preview" element={<Dashboard />} />
-            <Route path="bots/:id/docs" element={<Dashboard />} />
+            <Route path="bots/:id" element={<BotSettings />} />
+            <Route path="bots/:id/preview" element={<BotPreview />} />
+            <Route path="bots/:id/docs" element={<BotDocuments />} />
             <Route path="analytics" element={<Dashboard />} />
             <Route path="documents" element={<Dashboard />} />
             <Route path="handoffs" element={<Dashboard />} />
