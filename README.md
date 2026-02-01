@@ -1,73 +1,284 @@
-# Welcome to your Lovable project
+# 🤖 AgentForge
 
-## Project info
+**AI-Powered No-Code Chatbot Builder**
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+Build, train, and deploy intelligent chatbots for your website in minutes. No coding required.
 
-## How can I edit this code?
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)](https://reactjs.org/)
+[![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com/)
 
-There are several ways of editing your application.
+---
 
-**Use Lovable**
+## ✨ Features
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+### 🎨 **No-Code Bot Builder**
+- 8 pre-built templates (Support, Sales, FAQ, Onboarding, etc.)
+- Drag-and-drop document upload
+- Customizable personality and branding
 
-Changes made via Lovable will be committed automatically to this repo.
+### 🧠 **RAG-Powered Intelligence**
+- Upload PDFs, TXT, and Markdown files
+- Automatic text extraction and embedding
+- Vector similarity search with pgvector
+- Context-aware responses using OpenAI GPT-4
 
-**Use your preferred IDE**
+### 💬 **Embeddable Chat Widget**
+- Beautiful, responsive chat interface
+- One-line embed code (`<script>` tag)
+- Customizable colors and welcome messages
+- Minimize/maximize functionality
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+### 📊 **Analytics Dashboard**
+- Real-time conversation tracking
+- Document processing status
+- Bot performance metrics
+- Human handoff queue
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+### 🔒 **Enterprise-Ready**
+- Row-Level Security (RLS) with Supabase
+- Multi-tenant architecture
+- Role-based access control
+- Secure document storage
 
-Follow these steps:
+---
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+## 🚀 Quick Start
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
+### Prerequisites
 
-# Step 3: Install the necessary dependencies.
-npm i
+- Node.js 18+ and npm
+- Supabase account ([sign up free](https://supabase.com))
+- OpenAI API key ([get one here](https://platform.openai.com/api-keys))
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+### Installation
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/MayureshTardekar/agent-forge.git
+   cd agent-forge
+   ```
+
+2. **Install dependencies**
+   ```bash
+   npm install
+   ```
+
+3. **Set up environment variables**
+   
+   Create a `.env` file in the root directory:
+   ```env
+   VITE_SUPABASE_URL=your_supabase_project_url
+   VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
+   OPENAI_API_KEY=your_openai_api_key
+   ```
+
+4. **Run database migrations**
+   
+   Execute the SQL in `supabase/migrations/initial_schema.sql` in your Supabase SQL Editor.
+
+5. **Start the development server**
+   ```bash
+   npm run dev
+   ```
+
+6. **Open your browser**
+   
+   Navigate to `http://localhost:5173`
+
+---
+
+## 📁 Project Structure
+
+```
+AgentForge/
+├── src/
+│   ├── components/
+│   │   ├── bot/              # Bot settings & embed code
+│   │   ├── chat/             # Chat widget components
+│   │   ├── dashboard/        # Dashboard UI components
+│   │   ├── documents/        # Document upload & management
+│   │   └── layout/           # Layout components (sidebar, header)
+│   ├── hooks/                # React Query hooks
+│   ├── pages/                # Route pages
+│   │   └── dashboard/        # Dashboard sub-pages
+│   ├── integrations/         # Supabase client & types
+│   └── lib/                  # Utilities & mock data
+├── supabase/
+│   ├── functions/            # Edge Functions (serverless API)
+│   │   ├── create-bot/
+│   │   ├── list-bots/
+│   │   ├── delete-bot/
+│   │   ├── upload-document/
+│   │   ├── process-document/
+│   │   └── chat-response/
+│   └── migrations/           # Database schema
+└── public/                   # Static assets
 ```
 
-**Edit a file directly in GitHub**
+---
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## 🛠️ Tech Stack
 
-**Use GitHub Codespaces**
+### Frontend
+- **React 18** - UI framework
+- **TypeScript** - Type safety
+- **Vite** - Build tool
+- **TailwindCSS** - Styling
+- **shadcn/ui** - Component library
+- **React Query** - Data fetching
+- **React Router** - Navigation
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+### Backend
+- **Supabase** - Backend-as-a-Service
+  - PostgreSQL database
+  - Authentication
+  - Storage
+  - Edge Functions (Deno)
+- **pgvector** - Vector similarity search
+- **OpenAI API** - LLM & embeddings
 
-## What technologies are used for this project?
+---
 
-This project is built with:
+## 📚 How It Works
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+### 1. **Create a Bot**
+Users select a template (e.g., Customer Support) and customize the bot's name, personality, and branding.
 
-## How can I deploy this project?
+### 2. **Upload Documents**
+Upload knowledge base documents (PDFs, text files). The system:
+- Extracts text content
+- Splits into chunks
+- Generates embeddings using OpenAI
+- Stores vectors in PostgreSQL with pgvector
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+### 3. **Embed on Website**
+Copy the generated `<script>` tag and paste it into your website's HTML.
 
-## Can I connect a custom domain to my Lovable project?
+### 4. **Chat with Visitors**
+When a visitor asks a question:
+- Query is embedded
+- Similar document chunks are retrieved (vector search)
+- Context + query sent to GPT-4
+- Response displayed in chat widget
 
-Yes, you can!
+---
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## 🔧 Configuration
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+### Bot Templates
+
+AgentForge supports 8 bot templates:
+
+| Template | Use Case |
+|----------|----------|
+| **Customer Support** | Handle customer inquiries and issues |
+| **Sales Assistant** | Lead qualification and product info |
+| **Onboarding Guide** | Guide new users through setup |
+| **FAQ Bot** | Answer frequently asked questions |
+| **Lead Generation** | Capture and qualify leads |
+| **Feedback Collector** | Gather user feedback and surveys |
+| **Appointment Booking** | Schedule appointments and meetings |
+| **Custom Bot** | Build from scratch |
+
+### Personality Options
+- Professional
+- Friendly
+- Formal
+- Casual
+
+---
+
+## 🚢 Deployment
+
+### Deploy to Vercel (Recommended)
+
+1. **Push to GitHub** (already done!)
+2. **Import to Vercel**
+   - Go to [vercel.com](https://vercel.com)
+   - Click "Import Project"
+   - Select your GitHub repo
+3. **Add environment variables**
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+4. **Deploy!**
+
+### Deploy Edge Functions
+
+```bash
+supabase functions deploy create-bot
+supabase functions deploy list-bots
+supabase functions deploy delete-bot
+supabase functions deploy upload-document
+supabase functions deploy process-document
+supabase functions deploy chat-response
+```
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome! Please follow these steps:
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+---
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+---
+
+## 👨‍💻 Author
+
+**Mayuresh Tardekar**
+
+- GitHub: [@MayureshTardekar](https://github.com/MayureshTardekar)
+- Email: mayutardekar1205@gmail.com
+
+---
+
+## 🙏 Acknowledgments
+
+- [Supabase](https://supabase.com) - Backend infrastructure
+- [OpenAI](https://openai.com) - LLM & embeddings
+- [shadcn/ui](https://ui.shadcn.com) - UI components
+- [Lovable](https://lovable.dev) - Development assistance
+
+---
+
+## 📊 Project Status
+
+**Current Version:** 1.0.0 (MVP)
+
+**Completed Features:**
+- ✅ Bot creation & management
+- ✅ Document upload & processing
+- ✅ RAG-powered chat responses
+- ✅ Embeddable chat widget
+- ✅ Dashboard analytics
+
+**Upcoming Features:**
+- 🔄 Authentication & user management
+- 🔄 Advanced analytics
+- 🔄 Human handoff system
+- 🔄 Multi-language support
+- 🔄 Custom branding options
+
+---
+
+## 📞 Support
+
+For support, email mayutardekar1205@gmail.com or open an issue on GitHub.
+
+---
+
+<div align="center">
+  <strong>Built with ❤️ by Mayuresh Tardekar</strong>
+</div>
