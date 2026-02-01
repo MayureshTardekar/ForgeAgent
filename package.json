@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:dev": "vite build --mode development",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -44,7 +45,6 @@
     "date-fns": "^4.1.0",
     "embla-carousel-react": "^8.6.0",
     "input-otp": "^1.4.2",
-    "lovable-tagger": "^1.1.13",
     "lucide-react": "^0.294.0",
     "next-themes": "^0.4.6",
     "react": "^18.2.0",
