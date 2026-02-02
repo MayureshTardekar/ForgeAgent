@@ -17,7 +17,7 @@ export default function BotPreview() {
           *,
           bot_configs (*)
         `)
-        .eq('id', id)
+        .eq('id', id!)
         .single();
 
       if (error) throw error;

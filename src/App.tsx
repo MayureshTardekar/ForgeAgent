@@ -2,6 +2,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import Dashboard from '@/pages/Dashboard';
 import BotDocuments from '@/pages/dashboard/BotDocuments';
 import BotPreview from '@/pages/dashboard/BotPreview';
+import BotSettings from '@/pages/dashboard/BotSettings';
 import Index from '@/pages/Index';
 import NotFound from '@/pages/NotFound';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

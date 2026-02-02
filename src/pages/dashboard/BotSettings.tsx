@@ -19,7 +19,7 @@ export default function BotSettings() {
           *,
           bot_configs (*)
         `)
-        .eq('id', id)
+        .eq('id', id!)
         .single();
 
       if (error) throw error;

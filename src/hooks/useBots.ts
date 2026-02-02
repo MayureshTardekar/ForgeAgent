@@ -48,14 +48,19 @@ export function useCreateBot() {
             personality?: string;
             primary_color?: string;
         }) => {
+            // Get current user
+            const { data: { user }, error: userError } = await supabase.auth.getUser();
+            if (userError || !user) throw new Error('User not authenticated');
+
             // Create bot
             const { data: bot, error: botError } = await supabase
                 .from('bots')
-                .insert({
+                .insert([{
                     name: botData.name,
                     template_type: botData.template_type,
                     is_active: true,
-                })
+                    user_id: user.id,
+                }])
                 .select()
                 .single();
 
