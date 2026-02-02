@@ -1,12 +1,17 @@
+import { CTA } from '@/components/landing/CTA';
+import { Features } from '@/components/landing/Features';
+import { Footer } from '@/components/landing/Footer';
+import { Hero } from '@/components/landing/Hero';
+
 const Index = () => {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold text-foreground">AgentForge</h1>
-        <p className="text-muted-foreground mt-2">Ready to build</p>
-      </div>
-    </div>
-  );
+    return (
+        <div className="min-h-screen">
+            <Hero />
+            <Features />
+            <CTA />
+            <Footer />
+        </div>
+    );
 };
 
 export default Index;
