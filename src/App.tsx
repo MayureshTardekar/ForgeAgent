@@ -1,5 +1,6 @@
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import Dashboard from '@/pages/Dashboard';
+import Analytics from '@/pages/dashboard/Analytics';
 import BotDocuments from '@/pages/dashboard/BotDocuments';
 import BotPreview from '@/pages/dashboard/BotPreview';
 import BotSettings from '@/pages/dashboard/BotSettings';
@@ -19,12 +20,11 @@ function App() {
           <Route path="/" element={<Index />} />
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<Dashboard />} />
-            {/* Placeholder routes - pages coming in later phases */}
             <Route path="bots" element={<Dashboard />} />
             <Route path="bots/:id" element={<BotSettings />} />
             <Route path="bots/:id/preview" element={<BotPreview />} />
             <Route path="bots/:id/docs" element={<BotDocuments />} />
-            <Route path="analytics" element={<Dashboard />} />
+            <Route path="analytics" element={<Analytics />} />
             <Route path="documents" element={<Dashboard />} />
             <Route path="handoffs" element={<Dashboard />} />
             <Route path="settings" element={<Dashboard />} />
