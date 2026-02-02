@@ -22,12 +22,13 @@ interface ChatWidgetProps {
 }
 
 export function ChatWidget({
-  botId,
+  botId: _botId,
   botName = 'AI Assistant',
   welcomeMessage = 'Hello! How can I help you today?',
   primaryColor = '#6366f1',
   onClose,
 }: ChatWidgetProps) {
+  // TODO: Use _botId when connecting to real chat-response Edge Function
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',

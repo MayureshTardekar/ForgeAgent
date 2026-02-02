@@ -249,7 +249,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [Supabase](https://supabase.com) - Backend infrastructure
 - [OpenAI](https://openai.com) - LLM & embeddings
 - [shadcn/ui](https://ui.shadcn.com) - UI components
-- [Lovable](https://lovable.dev) - Development assistance
 
 ---
 
