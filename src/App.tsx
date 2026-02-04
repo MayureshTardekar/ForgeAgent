@@ -1,9 +1,12 @@
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import Auth from '@/pages/Auth';
 import Dashboard from '@/pages/Dashboard';
 import Analytics from '@/pages/dashboard/Analytics';
 import BotDocuments from '@/pages/dashboard/BotDocuments';
 import BotPreview from '@/pages/dashboard/BotPreview';
+import Bots from '@/pages/dashboard/Bots';
 import BotSettings from '@/pages/dashboard/BotSettings';
+import Documents from '@/pages/dashboard/Documents';
 import Index from '@/pages/Index';
 import NotFound from '@/pages/NotFound';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -18,11 +21,14 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
+          <Route path="/auth" element={<Auth />} />
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<Dashboard />} />
+            <Route path="bots" element={<Bots />} />
             <Route path="bots/:id" element={<BotSettings />} />
             <Route path="bots/:id/preview" element={<BotPreview />} />
             <Route path="bots/:id/docs" element={<BotDocuments />} />
+            <Route path="documents" element={<Documents />} />
             
             {/* Additional pages */}
             <Route path="analytics" element={<Analytics />} />
