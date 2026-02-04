@@ -1,7 +1,10 @@
+import { BotConfigForm } from '@/components/bot/BotConfigForm';
+import { BotInfoCard } from '@/components/bot/BotInfoCard';
+import { DomainWhitelist } from '@/components/bot/DomainWhitelist';
 import { EmbedCodeGenerator } from '@/components/bot/EmbedCodeGenerator';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, FileText, Loader2, MessageSquare } from 'lucide-react';
@@ -80,48 +83,32 @@ export default function BotSettings() {
         </Button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Bot Info */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Bot Information</CardTitle>
-            <CardDescription>Basic details about your bot</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <h4 className="text-sm font-medium mb-2">Template Type</h4>
-              <Badge className="capitalize">{bot.template_type}</Badge>
-            </div>
-            <div>
-              <h4 className="text-sm font-medium mb-2">Welcome Message</h4>
-              <p className="text-sm text-muted-foreground">
-                {bot.bot_configs?.welcome_message || 'No welcome message set'}
-              </p>
-            </div>
-            <div>
-              <h4 className="text-sm font-medium mb-2">Personality</h4>
-              <p className="text-sm text-muted-foreground capitalize">
-                {bot.bot_configs?.personality || 'Professional'}
-              </p>
-            </div>
-            <div>
-              <h4 className="text-sm font-medium mb-2">Primary Color</h4>
-              <div className="flex items-center gap-2">
-                <div
-                  className="w-8 h-8 rounded border"
-                  style={{ backgroundColor: bot.bot_configs?.primary_color || '#6366f1' }}
-                />
-                <span className="text-sm font-mono">
-                  {bot.bot_configs?.primary_color || '#6366f1'}
-                </span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      <Tabs defaultValue="overview" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="configuration">Configuration</TabsTrigger>
+          <TabsTrigger value="security">Security</TabsTrigger>
+        </TabsList>
 
-        {/* Embed Code */}
-        <EmbedCodeGenerator botId={bot.id} />
-      </div>
+        <TabsContent value="overview" className="space-y-4">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <BotInfoCard bot={bot} />
+            <EmbedCodeGenerator botId={bot.id} />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="configuration">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <BotConfigForm bot={bot} />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="security">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <DomainWhitelist />
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

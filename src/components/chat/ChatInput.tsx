@@ -27,26 +27,26 @@ export function ChatInput({ onSend, disabled, placeholder = 'Type your message..
   };
 
   return (
-    <div className="flex gap-2 items-end">
+    <div className="relative flex items-end gap-2 p-2 bg-background border-t">
       <Textarea
         value={message}
         onChange={(e) => setMessage(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         disabled={disabled}
-        className="min-h-[60px] max-h-[120px] resize-none"
-        rows={2}
+        className="min-h-[44px] max-h-[120px] resize-none py-3 pr-12 rounded-2xl border-muted-foreground/20 focus-visible:ring-offset-0 focus-visible:ring-1"
+        rows={1}
       />
       <Button
         onClick={handleSend}
         disabled={disabled || !message.trim()}
         size="icon"
-        className="h-[60px] w-[60px] shrink-0"
+        className="absolute right-3 bottom-3 h-8 w-8 rounded-full transition-transform active:scale-95"
       >
         {disabled ? (
-          <Loader2 className="h-5 w-5 animate-spin" />
+          <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
-          <Send className="h-5 w-5" />
+          <Send className="h-4 w-4 ml-0.5" />
         )}
       </Button>
     </div>

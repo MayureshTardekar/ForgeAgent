@@ -1,9 +1,10 @@
+import { BotPreviewConfig } from '@/components/chat/BotPreviewConfig';
 import { ChatWidget } from '@/components/chat/ChatWidget';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
-import { useParams } from 'react-router-dom';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
 
 export default function BotPreview() {
   const { id } = useParams<{ id: string }>();
@@ -44,61 +45,39 @@ export default function BotPreview() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Chat Widget Preview</h1>
-        <p className="text-muted-foreground">
-          Test your bot's chat interface before embedding it on your website
-        </p>
+      <div className="flex items-center gap-4">
+        <Button variant="outline" size="icon" asChild>
+          <Link to={`/dashboard/bots/${id}`}>
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+        </Button>
+        <div>
+          <h1 className="text-3xl font-bold">Chat Widget Preview</h1>
+          <p className="text-muted-foreground">
+            Test your bot's chat interface
+          </p>
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Preview Info */}
-        <Card>
-          <CardHeader>
-            <CardTitle>{bot.name}</CardTitle>
-            <CardDescription>
-              Template: {bot.template_type} • Status: {bot.is_active ? 'Active' : 'Inactive'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <h3 className="font-semibold mb-2">Configuration</h3>
-              <dl className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Welcome Message:</dt>
-                  <dd className="font-medium">{bot.bot_configs?.welcome_message || 'Default'}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Personality:</dt>
-                  <dd className="font-medium capitalize">{bot.bot_configs?.personality || 'Professional'}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Primary Color:</dt>
-                  <dd className="flex items-center gap-2">
-                    <div
-                      className="w-4 h-4 rounded border"
-                      style={{ backgroundColor: bot.bot_configs?.primary_color || '#6366f1' }}
-                    />
-                    <span className="font-mono text-xs">{bot.bot_configs?.primary_color || '#6366f1'}</span>
-                  </dd>
-                </div>
-              </dl>
-            </div>
-
-            <div className="pt-4 border-t">
-              <p className="text-sm text-muted-foreground">
-                The chat widget will appear in the bottom-right corner when embedded on your website.
-                Try sending messages to test the conversation flow.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <BotPreviewConfig bot={bot} />
 
         {/* Live Preview */}
-        <div className="relative h-[600px] bg-muted/20 rounded-lg border-2 border-dashed flex items-center justify-center">
-          <p className="text-muted-foreground text-sm absolute top-4 left-4">
-            Preview Area
+        <div className="relative h-[600px] bg-muted/20 rounded-lg border-2 border-dashed flex items-center justify-center overflow-hidden">
+          <div className="absolute inset-0 pattern-grid-lg opacity-10" />
+          <p className="text-muted-foreground text-sm absolute top-4 left-4 font-medium">
+            Preview Area (Your Website)
           </p>
+          
+          {/* Mock Website Content */}
+          <div className="w-3/4 space-y-4 opacity-10 blur-[1px]">
+            <div className="h-8 bg-muted rounded w-1/3" />
+            <div className="h-4 bg-muted rounded w-full" />
+            <div className="h-4 bg-muted rounded w-5/6" />
+            <div className="h-32 bg-muted rounded w-full" />
+          </div>
+
           <ChatWidget
             botId={bot.id}
             botName={bot.name}

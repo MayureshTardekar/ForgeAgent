@@ -20,12 +20,12 @@ function App() {
           <Route path="/" element={<Index />} />
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<Dashboard />} />
-            <Route path="bots" element={<Dashboard />} />
             <Route path="bots/:id" element={<BotSettings />} />
             <Route path="bots/:id/preview" element={<BotPreview />} />
             <Route path="bots/:id/docs" element={<BotDocuments />} />
+            
+            {/* Additional pages */}
             <Route path="analytics" element={<Analytics />} />
-            <Route path="documents" element={<Dashboard />} />
             <Route path="handoffs" element={<Dashboard />} />
             <Route path="settings" element={<Dashboard />} />
           </Route>

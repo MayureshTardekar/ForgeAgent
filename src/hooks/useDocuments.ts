@@ -61,6 +61,28 @@ export function useUploadDocument() {
 
             if (dbError) throw dbError;
 
+            // Trigger processing (RAG)
+            const { error: processError } = await supabase.functions.invoke('process-document', {
+                body: { document_id: data.id },
+            });
+
+            if (processError) {
+                // If processing fails, we update status to failed but don't throw mutation error
+                // so the user sees the file but knows it failed processing
+                await supabase
+                    .from('documents')
+                    .update({ status: 'failed' })
+                    .eq('id', data.id);
+
+                toast.error('Upload succeeded but processing failed. Please try again.');
+            } else {
+                // Optimistically update status to processing
+                await supabase
+                    .from('documents')
+                    .update({ status: 'processing' })
+                    .eq('id', data.id);
+            }
+
             return data;
         },
         onSuccess: (_, variables) => {

@@ -1,10 +1,10 @@
+import { ChatInput } from '@/components/chat/ChatInput';
+import { ChatMessage } from '@/components/chat/ChatMessage';
+import { ChatWidgetHeader } from '@/components/chat/ChatWidgetHeader';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Maximize2, Minimize2, X } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { ChatInput } from './ChatInput';
-import { ChatMessage } from './ChatMessage';
 
 interface Message {
   id: string;
@@ -18,36 +18,39 @@ interface ChatWidgetProps {
   botName?: string;
   welcomeMessage?: string;
   primaryColor?: string;
-  onClose?: () => void;
 }
 
 export function ChatWidget({
   botId: _botId,
   botName = 'AI Assistant',
   welcomeMessage = 'Hello! How can I help you today?',
-  primaryColor = '#6366f1',
-  onClose,
+  primaryColor,
 }: ChatWidgetProps) {
-  // TODO: Use _botId when connecting to real chat-response Edge Function
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: '1',
-      role: 'assistant',
-      content: welcomeMessage,
-      timestamp: new Date().toISOString(),
-    },
-  ]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isMinimized, setIsMinimized] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [isTyping, setIsTyping] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isOpen && messages.length === 0) {
+      setMessages([
+        {
+          id: 'welcome',
+          role: 'assistant',
+          content: welcomeMessage,
+          timestamp: new Date().toISOString(),
+        },
+      ]);
+    }
+  }, [isOpen, welcomeMessage, messages.length]);
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, isTyping]);
 
-  const handleSendMessage = async (content: string) => {
+  const handleSend = async (content: string) => {
     const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
@@ -56,80 +59,62 @@ export function ChatWidget({
     };
 
     setMessages((prev) => [...prev, userMessage]);
-    setIsLoading(true);
+    setIsTyping(true);
 
-    try {
-      // TODO: Call chat-response Edge Function
-      // For now, mock response
-      setTimeout(() => {
-        const botMessage: Message = {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: 'This is a demo response. Connect to the chat-response Edge Function to get real AI responses.',
-          timestamp: new Date().toISOString(),
-        };
-        setMessages((prev) => [...prev, botMessage]);
-        setIsLoading(false);
-      }, 1000);
-    } catch (error) {
-      console.error('Chat error:', error);
-      setIsLoading(false);
-    }
+    // Simulate AI response delay
+    setTimeout(() => {
+      const responseMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: `Thanks for your message: "${content}". This is a mock response from the ${botName}.`,
+        timestamp: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, responseMessage]);
+      setIsTyping(false);
+    }, 1500);
   };
 
-  if (isMinimized) {
+  if (!isOpen) {
     return (
       <Button
-        onClick={() => setIsMinimized(false)}
-        className="fixed bottom-4 right-4 h-14 w-14 rounded-full shadow-lg"
-        style={{ backgroundColor: primaryColor }}
+        onClick={() => setIsOpen(true)}
+        className="fixed bottom-4 right-4 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 z-50"
+        style={primaryColor ? { backgroundColor: primaryColor } : undefined}
       >
-        <Maximize2 className="h-6 w-6" />
+        <MessageCircle className="h-6 w-6 text-white" />
       </Button>
     );
   }
 
   return (
-    <Card className="fixed bottom-4 right-4 w-[400px] h-[600px] flex flex-col shadow-2xl">
-      {/* Header */}
+    <Card className="fixed bottom-4 right-4 w-[380px] h-[600px] flex flex-col shadow-2xl border-0 z-50 animate-in slide-in-from-bottom-5 duration-300">
+      <ChatWidgetHeader
+        botName={botName}
+        onMinimize={() => setIsOpen(false)}
+        primaryColor={primaryColor}
+      />
+
       <div
-        className="flex items-center justify-between p-4 rounded-t-lg text-white"
-        style={{ backgroundColor: primaryColor }}
+        ref={scrollRef}
+        className="flex-1 overflow-y-auto p-4 bg-muted/30 scroll-smooth"
       >
-        <h3 className="font-semibold">{botName}</h3>
-        <div className="flex gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-white hover:bg-white/20"
-            onClick={() => setIsMinimized(true)}
-          >
-            <Minimize2 className="h-4 w-4" />
-          </Button>
-          {onClose && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-white hover:bg-white/20"
-              onClick={onClose}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Messages */}
-      <ScrollArea className="flex-1 p-4" ref={scrollRef}>
-        {messages.map((message) => (
-          <ChatMessage key={message.id} {...message} />
+        {messages.map((msg) => (
+          <ChatMessage
+            key={msg.id}
+            role={msg.role}
+            content={msg.content}
+            timestamp={msg.timestamp}
+          />
         ))}
-      </ScrollArea>
-
-      {/* Input */}
-      <div className="p-4 border-t">
-        <ChatInput onSend={handleSendMessage} disabled={isLoading} />
+        {isTyping && (
+          <div className="flex gap-2 mb-4 animate-pulse">
+            <div className="bg-muted h-8 w-8 rounded-full" />
+            <div className="bg-muted h-10 w-24 rounded-lg" />
+          </div>
+        )}
       </div>
+
+      <ChatInput onSend={handleSend} disabled={isTyping} />
     </Card>
   );
 }
