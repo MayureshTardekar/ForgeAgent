@@ -1,313 +1,134 @@
 
+# Fix Authentication & Missing Routes
 
-# AgentForge Dashboard - Updated Implementation Plan
+## Problem Summary
 
-## Overview
+Two interconnected issues are blocking the app:
 
-Building a complete dashboard with all critical features identified by your team, while deferring authentication to a later phase. The UI will be "auth-ready" with session-aware components.
-
----
-
-## Critical Pre-Requisite
-
-You must manually add the `build:dev` script to `package.json`:
-
-```json
-"scripts": {
-  "dev": "vite",
-  "build": "tsc && vite build",
-  "build:dev": "vite build --mode development",
-  "preview": "vite preview"
-}
-```
+1. **"Failed to create bot: The request was denied"** - No login system exists, so `supabase.auth.getUser()` returns null, and RLS policies block all operations
+2. **404 on "My Bots" and "Documents"** - Sidebar links to `/dashboard/bots` and `/dashboard/documents` but these routes don't exist in `App.tsx`
 
 ---
 
-## Updated Route Structure
+## Implementation Plan
 
+### Phase 1: Create Authentication Page
+
+**New File: `src/pages/Auth.tsx`**
+
+- Tab-based UI with "Sign In" and "Sign Up" options
+- Email + password fields with validation
+- Uses Supabase Auth methods:
+  - `supabase.auth.signInWithPassword()`
+  - `supabase.auth.signUp()` with `emailRedirectTo`
+- Error handling with toast notifications
+- Auto-redirect to `/dashboard` on successful login
+- Matches app's existing design system
+
+### Phase 2: Protect Dashboard Routes
+
+**Modify: `src/components/layout/DashboardLayout.tsx`**
+
+- Import and use `useAuth()` hook
+- Check authentication state on mount
+- Redirect unauthenticated users to `/auth`
+- Show loading spinner while checking auth
+- Uses `useNavigate` from react-router-dom
+
+### Phase 3: Add Missing Dashboard Pages
+
+**New File: `src/pages/dashboard/Bots.tsx`**
+
+- Lists all user's bots in a grid layout
+- Reuses existing `BotCard` component
+- Includes "Create Bot" button
+- Handles empty state
+
+**New File: `src/pages/dashboard/Documents.tsx`**
+
+- Shows documents across all bots
+- Displays which bot each document belongs to
+- Links to individual bot document pages
+
+### Phase 4: Register New Routes
+
+**Modify: `src/App.tsx`**
+
+Add the following routes:
 ```text
-/                           -> Landing page
-/dashboard                  -> Main overview (stats + bot grid)
-/dashboard/bots             -> Full bot list
-/dashboard/bots/:id         -> Bot settings page
-/dashboard/bots/:id/preview -> Chat widget preview
-/dashboard/bots/:id/docs    -> Documents for this bot
-/dashboard/analytics        -> Conversation charts
-/dashboard/documents        -> All documents
-/dashboard/handoffs         -> Human handoff queue
-/dashboard/settings         -> User preferences
+/auth                    -> Auth.tsx (login/signup)
+/dashboard/bots          -> Bots.tsx (list all bots)
+/dashboard/documents     -> Documents.tsx (all documents)
 ```
 
----
+### Phase 5: Add Header Sign-Out
 
-## Files to Create
+**Modify: `src/components/layout/DashboardHeader.tsx`**
 
-### Core Layout
-| File | Purpose |
-|------|---------|
-| `src/components/layout/DashboardLayout.tsx` | Main layout wrapper |
-| `src/components/layout/DashboardSidebar.tsx` | Navigation sidebar |
-| `src/components/layout/DashboardHeader.tsx` | Top header bar |
-| `src/components/layout/NavLink.tsx` | Active-aware nav item |
-
-### Dashboard Overview
-| File | Purpose |
-|------|---------|
-| `src/pages/Dashboard.tsx` | Main dashboard with stats |
-| `src/components/dashboard/StatsCard.tsx` | Metric display card |
-| `src/components/dashboard/BotCard.tsx` | Bot preview card |
-| `src/components/dashboard/CreateBotDialog.tsx` | New bot modal |
-| `src/components/dashboard/EmptyState.tsx` | No bots message |
-
-### Bot Management (NEW)
-| File | Purpose |
-|------|---------|
-| `src/pages/dashboard/BotSettings.tsx` | Bot configuration page |
-| `src/components/bot/BotConfigForm.tsx` | Edit bot settings |
-| `src/components/bot/DomainWhitelist.tsx` | Security domains |
-| `src/components/bot/EmbedCodeGenerator.tsx` | Script tag generator |
-
-### Chat Widget Preview (NEW - Critical)
-| File | Purpose |
-|------|---------|
-| `src/pages/dashboard/BotPreview.tsx` | Widget preview page |
-| `src/components/chat/ChatWidget.tsx` | Embeddable chat UI |
-| `src/components/chat/ChatMessage.tsx` | Message bubble |
-| `src/components/chat/ChatInput.tsx` | Input with send button |
-
-### Document Upload (NEW - Critical)
-| File | Purpose |
-|------|---------|
-| `src/pages/dashboard/Documents.tsx` | All documents page |
-| `src/pages/dashboard/BotDocuments.tsx` | Per-bot documents |
-| `src/components/documents/DocumentUploader.tsx` | Drag-drop upload |
-| `src/components/documents/DocumentList.tsx` | Document table |
-| `src/components/documents/ProcessingBadge.tsx` | Status indicator |
-
-### Analytics (NEW)
-| File | Purpose |
-|------|---------|
-| `src/pages/dashboard/Analytics.tsx` | Charts page |
-| `src/components/analytics/ConversationChart.tsx` | Line chart |
-| `src/components/analytics/StatsOverview.tsx` | Key metrics |
-
-### Human Handoffs (NEW)
-| File | Purpose |
-|------|---------|
-| `src/pages/dashboard/Handoffs.tsx` | Handoff queue |
-| `src/components/handoffs/HandoffCard.tsx` | Queue item |
-| `src/components/handoffs/HandoffActions.tsx` | Assign/resolve |
-
-### Hooks (Auth-Ready)
-| File | Purpose |
-|------|---------|
-| `src/hooks/useAuth.ts` | Session management (returns null for now) |
-| `src/hooks/useBots.ts` | Bot CRUD operations |
-| `src/hooks/useDocuments.ts` | Document management |
-| `src/hooks/useStats.ts` | Dashboard metrics |
-| `src/hooks/useConversations.ts` | Chat history |
-| `src/hooks/useHandoffs.ts` | Handoff queue |
+- Add working sign-out functionality
+- Call `supabase.auth.signOut()`
+- Redirect to `/auth` after logout
 
 ---
 
-## Implementation Phases
+## Files Summary
 
-### Phase 1: Layout Foundation
-1. Create `DashboardLayout` with sidebar and header
-2. Create `NavLink` component with active states
-3. Set up nested routes in `App.tsx`
-4. Add responsive sidebar (collapsible on mobile)
-
-### Phase 2: Dashboard Overview
-1. Create `StatsCard` component
-2. Create `BotCard` component
-3. Create `CreateBotDialog` with all 8 templates
-4. Create `EmptyState` for new users
-5. Wire up mock data
-
-### Phase 3: Bot Management
-1. Create `BotSettings` page with tabs
-2. Build `BotConfigForm` with all settings
-3. Add `DomainWhitelist` component
-4. Create `EmbedCodeGenerator`
-
-### Phase 4: Chat Widget (Critical)
-1. Build `ChatWidget` component (the actual product!)
-2. Create `ChatMessage` with markdown support
-3. Add `ChatInput` with typing indicators
-4. Create `BotPreview` page with iframe
-
-### Phase 5: Document Pipeline
-1. Build `DocumentUploader` with drag-drop
-2. Create `ProcessingBadge` (pending/processing/ready/failed)
-3. Build `DocumentList` with actions
-4. Wire up to `upload-document` edge function
-
-### Phase 6: Analytics
-1. Create `ConversationChart` with Recharts
-2. Build `StatsOverview` cards
-3. Query `conversations` and `messages` tables
-
-### Phase 7: Human Handoffs
-1. Create `Handoffs` page
-2. Build `HandoffCard` component
-3. Add assign/resolve actions
+| File | Action | Purpose |
+|------|--------|---------|
+| `src/pages/Auth.tsx` | Create | Login/signup page with Supabase Auth |
+| `src/pages/dashboard/Bots.tsx` | Create | "My Bots" listing page |
+| `src/pages/dashboard/Documents.tsx` | Create | Global documents view |
+| `src/App.tsx` | Modify | Add `/auth`, `/dashboard/bots`, `/dashboard/documents` routes |
+| `src/components/layout/DashboardLayout.tsx` | Modify | Add auth protection + redirect |
+| `src/components/layout/DashboardHeader.tsx` | Modify | Add sign-out functionality |
 
 ---
 
-## Mock Data Strategy
+## Technical Details
 
-Since we're deferring auth, we'll use mock data that matches our database schema exactly:
-
-```typescript
-// src/lib/mockData.ts
-export const mockBots = [
-  {
-    id: 'bot-1',
-    user_id: 'mock-user',
-    name: 'Customer Support Bot',
-    template_type: 'support',
-    is_active: true,
-    created_at: '2026-01-15T10:00:00Z',
-    bot_configs: {
-      bot_id: 'bot-1',
-      welcome_message: 'Hello! How can I help you today?',
-      primary_color: '#6366f1',
-      personality: 'professional'
-    }
-  },
-  // ... more mock bots
-]
-
-export const mockStats = {
-  totalBots: 3,
-  activeConversations: 24,
-  documentsUploaded: 12,
-  pendingHandoffs: 2
-}
-```
-
----
-
-## Auth-Ready Hook Pattern
-
-```typescript
-// src/hooks/useAuth.ts
-export function useAuth() {
-  // Returns null for now - will be replaced with real auth
-  const [session, setSession] = useState(null)
-  const [user, setUser] = useState(null)
-  
-  // When auth is added, this will check Supabase session
-  // For now, return mock or null
-  
-  return {
-    session,
-    user,
-    isLoading: false,
-    isAuthenticated: false // Change to true with mock user for testing
-  }
-}
-```
-
----
-
-## Chat Widget Embed Code
-
-The embed code generator will produce:
-
-```html
-<!-- AgentForge Chat Widget -->
-<script>
-  (function() {
-    var w = window;
-    var d = document;
-    var s = d.createElement('script');
-    s.src = 'https://[your-domain]/widget.js';
-    s.async = true;
-    s.dataset.botId = 'BOT_ID_HERE';
-    d.body.appendChild(s);
-  })();
-</script>
-```
-
----
-
-## UI Component Preview
-
-### Stats Cards Row
+### Auth Page Structure
 ```text
-+---------------+  +---------------+  +---------------+  +---------------+
-|   Total Bots  |  |    Active     |  |   Documents   |  |   Handoffs    |
-|      3        |  |  Conversations|  |      12       |  |    Pending    |
-|               |  |      24       |  |               |  |       2       |
-+---------------+  +---------------+  +---------------+  +---------------+
++----------------------------------+
+|          AgentForge              |
+|                                  |
+|  +----------------------------+  |
+|  |  Sign In  |  Sign Up       |  |
+|  +----------------------------+  |
+|                                  |
+|  Email: [__________________]     |
+|  Password: [________________]    |
+|                                  |
+|  [     Sign In / Sign Up    ]   |
+|                                  |
++----------------------------------+
 ```
 
-### Bot Card
+### Dashboard Protection Flow
 ```text
-+------------------------------------------+
-|  [Icon]  Customer Support Bot            |
-|          Template: Support               |
-|          Status: Active [Toggle]         |
-|                                          |
-|  [Preview]  [Settings]  [Documents]      |
-+------------------------------------------+
+User visits /dashboard
+        |
+        v
+   Check auth state
+        |
+   +----+----+
+   |         |
+Loading   Has Session?
+   |         |
+   v      No |  Yes
+Spinner     |    |
+            v    v
+      Redirect  Render
+      to /auth  Dashboard
 ```
 
-### Chat Widget Preview
-```text
-+---------------------------+
-|  Support Bot         [-]  |
-+---------------------------+
-|                           |
-|  Bot: Hello! How can I    |
-|       help you today?     |
-|                           |
-|          User: Hi there   |
-|                           |
-|  Bot: I'd be happy to     |
-|       assist you!         |
-|                           |
-+---------------------------+
-|  Type a message...   [>]  |
-+---------------------------+
-```
+### Database Trigger (Already Exists)
+The `profiles` table has an `on_auth_user_created` trigger that auto-creates profiles on signup - no migration needed.
 
 ---
 
-## Technology Decisions
+## Post-Implementation Notes
 
-| Feature | Technology |
-|---------|------------|
-| Charts | Recharts (already installed) |
-| Icons | Lucide React (already installed) |
-| File Upload | Native + drag-drop |
-| Markdown | react-markdown (to be added) |
-| Toast | Sonner (already installed) |
-| Forms | React Hook Form (already installed) |
-
----
-
-## What's Deferred (Auth Phase)
-
-When auth is added later:
-1. Replace mock data with real Supabase queries
-2. Enable RLS policies (already written)
-3. Add protected route wrapper
-4. Create login/signup pages
-5. Enable edge function authentication
-
----
-
-## Implementation Order
-
-1. **Fix build error** - Add `build:dev` script (MANUAL)
-2. **Layout** - Sidebar, header, routes
-3. **Dashboard** - Stats, bot grid, create dialog
-4. **Bot Settings** - Config form, embed code
-5. **Chat Widget** - The core product preview
-6. **Documents** - Upload and list
-7. **Analytics** - Charts with Recharts
-8. **Handoffs** - Queue management
-
+After implementing, users should:
+1. Disable "Confirm email" in Supabase Auth settings for faster testing
+2. Sign up with a new account to test the flow
+3. Bot creation will work once logged in (RLS policies will pass)
