@@ -3,6 +3,7 @@ import { ChatMessage } from '@/components/chat/ChatMessage';
 import { ChatWidgetHeader } from '@/components/chat/ChatWidgetHeader';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { supabase } from '@/integrations/supabase/client';
 import { MessageCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -61,17 +62,41 @@ export function ChatWidget({
     setMessages((prev) => [...prev, userMessage]);
     setIsTyping(true);
 
-    // Simulate AI response delay
-    setTimeout(() => {
+    try {
+      // Call the real chat-response edge function
+      const { data, error } = await supabase.functions.invoke('chat-response', {
+        body: {
+          bot_id: _botId,
+          message: content,
+          conversation_id: null, // TODO: Track conversation ID for multi-turn context
+        },
+      });
+
+      if (error) throw error;
+
       const responseMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: `Thanks for your message: "${content}". This is a mock response from the ${botName}.`,
+        content: data.response || 'Sorry, I encountered an error processing your request.',
         timestamp: new Date().toISOString(),
       };
+      
       setMessages((prev) => [...prev, responseMessage]);
+    } catch (error) {
+      console.error('Chat error:', error);
+      
+      // Fallback error message
+      const errorMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: 'Sorry, I\'m having trouble connecting right now. Please try again later.',
+        timestamp: new Date().toISOString(),
+      };
+      
+      setMessages((prev) => [...prev, errorMessage]);
+    } finally {
       setIsTyping(false);
-    }, 1500);
+    }
   };
 
   if (!isOpen) {

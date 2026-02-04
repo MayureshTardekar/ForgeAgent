@@ -12,13 +12,16 @@ interface EmbedCodeGeneratorProps {
 export function EmbedCodeGenerator({ botId }: EmbedCodeGeneratorProps) {
   const [copied, setCopied] = useState(false);
 
+  // Use environment variable for widget URL, with fallback for development
+  const widgetUrl = import.meta.env.VITE_WIDGET_URL || `${window.location.origin}/widget.js`;
+
   const embedCode = `<!-- AgentForge Chat Widget -->
 <script>
   (function() {
     var w = window;
     var d = document;
     var s = d.createElement('script');
-    s.src = 'https://forgeagent.in/widget.js';
+    s.src = '${widgetUrl}';
     s.async = true;
     s.dataset.botId = '${botId}';
     d.body.appendChild(s);

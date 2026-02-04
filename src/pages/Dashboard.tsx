@@ -8,6 +8,34 @@ import type { TemplateType } from '@/lib/mockData';
 import { Bot, FileText, MessageSquare, Plus, Users } from 'lucide-react';
 import { useState } from 'react';
 
+// Helper function to calculate bot creation trend
+function calculateBotTrend(bots: any[]) {
+  if (bots.length === 0) return undefined;
+
+  const now = new Date();
+  const lastWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const twoWeeksAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
+
+  const thisWeekBots = bots.filter(
+    (bot) => new Date(bot.created_at) >= lastWeek
+  ).length;
+
+  const lastWeekBots = bots.filter(
+    (bot) => new Date(bot.created_at) >= twoWeeksAgo && new Date(bot.created_at) < lastWeek
+  ).length;
+
+  if (lastWeekBots === 0) {
+    return thisWeekBots > 0 ? { value: 100, isPositive: true } : undefined;
+  }
+
+  const percentChange = Math.round(((thisWeekBots - lastWeekBots) / lastWeekBots) * 100);
+  
+  return {
+    value: Math.abs(percentChange),
+    isPositive: percentChange >= 0,
+  };
+}
+
 export default function Dashboard() {
   const { data: bots = [], isLoading } = useBots();
   const createMutation = useCreateBot();
@@ -64,7 +92,7 @@ export default function Dashboard() {
           title="Total Bots"
           value={bots.length}
           icon={Bot}
-          trend={{ value: 12, isPositive: true }}
+          trend={calculateBotTrend(bots)}
         />
         <StatsCard
           title="Active Conversations"
