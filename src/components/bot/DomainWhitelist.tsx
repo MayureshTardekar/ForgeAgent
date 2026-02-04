@@ -5,7 +5,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 export function DomainWhitelist() {
-  const [domains, setDomains] = useState<string[]>(['example.com']);
+  const [domains, setDomains] = useState<string[]>([]);
   const [newDomain, setNewDomain] = useState('');
 
   const addDomain = () => {
