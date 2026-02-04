@@ -12,13 +12,18 @@ interface EmbedCodeGeneratorProps {
 export function EmbedCodeGenerator({ botId }: EmbedCodeGeneratorProps) {
   const [copied, setCopied] = useState(false);
 
+  // Use the current origin for the widget URL, or a placeholder for production
+  const widgetBaseUrl = typeof window !== 'undefined' && window.location.origin.includes('localhost') 
+    ? window.location.origin 
+    : 'https://YOUR_DOMAIN.com';
+
   const embedCode = `<!-- AgentForge Chat Widget -->
 <script>
   (function() {
     var w = window;
     var d = document;
     var s = d.createElement('script');
-    s.src = 'https://forgeagent.in/widget.js';
+    s.src = '${widgetBaseUrl}/widget.js';
     s.async = true;
     s.dataset.botId = '${botId}';
     d.body.appendChild(s);
