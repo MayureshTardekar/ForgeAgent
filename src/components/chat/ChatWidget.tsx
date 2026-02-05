@@ -22,7 +22,7 @@ interface ChatWidgetProps {
 }
 
 export function ChatWidget({
-  botId: _botId,
+  botId,
   botName = 'AI Assistant',
   welcomeMessage = 'Hello! How can I help you today?',
   primaryColor,
@@ -30,6 +30,7 @@ export function ChatWidget({
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isTyping, setIsTyping] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -66,18 +67,23 @@ export function ChatWidget({
       // Call the real chat-response edge function
       const { data, error } = await supabase.functions.invoke('chat-response', {
         body: {
-          bot_id: _botId,
-          message: content,
-          conversation_id: null, // TODO: Track conversation ID for multi-turn context
+          bot_id: botId,
+          query: content,
+          conversation_id: conversationId,
         },
       });
 
       if (error) throw error;
 
+      // Track conversation ID for multi-turn context
+      if (data.conversation_id && !conversationId) {
+        setConversationId(data.conversation_id);
+      }
+
       const responseMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: data.response || 'Sorry, I encountered an error processing your request.',
+        content: data.answer || 'Sorry, I encountered an error processing your request.',
         timestamp: new Date().toISOString(),
       };
       

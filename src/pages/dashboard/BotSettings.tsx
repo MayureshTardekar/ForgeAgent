@@ -1,10 +1,11 @@
-import { BotConfigForm } from '@/components/bot/BotConfigForm';
+import { BotConfigForm, type BotConfigData } from '@/components/bot/BotConfigForm';
 import { BotInfoCard } from '@/components/bot/BotInfoCard';
 import { DomainWhitelist } from '@/components/bot/DomainWhitelist';
 import { EmbedCodeGenerator } from '@/components/bot/EmbedCodeGenerator';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useUpdateBotConfig } from '@/hooks/useBots';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, FileText, Loader2, MessageSquare } from 'lucide-react';
@@ -12,6 +13,7 @@ import { Link, useParams } from 'react-router-dom';
 
 export default function BotSettings() {
   const { id } = useParams<{ id: string }>();
+  const updateBotConfig = useUpdateBotConfig();
 
   const { data: bot, isLoading } = useQuery({
     queryKey: ['bot', id],
@@ -30,6 +32,14 @@ export default function BotSettings() {
     },
     enabled: !!id,
   });
+
+  const handleSaveConfig = (data: BotConfigData) => {
+    if (!id) return;
+    updateBotConfig.mutate({
+      botId: id,
+      config: data,
+    });
+  };
 
   if (isLoading) {
     return (
@@ -99,7 +109,11 @@ export default function BotSettings() {
 
         <TabsContent value="configuration">
           <div className="grid gap-6 lg:grid-cols-2">
-            <BotConfigForm bot={bot} />
+            <BotConfigForm 
+              bot={bot} 
+              onSave={handleSaveConfig}
+              isSaving={updateBotConfig.isPending}
+            />
           </div>
         </TabsContent>
 

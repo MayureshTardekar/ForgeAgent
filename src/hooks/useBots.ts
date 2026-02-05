@@ -135,3 +135,37 @@ export function useDeleteBot() {
         },
     });
 }
+
+// Update bot configuration
+export function useUpdateBotConfig() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async ({ 
+            botId, 
+            config 
+        }: { 
+            botId: string; 
+            config: { 
+                welcome_message?: string; 
+                personality?: string; 
+                primary_color?: string; 
+            } 
+        }) => {
+            const { error } = await supabase
+                .from('bot_configs')
+                .update(config)
+                .eq('bot_id', botId);
+
+            if (error) throw error;
+        },
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: ['bot', variables.botId] });
+            queryClient.invalidateQueries({ queryKey: ['bots'] });
+            toast.success('Bot configuration saved!');
+        },
+        onError: (error: Error) => {
+            toast.error(`Failed to save configuration: ${error.message}`);
+        },
+    });
+}
