@@ -14,6 +14,35 @@ export type Database = {
   }
   public: {
     Tables: {
+      bot_allowed_domains: {
+        Row: {
+          bot_id: string
+          created_at: string
+          domain: string
+          id: string
+        }
+        Insert: {
+          bot_id: string
+          created_at?: string
+          domain: string
+          id?: string
+        }
+        Update: {
+          bot_id?: string
+          created_at?: string
+          domain?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_allowed_domains_bot_id_fkey"
+            columns: ["bot_id"]
+            isOneToOne: false
+            referencedRelation: "bots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bot_configs: {
         Row: {
           bot_id: string

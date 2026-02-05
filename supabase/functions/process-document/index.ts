@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0"
 import { corsHeaders } from "../_shared/cors.ts"
 
 // Simple chunking function (approx 1000 chars)
@@ -88,18 +88,19 @@ serve(async (req) => {
         // 4. Create Chunks
         const chunks = splitText(textContent)
 
-        // 5. Generate Embeddings (OpenAI)
-        const openAIKey = Deno.env.get('OPENAI_API_KEY')
+        // 5. Generate Embeddings (Lovable AI Gateway)
+        const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')
+        if (!LOVABLE_API_KEY) throw new Error('LOVABLE_API_KEY not configured')
 
         for (const chunk of chunks) {
             // Small cleanup
             const cleanChunk = chunk.replace(/\n/g, ' ').trim()
             if (cleanChunk.length < 10) continue
 
-            const embeddingResponse = await fetch('https://api.openai.com/v1/embeddings', {
+            const embeddingResponse = await fetch('https://ai.gateway.lovable.dev/v1/embeddings', {
                 method: 'POST',
                 headers: {
-                    'Authorization': `Bearer ${openAIKey}`,
+                    'Authorization': `Bearer ${LOVABLE_API_KEY}`,
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
@@ -107,6 +108,10 @@ serve(async (req) => {
                     input: cleanChunk
                 })
             })
+
+            if (!embeddingResponse.ok) {
+                throw new Error(`Embedding failed: ${embeddingResponse.status}`)
+            }
 
             const embeddingData = await embeddingResponse.json()
             const embedding = embeddingData.data[0].embedding
