@@ -1,110 +1,118 @@
 
-
-# Fix Chat & Bot Configuration
+# Fix Build Errors & Complete Migration
 
 ## Overview
 
-This plan addresses the critical issues preventing the chatbot from working and makes bot settings persist properly.
+Your local changes are excellent! Just need to fix two issues:
+1. Edge function import error (CDN issue with specific version)
+2. Migrate process-document embeddings to Lovable AI Gateway
 
 ---
 
-## Phase 1: Fix Chat Integration
+## Fix 1: Supabase Import Error (Both Edge Functions)
 
 ### Problem
-The `ChatWidget.tsx` sends data with field names that don't match what `chat-response` edge function expects:
-
-| Frontend Sends | Backend Expects |
-|----------------|-----------------|
-| `message` | `query` |
-| expects `response` | returns `answer` |
+The esm.sh CDN is returning 500 for version `@2.95.1`. This is intermittent.
 
 ### Solution
-Update `src/components/chat/ChatWidget.tsx`:
-- Change `message: content` to `query: content`
-- Change `data.response` to `data.answer`
-- Track `conversation_id` for multi-turn context
+Update the import in both edge functions to use version `@2` (latest in major version):
+
+**Files to update:**
+- `supabase/functions/chat-response/index.ts` (line 2)
+- `supabase/functions/process-document/index.ts` (line 2)
+
+**Change:**
+```text
+Before: import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+After:  import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0"
+```
+
+Using a pinned version `@2.47.0` that's stable and works.
 
 ---
 
-## Phase 2: Switch to Lovable AI
-
-### Why
-- OpenAI API key is not configured as a Supabase secret
-- Lovable AI Gateway is pre-configured and requires no external API keys
-- Same capabilities (GPT models, embeddings)
-
-### Changes
-Update `supabase/functions/chat-response/index.ts`:
-- Replace OpenAI embedding endpoint with Lovable AI Gateway
-- Replace OpenAI chat endpoint with Lovable AI Gateway
-- Use `LOVABLE_API_KEY` (auto-provisioned) instead of `OPENAI_API_KEY`
-
----
-
-## Phase 3: Make Bot Config Save
+## Fix 2: Migrate process-document Embeddings
 
 ### Problem
-`BotConfigForm` has a form but clicking "Save Changes" does nothing - the `onSave` callback is empty.
+`process-document/index.ts` still uses OpenAI API directly for embeddings (lines 92-112), but `OPENAI_API_KEY` isn't configured.
 
 ### Solution
-1. Update `BotConfigForm.tsx`:
-   - Collect form values properly using refs or state
-   - Pass actual data to `onSave`
+Update to use Lovable AI Gateway like `chat-response` does.
 
-2. Update `BotSettings.tsx`:
-   - Add mutation to update `bot_configs` table
-   - Show success/error toast on save
+**Change in `supabase/functions/process-document/index.ts`:**
+
+Replace lines 91-112:
+```text
+Before:
+const openAIKey = Deno.env.get('OPENAI_API_KEY')
+...fetch('https://api.openai.com/v1/embeddings'...
+
+After:
+const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')
+...fetch('https://ai.gateway.lovable.dev/v1/embeddings'...
+```
 
 ---
 
-## Files to Modify
+## Summary of Changes
 
-| File | Changes |
-|------|---------|
-| `src/components/chat/ChatWidget.tsx` | Fix field names, add conversation tracking |
-| `supabase/functions/chat-response/index.ts` | Switch to Lovable AI Gateway |
-| `src/components/bot/BotConfigForm.tsx` | Collect and pass form data |
-| `src/pages/dashboard/BotSettings.tsx` | Add save mutation |
-| `src/hooks/useBots.ts` | Add `useUpdateBotConfig` hook |
+| File | Change |
+|------|--------|
+| `supabase/functions/chat-response/index.ts` | Pin supabase-js version to @2.47.0 |
+| `supabase/functions/process-document/index.ts` | Pin supabase-js version + migrate embeddings to Lovable AI Gateway |
 
 ---
 
 ## Technical Details
 
-### ChatWidget Fix
-```text
-Before: { bot_id, message, conversation_id: null }
-After:  { bot_id, query, conversation_id: trackedId }
+### Updated process-document embedding section:
 
-Before: data.response
-After:  data.answer
-```
-
-### Lovable AI Gateway
 ```text
-Endpoint: https://ai.gateway.lovable.dev/v1/chat/completions
-Auth: Bearer ${LOVABLE_API_KEY}
-Model: google/gemini-3-flash-preview (default)
-```
+// Get Lovable AI key (already available earlier for PDF)
+const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')
+if (!LOVABLE_API_KEY) throw new Error('LOVABLE_API_KEY not configured')
 
-### Bot Config Update Flow
-```text
-User edits form → Click Save
-       ↓
-Collect values (welcome_message, personality, primary_color)
-       ↓
-Call supabase.from('bot_configs').update()
-       ↓
-Show toast + invalidate query cache
+for (const chunk of chunks) {
+    const cleanChunk = chunk.replace(/\n/g, ' ').trim()
+    if (cleanChunk.length < 10) continue
+
+    const embeddingResponse = await fetch('https://ai.gateway.lovable.dev/v1/embeddings', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            model: 'text-embedding-3-small',
+            input: cleanChunk
+        })
+    })
+
+    if (!embeddingResponse.ok) {
+        throw new Error(`Embedding failed: ${embeddingResponse.status}`)
+    }
+
+    const embeddingData = await embeddingResponse.json()
+    const embedding = embeddingData.data[0].embedding
+
+    await supabaseClient.from('embeddings').insert({
+        document_id: document_id,
+        content: cleanChunk,
+        embedding: embedding
+    })
+}
 ```
 
 ---
 
-## Result
+## Result After Fixes
 
-After implementation:
-- Chat will actually respond with AI-generated answers
-- Conversations will maintain context across messages
-- Bot configuration changes will persist to database
-- No external API key configuration needed
+- Build error resolved
+- Document processing will work with Lovable AI Gateway
+- No external API keys needed (LOVABLE_API_KEY is auto-provisioned)
+- All your implemented features remain intact:
+  - Settings page with profile management
+  - Handoffs management page
+  - Domain whitelist persistence
+  - PDF processing via AI
 
