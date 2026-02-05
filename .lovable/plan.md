@@ -1,134 +1,110 @@
 
-# Fix Authentication & Missing Routes
 
-## Problem Summary
+# Fix Chat & Bot Configuration
 
-Two interconnected issues are blocking the app:
+## Overview
 
-1. **"Failed to create bot: The request was denied"** - No login system exists, so `supabase.auth.getUser()` returns null, and RLS policies block all operations
-2. **404 on "My Bots" and "Documents"** - Sidebar links to `/dashboard/bots` and `/dashboard/documents` but these routes don't exist in `App.tsx`
+This plan addresses the critical issues preventing the chatbot from working and makes bot settings persist properly.
 
 ---
 
-## Implementation Plan
+## Phase 1: Fix Chat Integration
 
-### Phase 1: Create Authentication Page
+### Problem
+The `ChatWidget.tsx` sends data with field names that don't match what `chat-response` edge function expects:
 
-**New File: `src/pages/Auth.tsx`**
+| Frontend Sends | Backend Expects |
+|----------------|-----------------|
+| `message` | `query` |
+| expects `response` | returns `answer` |
 
-- Tab-based UI with "Sign In" and "Sign Up" options
-- Email + password fields with validation
-- Uses Supabase Auth methods:
-  - `supabase.auth.signInWithPassword()`
-  - `supabase.auth.signUp()` with `emailRedirectTo`
-- Error handling with toast notifications
-- Auto-redirect to `/dashboard` on successful login
-- Matches app's existing design system
-
-### Phase 2: Protect Dashboard Routes
-
-**Modify: `src/components/layout/DashboardLayout.tsx`**
-
-- Import and use `useAuth()` hook
-- Check authentication state on mount
-- Redirect unauthenticated users to `/auth`
-- Show loading spinner while checking auth
-- Uses `useNavigate` from react-router-dom
-
-### Phase 3: Add Missing Dashboard Pages
-
-**New File: `src/pages/dashboard/Bots.tsx`**
-
-- Lists all user's bots in a grid layout
-- Reuses existing `BotCard` component
-- Includes "Create Bot" button
-- Handles empty state
-
-**New File: `src/pages/dashboard/Documents.tsx`**
-
-- Shows documents across all bots
-- Displays which bot each document belongs to
-- Links to individual bot document pages
-
-### Phase 4: Register New Routes
-
-**Modify: `src/App.tsx`**
-
-Add the following routes:
-```text
-/auth                    -> Auth.tsx (login/signup)
-/dashboard/bots          -> Bots.tsx (list all bots)
-/dashboard/documents     -> Documents.tsx (all documents)
-```
-
-### Phase 5: Add Header Sign-Out
-
-**Modify: `src/components/layout/DashboardHeader.tsx`**
-
-- Add working sign-out functionality
-- Call `supabase.auth.signOut()`
-- Redirect to `/auth` after logout
+### Solution
+Update `src/components/chat/ChatWidget.tsx`:
+- Change `message: content` to `query: content`
+- Change `data.response` to `data.answer`
+- Track `conversation_id` for multi-turn context
 
 ---
 
-## Files Summary
+## Phase 2: Switch to Lovable AI
 
-| File | Action | Purpose |
-|------|--------|---------|
-| `src/pages/Auth.tsx` | Create | Login/signup page with Supabase Auth |
-| `src/pages/dashboard/Bots.tsx` | Create | "My Bots" listing page |
-| `src/pages/dashboard/Documents.tsx` | Create | Global documents view |
-| `src/App.tsx` | Modify | Add `/auth`, `/dashboard/bots`, `/dashboard/documents` routes |
-| `src/components/layout/DashboardLayout.tsx` | Modify | Add auth protection + redirect |
-| `src/components/layout/DashboardHeader.tsx` | Modify | Add sign-out functionality |
+### Why
+- OpenAI API key is not configured as a Supabase secret
+- Lovable AI Gateway is pre-configured and requires no external API keys
+- Same capabilities (GPT models, embeddings)
+
+### Changes
+Update `supabase/functions/chat-response/index.ts`:
+- Replace OpenAI embedding endpoint with Lovable AI Gateway
+- Replace OpenAI chat endpoint with Lovable AI Gateway
+- Use `LOVABLE_API_KEY` (auto-provisioned) instead of `OPENAI_API_KEY`
+
+---
+
+## Phase 3: Make Bot Config Save
+
+### Problem
+`BotConfigForm` has a form but clicking "Save Changes" does nothing - the `onSave` callback is empty.
+
+### Solution
+1. Update `BotConfigForm.tsx`:
+   - Collect form values properly using refs or state
+   - Pass actual data to `onSave`
+
+2. Update `BotSettings.tsx`:
+   - Add mutation to update `bot_configs` table
+   - Show success/error toast on save
+
+---
+
+## Files to Modify
+
+| File | Changes |
+|------|---------|
+| `src/components/chat/ChatWidget.tsx` | Fix field names, add conversation tracking |
+| `supabase/functions/chat-response/index.ts` | Switch to Lovable AI Gateway |
+| `src/components/bot/BotConfigForm.tsx` | Collect and pass form data |
+| `src/pages/dashboard/BotSettings.tsx` | Add save mutation |
+| `src/hooks/useBots.ts` | Add `useUpdateBotConfig` hook |
 
 ---
 
 ## Technical Details
 
-### Auth Page Structure
+### ChatWidget Fix
 ```text
-+----------------------------------+
-|          AgentForge              |
-|                                  |
-|  +----------------------------+  |
-|  |  Sign In  |  Sign Up       |  |
-|  +----------------------------+  |
-|                                  |
-|  Email: [__________________]     |
-|  Password: [________________]    |
-|                                  |
-|  [     Sign In / Sign Up    ]   |
-|                                  |
-+----------------------------------+
+Before: { bot_id, message, conversation_id: null }
+After:  { bot_id, query, conversation_id: trackedId }
+
+Before: data.response
+After:  data.answer
 ```
 
-### Dashboard Protection Flow
+### Lovable AI Gateway
 ```text
-User visits /dashboard
-        |
-        v
-   Check auth state
-        |
-   +----+----+
-   |         |
-Loading   Has Session?
-   |         |
-   v      No |  Yes
-Spinner     |    |
-            v    v
-      Redirect  Render
-      to /auth  Dashboard
+Endpoint: https://ai.gateway.lovable.dev/v1/chat/completions
+Auth: Bearer ${LOVABLE_API_KEY}
+Model: google/gemini-3-flash-preview (default)
 ```
 
-### Database Trigger (Already Exists)
-The `profiles` table has an `on_auth_user_created` trigger that auto-creates profiles on signup - no migration needed.
+### Bot Config Update Flow
+```text
+User edits form → Click Save
+       ↓
+Collect values (welcome_message, personality, primary_color)
+       ↓
+Call supabase.from('bot_configs').update()
+       ↓
+Show toast + invalidate query cache
+```
 
 ---
 
-## Post-Implementation Notes
+## Result
 
-After implementing, users should:
-1. Disable "Confirm email" in Supabase Auth settings for faster testing
-2. Sign up with a new account to test the flow
-3. Bot creation will work once logged in (RLS policies will pass)
+After implementation:
+- Chat will actually respond with AI-generated answers
+- Conversations will maintain context across messages
+- Bot configuration changes will persist to database
+- No external API key configuration needed
+
