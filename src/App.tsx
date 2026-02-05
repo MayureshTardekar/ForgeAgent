@@ -7,6 +7,8 @@ import BotPreview from '@/pages/dashboard/BotPreview';
 import Bots from '@/pages/dashboard/Bots';
 import BotSettings from '@/pages/dashboard/BotSettings';
 import Documents from '@/pages/dashboard/Documents';
+import Handoffs from '@/pages/dashboard/Handoffs';
+import Settings from '@/pages/dashboard/Settings';
 import Index from '@/pages/Index';
 import NotFound from '@/pages/NotFound';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -32,8 +34,8 @@ function App() {
             
             {/* Additional pages */}
             <Route path="analytics" element={<Analytics />} />
-            <Route path="handoffs" element={<Dashboard />} />
-            <Route path="settings" element={<Dashboard />} />
+            <Route path="handoffs" element={<Handoffs />} />
+            <Route path="settings" element={<Settings />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

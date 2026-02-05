@@ -119,7 +119,7 @@ export default function BotSettings() {
 
         <TabsContent value="security">
           <div className="grid gap-6 lg:grid-cols-2">
-            <DomainWhitelist />
+            <DomainWhitelist botId={bot.id} />
           </div>
         </TabsContent>
       </Tabs>

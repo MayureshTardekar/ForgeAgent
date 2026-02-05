@@ -41,9 +41,49 @@ serve(async (req) => {
 
         if (downloadError) throw downloadError
 
-        // 3. Extract Text (MVP: Text/MD support. PDF needs external service or heavier parsing)
-        const textContent = await fileData.text() // Works for .txt, .md, .csv
-        // TODO: Add PDF parsing logic here (pdfjs-dist)
+        let textContent = '';
+
+        if (doc.file_path.endsWith('.pdf')) {
+            // PDF Handling: Use AI to extract text
+            const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')
+            if (!LOVABLE_API_KEY) throw new Error('LOVABLE_API_KEY needed for PDF processing')
+
+            const arrayBuffer = await fileData.arrayBuffer();
+            const base64Pdf = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
+
+            const ocrResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    model: 'google/gemini-pro',
+                    messages: [
+                        {
+                            role: 'user',
+                            content: [
+                                { type: "text", text: "Please extract all the text from this PDF key-value pairs or paragraphs. Return ONLY the raw text content without any markdown formatting or introduction." },
+                                {
+                                    type: "image_url",
+                                    image_url: {
+                                        url: `data:application/pdf;base64,${base64Pdf}`
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                })
+            })
+
+            if (!ocrResponse.ok) throw new Error('Failed to parse PDF via AI');
+
+            const ocrData = await ocrResponse.json();
+            textContent = ocrData.choices[0].message.content || '';
+        } else {
+            // Standard text file handling
+            textContent = await fileData.text()
+        }
 
         // 4. Create Chunks
         const chunks = splitText(textContent)
