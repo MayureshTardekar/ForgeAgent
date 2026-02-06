@@ -45,8 +45,8 @@ serve(async (req) => {
 
         if (doc.file_path.endsWith('.pdf')) {
             // PDF Handling: Use AI to extract text
-            const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')
-            if (!LOVABLE_API_KEY) throw new Error('LOVABLE_API_KEY needed for PDF processing')
+            const AI_API_KEY = Deno.env.get('LOVABLE_API_KEY')
+            if (!AI_API_KEY) throw new Error('AI API key needed for PDF processing')
 
             const arrayBuffer = await fileData.arrayBuffer();
             const base64Pdf = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
@@ -54,7 +54,7 @@ serve(async (req) => {
             const ocrResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
                 method: 'POST',
                 headers: {
-                    'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+                    'Authorization': `Bearer ${AI_API_KEY}`,
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
@@ -88,9 +88,9 @@ serve(async (req) => {
         // 4. Create Chunks
         const chunks = splitText(textContent)
 
-        // 5. Generate Embeddings (Lovable AI Gateway)
-        const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')
-        if (!LOVABLE_API_KEY) throw new Error('LOVABLE_API_KEY not configured')
+        // 5. Generate Embeddings
+        const AI_API_KEY = Deno.env.get('LOVABLE_API_KEY')
+        if (!AI_API_KEY) throw new Error('AI API key not configured')
 
         for (const chunk of chunks) {
             // Small cleanup
@@ -100,7 +100,7 @@ serve(async (req) => {
             const embeddingResponse = await fetch('https://ai.gateway.lovable.dev/v1/embeddings', {
                 method: 'POST',
                 headers: {
-                    'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+                    'Authorization': `Bearer ${AI_API_KEY}`,
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({

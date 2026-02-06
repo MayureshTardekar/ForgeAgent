@@ -16,17 +16,17 @@ serve(async (req) => {
 
         const { bot_id, query, conversation_id } = await req.json()
 
-        // Get Lovable AI API key
-        const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')
-        if (!LOVABLE_API_KEY) {
-            throw new Error('LOVABLE_API_KEY is not configured')
+        // Get AI API key
+        const AI_API_KEY = Deno.env.get('LOVABLE_API_KEY')
+        if (!AI_API_KEY) {
+            throw new Error('AI API key is not configured')
         }
 
-        // 1. Generate Embedding for Query using Lovable AI Gateway
+        // 1. Generate Embedding for Query
         const embeddingResponse = await fetch('https://ai.gateway.lovable.dev/v1/embeddings', {
             method: 'POST',
             headers: { 
-                'Authorization': `Bearer ${LOVABLE_API_KEY}`, 
+                'Authorization': `Bearer ${AI_API_KEY}`,
                 'Content-Type': 'application/json' 
             },
             body: JSON.stringify({ 
@@ -88,11 +88,11 @@ Context:
 ${contextText || 'No documents available yet.'}
 `
 
-        // 4. Generate Answer using Lovable AI Gateway
+        // 4. Generate Answer using AI Gateway
         const chatResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
             method: 'POST',
             headers: { 
-                'Authorization': `Bearer ${LOVABLE_API_KEY}`, 
+                'Authorization': `Bearer ${AI_API_KEY}`,
                 'Content-Type': 'application/json' 
             },
             body: JSON.stringify({
