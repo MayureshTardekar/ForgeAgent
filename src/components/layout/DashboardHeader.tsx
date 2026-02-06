@@ -11,7 +11,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
-import { Bell, LogOut, Menu, Moon, Search, Sun } from 'lucide-react';
+import { Bell, LogOut, Menu, Moon, Search, Settings, Sun, User } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -60,7 +60,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
         />
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2 ml-auto">
         {/* Theme Toggle */}
         <Button 
           variant="ghost" 
@@ -97,8 +97,14 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
               {isAuthenticated ? user?.email : 'Guest Mode'}
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>Profile</DropdownMenuItem>
-            <DropdownMenuItem>Settings</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigate('/dashboard/settings')}>
+              <User className="mr-2 h-4 w-4" />
+              Profile
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigate('/dashboard/settings')}>
+              <Settings className="mr-2 h-4 w-4" />
+              Settings
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut}>
               <LogOut className="mr-2 h-4 w-4" />

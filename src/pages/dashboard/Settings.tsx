@@ -13,7 +13,7 @@ import { useNavigate } from 'react-router-dom';
 
 export default function Settings() {
   // Add error handling for profile
-  const { profile, isLoading, updateProfile, isError } = useProfile() as any;
+  const { profile, isLoading, updateProfile, isError } = useProfile();
   // Actually, let's just use what's returned. If useProfile doesn't return error, we should verify that. 
   // Checked useProfile.ts: returns { profile, isLoading, updateProfile }. It does NOT return 'error' explicitly but 'profile' is data. 
   // If useQuery fails, isLoading becomes false.
