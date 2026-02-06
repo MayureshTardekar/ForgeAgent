@@ -1,12 +1,18 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useThemePreset, type ThemePresetId } from '@/hooks/useThemePreset';
-import { cn } from '@/lib/utils';
-import { Check, Monitor, Moon, Palette, Sun } from 'lucide-react';
+import { Monitor, Moon, Palette, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
-interface ThemePreviewCard {
+interface ThemeOption {
   id: ThemePresetId;
   name: string;
   description: string;
@@ -14,7 +20,7 @@ interface ThemePreviewCard {
   darkColors: { bg: string; primary: string; accent: string };
 }
 
-const themeCards: ThemePreviewCard[] = [
+const themeOptions: ThemeOption[] = [
   {
     id: 'default',
     name: 'Default',
@@ -43,6 +49,9 @@ export function AppearanceCard() {
   const { preset, setPreset } = useThemePreset();
   const isDark = theme === 'dark';
 
+  const selectedTheme = themeOptions.find(t => t.id === preset);
+  const colors = selectedTheme ? (isDark ? selectedTheme.darkColors : selectedTheme.lightColors) : null;
+
   return (
     <Card>
       <CardHeader>
@@ -55,96 +64,95 @@ export function AppearanceCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* Light/Dark Mode */}
-        <div className="space-y-3">
-          <Label>Mode</Label>
-          <div className="grid grid-cols-3 gap-3">
-            <Button
-              variant={theme === 'light' ? 'default' : 'outline'}
-              className="flex flex-col gap-2 h-16"
-              onClick={() => setTheme('light')}
-            >
-              <Sun className="h-5 w-5" />
-              <span className="text-xs">Light</span>
-            </Button>
-            <Button
-              variant={theme === 'dark' ? 'default' : 'outline'}
-              className="flex flex-col gap-2 h-16"
-              onClick={() => setTheme('dark')}
-            >
-              <Moon className="h-5 w-5" />
-              <span className="text-xs">Dark</span>
-            </Button>
-            <Button
-              variant={theme === 'system' ? 'default' : 'outline'}
-              className="flex flex-col gap-2 h-16"
-              onClick={() => setTheme('system')}
-            >
-              <Monitor className="h-5 w-5" />
-              <span className="text-xs">System</span>
-            </Button>
+        {/* Mode & Theme in one row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Light/Dark Mode */}
+          <div className="space-y-2">
+            <Label>Mode</Label>
+            <div className="flex gap-2">
+              <Button
+                variant={theme === 'light' ? 'default' : 'outline'}
+                size="sm"
+                className="flex-1 gap-2"
+                onClick={() => setTheme('light')}
+              >
+                <Sun className="h-4 w-4" />
+                Light
+              </Button>
+              <Button
+                variant={theme === 'dark' ? 'default' : 'outline'}
+                size="sm"
+                className="flex-1 gap-2"
+                onClick={() => setTheme('dark')}
+              >
+                <Moon className="h-4 w-4" />
+                Dark
+              </Button>
+              <Button
+                variant={theme === 'system' ? 'default' : 'outline'}
+                size="sm"
+                className="flex-1 gap-2"
+                onClick={() => setTheme('system')}
+              >
+                <Monitor className="h-4 w-4" />
+                Auto
+              </Button>
+            </div>
           </div>
-        </div>
 
-        {/* Theme Presets - Visual Cards */}
-        <div className="space-y-3">
-          <Label>Theme Preset</Label>
-          <div className="grid gap-3">
-            {themeCards.map((themeCard) => {
-              const colors = isDark ? themeCard.darkColors : themeCard.lightColors;
-              const isSelected = preset === themeCard.id;
-              
-              return (
-                <button
-                  key={themeCard.id}
-                  onClick={() => setPreset(themeCard.id)}
-                  className={cn(
-                    "relative flex items-center gap-4 p-4 rounded-lg border-2 transition-all text-left",
-                    isSelected 
-                      ? "border-primary ring-2 ring-primary/20" 
-                      : "border-border hover:border-primary/50"
-                  )}
-                >
-                  {/* Theme Preview */}
-                  <div 
-                    className="w-16 h-12 rounded-md border shadow-sm flex items-center justify-center overflow-hidden"
-                    style={{ backgroundColor: colors.bg }}
-                  >
-                    <div className="flex gap-1">
-                      <div 
-                        className="w-3 h-3 rounded-full"
-                        style={{ backgroundColor: colors.primary }}
-                      />
-                      <div 
-                        className="w-3 h-3 rounded-full"
-                        style={{ backgroundColor: colors.accent }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Theme Info */}
-                  <div className="flex-1">
-                    <div className="font-medium">{themeCard.name}</div>
-                    <div className="text-sm text-muted-foreground">
-                      {themeCard.description}
-                    </div>
-                  </div>
-
-                  {/* Selected Indicator */}
-                  {isSelected && (
-                    <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                      <div className="h-5 w-5 rounded-full bg-primary flex items-center justify-center">
-                        <Check className="h-3 w-3 text-primary-foreground" />
+          {/* Theme Preset Dropdown */}
+          <div className="space-y-2">
+            <Label>Theme Preset</Label>
+            <Select value={preset} onValueChange={(value: ThemePresetId) => setPreset(value)}>
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  <div className="flex items-center gap-2">
+                    {colors && (
+                      <div className="flex gap-0.5">
+                        <div 
+                          className="w-3 h-3 rounded-full border"
+                          style={{ backgroundColor: colors.primary }}
+                        />
+                        <div 
+                          className="w-3 h-3 rounded-full border"
+                          style={{ backgroundColor: colors.accent }}
+                        />
                       </div>
-                    </div>
-                  )}
-                </button>
-              );
-            })}
+                    )}
+                    <span>{selectedTheme?.name || 'Select theme'}</span>
+                  </div>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {themeOptions.map((option) => {
+                  const optionColors = isDark ? option.darkColors : option.lightColors;
+                  return (
+                    <SelectItem key={option.id} value={option.id}>
+                      <div className="flex items-center gap-3">
+                        <div 
+                          className="w-8 h-6 rounded border flex items-center justify-center gap-0.5"
+                          style={{ backgroundColor: optionColors.bg }}
+                        >
+                          <div 
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: optionColors.primary }}
+                          />
+                          <div 
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: optionColors.accent }}
+                          />
+                        </div>
+                        <div>
+                          <div className="font-medium text-sm">{option.name}</div>
+                          <div className="text-xs text-muted-foreground">{option.description}</div>
+                        </div>
+                      </div>
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Theme presets completely transform the dashboard's look and feel
-          </p>
         </div>
       </CardContent>
     </Card>
