@@ -45,16 +45,16 @@ const features = [
 
 export function Features() {
     return (
-        <section id="features" className="bg-white py-24">
+        <section id="features" className="bg-secondary/30 py-24">
             <div className="mx-auto max-w-7xl px-6 lg:px-8">
                 <div className="mx-auto max-w-2xl text-center">
-                    <h2 className="text-base font-semibold leading-7 text-indigo-600">
+                    <h2 className="text-base font-semibold leading-7 text-primary">
                         Everything You Need
                     </h2>
-                    <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+                    <p className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
                         Build powerful AI chatbots without writing code
                     </p>
-                    <p className="mt-6 text-lg leading-8 text-slate-600">
+                    <p className="mt-6 text-lg leading-8 text-muted-foreground">
                         AgentForge combines the latest AI technology with an intuitive interface
                         to help you create, train, and deploy chatbots in minutes.
                     </p>
@@ -65,15 +65,15 @@ export function Features() {
                         {features.map((feature) => (
                             <div
                                 key={feature.name}
-                                className="group relative rounded-2xl border border-slate-200 bg-slate-50 p-6 transition-all hover:border-indigo-200 hover:bg-white hover:shadow-lg"
+                                className="group relative rounded-2xl border border-border bg-card p-6 transition-all hover:border-primary/50 hover:bg-card hover:shadow-lg"
                             >
-                                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-md transition-transform group-hover:scale-110">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md transition-transform group-hover:scale-110">
                                     <feature.icon className="h-6 w-6" />
                                 </div>
-                                <h3 className="mt-4 text-lg font-semibold text-slate-900">
+                                <h3 className="mt-4 text-lg font-semibold text-foreground">
                                     {feature.name}
                                 </h3>
-                                <p className="mt-2 text-sm text-slate-600">
+                                <p className="mt-2 text-sm text-muted-foreground">
                                     {feature.description}
                                 </p>
                             </div>

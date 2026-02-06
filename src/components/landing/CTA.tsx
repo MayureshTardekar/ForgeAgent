@@ -11,13 +11,13 @@ const benefits = [
 
 export function CTA() {
     return (
-        <section className="bg-gradient-to-r from-indigo-600 to-purple-600 py-24">
+        <section className="bg-gradient-to-r from-primary to-accent py-24">
             <div className="mx-auto max-w-7xl px-6 lg:px-8">
                 <div className="mx-auto max-w-2xl text-center">
-                    <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                    <h2 className="text-3xl font-bold tracking-tight text-primary-foreground sm:text-4xl">
                         Ready to build your AI assistant?
                     </h2>
-                    <p className="mt-4 text-lg text-indigo-100">
+                    <p className="mt-4 text-lg text-primary-foreground/80">
                         Join thousands of businesses using AgentForge to automate customer support
                         and boost engagement.
                     </p>
@@ -25,8 +25,8 @@ export function CTA() {
                     {/* Benefits */}
                     <div className="mt-8 flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
                         {benefits.map((benefit) => (
-                            <div key={benefit} className="flex items-center gap-2 text-white">
-                                <CheckCircle2 className="h-5 w-5 text-indigo-200" />
+                            <div key={benefit} className="flex items-center gap-2 text-primary-foreground">
+                                <CheckCircle2 className="h-5 w-5 text-primary-foreground/80" />
                                 <span className="text-sm font-medium">{benefit}</span>
                             </div>
                         ))}
@@ -37,7 +37,7 @@ export function CTA() {
                         <Button
                             asChild
                             size="lg"
-                            className="bg-white text-indigo-600 hover:bg-indigo-50 px-8 py-6 text-lg font-semibold shadow-lg"
+                            className="bg-background text-foreground hover:bg-background/90 px-8 py-6 text-lg font-semibold shadow-lg"
                         >
                             <Link to="/dashboard">
                                 Start Building Now
