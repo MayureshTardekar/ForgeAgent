@@ -6,15 +6,22 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { useProfile } from '@/hooks/useProfile';
 import { supabase } from '@/integrations/supabase/client';
-import { Loader2, LogOut, User } from 'lucide-react';
+import { Loader2, LogOut, Monitor, Moon, Palette, Sun, User } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 export default function Settings() {
-  const { profile, isLoading, updateProfile } = useProfile();
+  // Add error handling for profile
+  const { profile, isLoading, updateProfile, isError } = useProfile() as any;
+  // Actually, let's just use what's returned. If useProfile doesn't return error, we should verify that. 
+  // Checked useProfile.ts: returns { profile, isLoading, updateProfile }. It does NOT return 'error' explicitly but 'profile' is data. 
+  // If useQuery fails, isLoading becomes false.
+  
   const [fullName, setFullName] = useState('');
   const [emailNotifications, setEmailNotifications] = useState(true);
   const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
 
   useEffect(() => {
     if (profile?.full_name) {
@@ -36,6 +43,16 @@ export default function Settings() {
     return (
       <div className="flex items-center justify-center h-full">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  // Handle error state
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full gap-4">
+        <p className="text-destructive">Failed to load profile settings.</p>
+        <Button onClick={() => window.location.reload()}>Retry</Button>
       </div>
     );
   }
@@ -120,6 +137,47 @@ export default function Settings() {
                 </p>
               </div>
               <Switch defaultChecked />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Appearance Section */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Palette className="h-5 w-5" />
+              Appearance
+            </CardTitle>
+            <CardDescription>
+              Choose your preferred theme
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-3 gap-4">
+                <Button
+                    variant={theme === 'light' ? 'default' : 'outline'}
+                    className="flex flex-col gap-2 h-20"
+                    onClick={() => setTheme('light')}
+                >
+                    <Sun className="h-6 w-6" />
+                    Light
+                </Button>
+                <Button
+                    variant={theme === 'dark' ? 'default' : 'outline'}
+                    className="flex flex-col gap-2 h-20"
+                    onClick={() => setTheme('dark')}
+                >
+                    <Moon className="h-6 w-6" />
+                    Dark
+                </Button>
+                <Button
+                    variant={theme === 'system' ? 'default' : 'outline'}
+                    className="flex flex-col gap-2 h-20"
+                    onClick={() => setTheme('system')}
+                >
+                    <Monitor className="h-6 w-6" />
+                    System
+                </Button>
             </div>
           </CardContent>
         </Card>

@@ -12,6 +12,7 @@ import Settings from '@/pages/dashboard/Settings';
 import Index from '@/pages/Index';
 import NotFound from '@/pages/NotFound';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from 'next-themes';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 
@@ -19,29 +20,31 @@ const queryClient = new QueryClient();
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          <Route path="/auth" element={<Auth />} />
-          <Route path="/dashboard" element={<DashboardLayout />}>
-            <Route index element={<Dashboard />} />
-            <Route path="bots" element={<Bots />} />
-            <Route path="bots/:id" element={<BotSettings />} />
-            <Route path="bots/:id/preview" element={<BotPreview />} />
-            <Route path="bots/:id/docs" element={<BotDocuments />} />
-            <Route path="documents" element={<Documents />} />
-            
-            {/* Additional pages */}
-            <Route path="analytics" element={<Analytics />} />
-            <Route path="handoffs" element={<Handoffs />} />
-            <Route path="settings" element={<Settings />} />
-          </Route>
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-      <Toaster position="top-right" richColors />
-    </QueryClientProvider>
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<Index />} />
+            <Route path="/auth" element={<Auth />} />
+            <Route path="/dashboard" element={<DashboardLayout />}>
+              <Route index element={<Dashboard />} />
+              <Route path="bots" element={<Bots />} />
+              <Route path="bots/:id" element={<BotSettings />} />
+              <Route path="bots/:id/preview" element={<BotPreview />} />
+              <Route path="bots/:id/docs" element={<BotDocuments />} />
+              <Route path="documents" element={<Documents />} />
+              
+              {/* Additional pages */}
+              <Route path="analytics" element={<Analytics />} />
+              <Route path="handoffs" element={<Handoffs />} />
+              <Route path="settings" element={<Settings />} />
+            </Route>
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+        <Toaster position="top-right" richColors />
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }
 

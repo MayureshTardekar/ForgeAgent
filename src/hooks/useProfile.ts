@@ -12,7 +12,7 @@ export interface Profile {
 export function useProfile() {
     const queryClient = useQueryClient();
 
-    const { data: profile, isLoading } = useQuery({
+    const { data: profile, isLoading, error, isError } = useQuery({
         queryKey: ['profile'],
         queryFn: async () => {
             const { data: { user } } = await supabase.auth.getUser();
@@ -24,9 +24,15 @@ export function useProfile() {
                 .eq('id', user.id)
                 .single();
 
-            if (error) throw error;
+            if (error) {
+                // If profile doesn't exist, generic error. 
+                // We might want to handle 'PGRST116' (no row found) gracefully if we want to create one?
+                // For now just throw.
+                throw error;
+            }
             return data as Profile;
         },
+        retry: 1, // Don't retry too many times to avoid infinite loading feel
     });
 
     const updateProfile = useMutation({
@@ -53,6 +59,8 @@ export function useProfile() {
     return {
         profile,
         isLoading,
+        error,
+        isError,
         updateProfile,
     };
 }
