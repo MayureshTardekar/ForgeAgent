@@ -11,10 +11,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
-import { Bell, LogOut, Menu, Moon, Search, Settings, Sun, User } from 'lucide-react';
+import { LogOut, Menu, Moon, Search, Settings, Sun, User } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { NotificationsDropdown } from './NotificationsDropdown';
 
 interface DashboardHeaderProps {
   onMenuClick?: () => void;
@@ -73,12 +74,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
         </Button>
 
         {/* Notifications */}
-        <Button variant="ghost" size="icon" className="relative">
-          <Bell className="h-5 w-5" />
-          <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-destructive text-[10px] font-medium text-destructive-foreground flex items-center justify-center">
-            2
-          </span>
-        </Button>
+        <NotificationsDropdown />
 
         {/* User menu */}
         <DropdownMenu>
