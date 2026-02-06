@@ -25,9 +25,15 @@ export function useProfile() {
                 .single();
 
             if (error) {
-                // If profile doesn't exist, generic error. 
-                // We might want to handle 'PGRST116' (no row found) gracefully if we want to create one?
-                // For now just throw.
+                // If profile doesn't exist (PGRST116), return basic info from auth
+                if (error.code === 'PGRST116') {
+                    return {
+                        id: user.id,
+                        email: user.email || null,
+                        full_name: user.user_metadata?.full_name || null,
+                        avatar_url: user.user_metadata?.avatar_url || null,
+                    } as Profile;
+                }
                 throw error;
             }
             return data as Profile;
