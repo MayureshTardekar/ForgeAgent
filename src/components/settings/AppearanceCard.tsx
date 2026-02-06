@@ -8,14 +8,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Monitor, Moon, Palette, Sun, Zap } from 'lucide-react';
+import { useThemePreset, type ThemePresetId } from '@/hooks/useThemePreset';
+import { Monitor, Moon, Palette, Sun, Zap, Waves } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
 interface ThemePreset {
-  id: string;
+  id: ThemePresetId;
   name: string;
   icon: React.ReactNode;
   description: string;
+  preview: { primary: string; accent: string };
 }
 
 const themePresets: ThemePreset[] = [
@@ -24,23 +26,27 @@ const themePresets: ThemePreset[] = [
     name: 'Default',
     icon: <Palette className="h-4 w-4" />,
     description: 'Clean and professional',
+    preview: { primary: '#1e293b', accent: '#f1f5f9' },
   },
   {
     id: 'cyber',
     name: 'Cyber',
     icon: <Zap className="h-4 w-4" />,
     description: 'Neon accents, futuristic',
+    preview: { primary: '#a855f7', accent: '#22d3ee' },
   },
   {
     id: 'ocean',
     name: 'Ocean',
-    icon: <span className="h-4 w-4">🌊</span>,
+    icon: <Waves className="h-4 w-4" />,
     description: 'Calm blue tones',
+    preview: { primary: '#0284c7', accent: '#38bdf8' },
   },
 ];
 
 export function AppearanceCard() {
   const { theme, setTheme } = useTheme();
+  const { preset, setPreset } = useThemePreset();
 
   return (
     <Card>
@@ -88,19 +94,28 @@ export function AppearanceCard() {
         {/* Theme Presets */}
         <div className="space-y-3">
           <Label>Theme Preset</Label>
-          <Select defaultValue="default">
+          <Select value={preset} onValueChange={(value: ThemePresetId) => setPreset(value)}>
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Select a theme preset" />
             </SelectTrigger>
             <SelectContent>
-              {themePresets.map((preset) => (
-                <SelectItem key={preset.id} value={preset.id}>
-                  <div className="flex items-center gap-2">
-                    {preset.icon}
+              {themePresets.map((presetItem) => (
+                <SelectItem key={presetItem.id} value={presetItem.id}>
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1">
+                      <div 
+                        className="h-4 w-4 rounded-full border"
+                        style={{ backgroundColor: presetItem.preview.primary }}
+                      />
+                      <div 
+                        className="h-4 w-4 rounded-full border"
+                        style={{ backgroundColor: presetItem.preview.accent }}
+                      />
+                    </div>
                     <div className="flex flex-col">
-                      <span className="font-medium">{preset.name}</span>
+                      <span className="font-medium">{presetItem.name}</span>
                       <span className="text-xs text-muted-foreground">
-                        {preset.description}
+                        {presetItem.description}
                       </span>
                     </div>
                   </div>
@@ -109,8 +124,24 @@ export function AppearanceCard() {
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            Theme presets customize the overall look and feel of your dashboard
+            Theme presets change the primary colors across your dashboard
           </p>
+        </div>
+
+        {/* Preview */}
+        <div className="space-y-3">
+          <Label>Preview</Label>
+          <div className="flex gap-2">
+            <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
+              <span className="text-primary-foreground text-xs font-bold">P</span>
+            </div>
+            <div className="h-10 w-10 rounded-lg bg-accent flex items-center justify-center">
+              <span className="text-accent-foreground text-xs font-bold">A</span>
+            </div>
+            <div className="h-10 flex-1 rounded-lg border bg-card flex items-center px-3">
+              <span className="text-xs text-muted-foreground">Current theme colors</span>
+            </div>
+          </div>
         </div>
       </CardContent>
     </Card>
