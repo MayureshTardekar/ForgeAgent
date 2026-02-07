@@ -9,14 +9,12 @@ serve(async (req) => {
     }
 
     try {
-        // 1. Create Supabase Client
         const supabaseClient = createClient(
             Deno.env.get('SUPABASE_URL') ?? '',
             Deno.env.get('SUPABASE_ANON_KEY') ?? '',
             { global: { headers: { Authorization: req.headers.get('Authorization')! } } }
         )
 
-        // 2. Get User from Auth Header
         const {
             data: { user },
         } = await supabaseClient.auth.getUser()
@@ -25,10 +23,8 @@ serve(async (req) => {
             throw new Error('Unauthorized')
         }
 
-        // 3. Parse Body
         const { name, template_type, personality } = await req.json()
 
-        // 4. Insert Bot
         const { data: bot, error: botError } = await supabaseClient
             .from('bots')
             .insert({
@@ -42,7 +38,6 @@ serve(async (req) => {
 
         if (botError) throw botError
 
-        // 5. Insert Default Config
         const { error: configError } = await supabaseClient
             .from('bot_configs')
             .insert({
