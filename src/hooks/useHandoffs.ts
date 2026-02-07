@@ -34,12 +34,25 @@ export function useHandoffs(statusFilter?: string) {
                 query = query.eq('status', statusFilter);
             }
 
+            interface HandoffQueryResult {
+                id: string;
+                conversation_id: string;
+                reason: string | null;
+                status: 'pending' | 'in_progress' | 'resolved';
+                created_at: string;
+                conversations?: {
+                    bots?: {
+                        name: string;
+                    } | null;
+                } | null;
+            }
+
             const { data, error } = await query;
 
             if (error) throw error;
 
             // Transform data to flatten structure
-            return data.map((item: any) => ({
+            return (data as unknown as HandoffQueryResult[]).map((item) => ({
                 ...item,
                 bot_name: item.conversations?.bots?.name,
             })) as Handoff[];

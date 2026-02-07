@@ -25,7 +25,7 @@ serve(async (req) => {
 
         const { document_id } = await req.json()
 
-        // 1. Fetch Document Metadata
+        // Retrieve document metadata from database
         const { data: doc } = await supabaseClient
             .from('documents')
             .select('*')
@@ -34,7 +34,7 @@ serve(async (req) => {
 
         if (!doc) throw new Error('Document not found')
 
-        // 2. Download File
+        // Download file content from storage bucket
         const { data: fileData, error: downloadError } = await supabaseClient.storage
             .from('bot-documents')
             .download(doc.file_path)
@@ -85,10 +85,10 @@ serve(async (req) => {
             textContent = await fileData.text()
         }
 
-        // 4. Create Chunks
+        // Split text content into manageable chunks
         const chunks = splitText(textContent)
 
-        // 5. Generate Embeddings
+        // Generate embeddings for each text chunk
         const AI_API_KEY = Deno.env.get('LOVABLE_API_KEY')
         if (!AI_API_KEY) throw new Error('AI API key not configured')
 
@@ -116,7 +116,7 @@ serve(async (req) => {
             const embeddingData = await embeddingResponse.json()
             const embedding = embeddingData.data[0].embedding
 
-            // 6. Save to pgvector
+            // Store embedding vector in database
             await supabaseClient.from('embeddings').insert({
                 document_id: document_id,
                 content: cleanChunk,
@@ -124,7 +124,7 @@ serve(async (req) => {
             })
         }
 
-        // 7. Update Status
+        // Mark document status as ready
         await supabaseClient
             .from('documents')
             .update({ status: 'ready' })

@@ -16,7 +16,7 @@ serve(async (req) => {
 
         const { bot_id, query, conversation_id } = await req.json()
 
-        // 1. Validate Input
+        // Validate incoming request parameters
         const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
         if (!bot_id || !uuidRegex.test(bot_id)) {
             throw new Error('Invalid bot_id format')
@@ -31,7 +31,7 @@ serve(async (req) => {
             throw new Error('Invalid conversation_id format')
         }
 
-        // 2. Domain Whitelist Enforcement
+        // Enforce domain whitelist checks
         const origin = req.headers.get('Origin')
         // Only check if Origin exists (browsers send it for CORS requests)
         if (origin) {
@@ -69,7 +69,7 @@ serve(async (req) => {
 
         // ... (Embedding Generation) ...
 
-        // 1. Generate Embedding for Query
+        // Generate vector embedding for the search query
         const embeddingResponse = await fetch('https://ai.gateway.lovable.dev/v1/embeddings', {
             method: 'POST',
             headers: {
@@ -109,7 +109,7 @@ serve(async (req) => {
         }
         const queryEmbedding = embeddingData.data[0].embedding
 
-        // 2. Retrieve Context (Vector Search)
+        // Perform vector similarity search to find relevant context
         const { data: chunks, error: matchError } = await supabaseClient.rpc('match_documents', {
             bot_id_param: bot_id,
             query_embedding: queryEmbedding,
@@ -123,7 +123,7 @@ serve(async (req) => {
 
         const contextText = chunks?.map((c: { content: string }) => c.content).join('\n---\n') || ''
 
-        // 3. Get Bot Personality
+        // Fetch bot configuration and personality settings
         const { data: botConfig } = await supabaseClient
             .from('bot_configs')
             .select('personality, welcome_message')
@@ -140,7 +140,7 @@ Context:
 ${contextText || 'No documents available yet.'}
 `
 
-        // 4. Generate Answer using AI Gateway
+        // Generate AI response using the retrieved context
         const chatResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
             method: 'POST',
             headers: {
@@ -178,7 +178,7 @@ ${contextText || 'No documents available yet.'}
         const chatData = await chatResponse.json()
         const answer = chatData.choices[0].message.content
 
-        // 5. Save History
+        // Persist conversation history
         let convId = conversation_id
         if (!convId) {
             const { data: conv } = await supabaseClient.from('conversations')

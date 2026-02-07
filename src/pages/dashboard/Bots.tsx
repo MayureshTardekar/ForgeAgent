@@ -1,12 +1,12 @@
-import { useState } from 'react';
-import { Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { BotCard } from '@/components/dashboard/BotCard';
 import { CreateBotDialog } from '@/components/dashboard/CreateBotDialog';
 import { EmptyState } from '@/components/dashboard/EmptyState';
-import { useBots, useCreateBot, useToggleBotActive, useDeleteBot, type Bot } from '@/hooks/useBots';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { TemplateType } from '@/lib/mockData';
+import { useBots, useCreateBot, useDeleteBot, useToggleBotActive, type Bot } from '@/hooks/useBots';
+import type { TemplateType } from '@/lib/templates';
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
 
 export default function Bots() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);

@@ -4,7 +4,7 @@ import { EmptyState } from '@/components/dashboard/EmptyState';
 import { StatsCard } from '@/components/dashboard/StatsCard';
 import { Button } from '@/components/ui/button';
 import { useBots, useCreateBot, useDeleteBot, useToggleBotActive, type Bot as BotType } from '@/hooks/useBots';
-import type { TemplateType } from '@/lib/mockData';
+import type { TemplateType } from '@/lib/templates';
 import { Bot, FileText, MessageSquare, Plus, Users } from 'lucide-react';
 import { useState } from 'react';
 

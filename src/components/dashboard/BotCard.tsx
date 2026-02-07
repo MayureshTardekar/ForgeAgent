@@ -1,25 +1,25 @@
-import { Link } from 'react-router-dom';
-import { 
-  MoreHorizontal, 
-  MessageSquare, 
-  Settings, 
-  FileText,
-  Play,
-  Pause
-} from 'lucide-react';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Switch } from '@/components/ui/switch';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Switch } from '@/components/ui/switch';
+import type { Bot } from '@/hooks/useBots';
 import { cn } from '@/lib/utils';
-import type { Bot } from '@/lib/mockData';
+import {
+    FileText,
+    MessageSquare,
+    MoreHorizontal,
+    Pause,
+    Play,
+    Settings
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 interface BotCardProps {
   bot: Bot;

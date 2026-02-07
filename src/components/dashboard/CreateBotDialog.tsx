@@ -1,28 +1,28 @@
-import { useState } from 'react';
-import {
-  Headphones,
-  TrendingUp,
-  UserPlus,
-  HelpCircle,
-  Target,
-  MessageSquare,
-  Calendar,
-  Sparkles
-} from 'lucide-react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { botTemplates, type TemplateType } from '@/lib/templates';
 import { cn } from '@/lib/utils';
-import { botTemplates, type TemplateType } from '@/lib/mockData';
+import {
+    Calendar,
+    Headphones,
+    HelpCircle,
+    MessageSquare,
+    Sparkles,
+    Target,
+    TrendingUp,
+    UserPlus
+} from 'lucide-react';
+import { useState } from 'react';
 
 interface CreateBotDialogProps {
   open: boolean;

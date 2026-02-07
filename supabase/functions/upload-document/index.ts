@@ -17,14 +17,14 @@ serve(async (req) => {
         const { data: { user } } = await supabaseClient.auth.getUser()
         if (!user) throw new Error('Unauthorized')
 
-        // 1. Process FormData
+        // Parse multipart/form-data request
         const formData = await req.formData()
         const file = formData.get('file') as File
         const botId = formData.get('botId') as string
 
         if (!file || !botId) throw new Error('Missing file or botId')
 
-        // 2. Upload to Storage
+        // Upload file to Supabase storage bucket
         const fileExt = file.name.split('.').pop()
         const filePath = `${user.id}/${botId}/${crypto.randomUUID()}.${fileExt}`
 
@@ -37,7 +37,7 @@ serve(async (req) => {
 
         if (uploadError) throw uploadError
 
-        // 3. Create DB Record
+        // Create document record in database
         const { data: document, error: dbError } = await supabaseClient
             .from('documents')
             .insert({
