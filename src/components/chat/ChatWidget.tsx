@@ -89,13 +89,11 @@ export function ChatWidget({
       
       setMessages((prev) => [...prev, responseMessage]);
     } catch (error) {
-      console.error('Chat error:', error);
-      
       // Fallback error message
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: 'Sorry, I\'m having trouble connecting right now. Please try again later.',
+        content: 'Sorry, I encountered an issue. Please try again or contact support if the problem persists.',
         timestamp: new Date().toISOString(),
       };
       

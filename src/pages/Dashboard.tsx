@@ -3,13 +3,13 @@ import { CreateBotDialog } from '@/components/dashboard/CreateBotDialog';
 import { EmptyState } from '@/components/dashboard/EmptyState';
 import { StatsCard } from '@/components/dashboard/StatsCard';
 import { Button } from '@/components/ui/button';
-import { useBots, useCreateBot, useDeleteBot, useToggleBotActive } from '@/hooks/useBots';
+import { useBots, useCreateBot, useDeleteBot, useToggleBotActive, type Bot as BotType } from '@/hooks/useBots';
 import type { TemplateType } from '@/lib/mockData';
 import { Bot, FileText, MessageSquare, Plus, Users } from 'lucide-react';
 import { useState } from 'react';
 
 // Helper function to calculate bot creation trend
-function calculateBotTrend(bots: any[]) {
+function calculateBotTrend(bots: BotType[]) {
   if (bots.length === 0) return undefined;
 
   const now = new Date();
@@ -17,11 +17,11 @@ function calculateBotTrend(bots: any[]) {
   const twoWeeksAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
 
   const thisWeekBots = bots.filter(
-    (bot) => new Date(bot.created_at) >= lastWeek
+    (bot) => bot.created_at && new Date(bot.created_at) >= lastWeek
   ).length;
 
   const lastWeekBots = bots.filter(
-    (bot) => new Date(bot.created_at) >= twoWeeksAgo && new Date(bot.created_at) < lastWeek
+    (bot) => bot.created_at && new Date(bot.created_at) >= twoWeeksAgo && new Date(bot.created_at) < lastWeek
   ).length;
 
   if (lastWeekBots === 0) {
