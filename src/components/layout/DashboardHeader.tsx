@@ -11,8 +11,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
-import { LogOut, Menu, Moon, Search, Settings, Sun, User } from 'lucide-react';
-import { useTheme } from 'next-themes';
+import { LogOut, Menu, Search, Settings, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { NotificationsDropdown } from './NotificationsDropdown';
@@ -24,7 +23,7 @@ interface DashboardHeaderProps {
 export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const { theme, setTheme } = useTheme();
+  
 
   const handleSignOut = async () => {
     try {
@@ -62,17 +61,6 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
       </div>
 
       <div className="flex items-center gap-2 ml-auto">
-        {/* Theme Toggle */}
-        <Button 
-          variant="ghost" 
-          size="icon"
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        >
-          <Sun className="h-5 w-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-          <Moon className="absolute h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-          <span className="sr-only">Toggle theme</span>
-        </Button>
-
         {/* Notifications */}
         <NotificationsDropdown />
 
