@@ -991,3 +991,179 @@ Context:
 
 **Preconditions:** Request received by Edge Function.  
 **Postconditions:** Only valid, sanitized inputs proceed to business logic.
+
+---
+
+## 4. Non-Functional Requirements
+
+---
+
+#### NFR-001: Performance
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | NFR-001 |
+| **Category** | Performance |
+| **Priority** | High |
+
+**Requirements:**
+
+| Metric | Target | Measurement |
+|--------|--------|-------------|
+| Chat response latency (end-to-end) | < 5 seconds (p95) | Time from query submission to full response display |
+| Embedding generation latency | < 1 second | Lovable AI Gateway `/v1/embeddings` round-trip |
+| Vector similarity search | < 200ms | `match_documents` RPC execution time |
+| Dashboard page load | < 2 seconds | Time to interactive (TTI) on broadband |
+| Document upload acknowledgment | < 3 seconds | Time from file selection to `pending` status confirmation |
+| Document processing (per chunk) | < 2 seconds | Embedding generation per chunk |
+
+**Optimizations Implemented:**
+1. **HNSW Index** on `embeddings.embedding` column with `vector_cosine_ops` for sub-linear vector search.
+2. **Semantic Caching** (planned) — repeated or similar queries can return cached responses based on embedding similarity threshold, reducing LLM token costs and latency.
+3. **Edge Function Cold Start** — mitigated by Supabase managed infrastructure; typical cold start < 500ms.
+
+---
+
+#### NFR-002: Security
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | NFR-002 |
+| **Category** | Security |
+| **Priority** | Critical |
+
+**Requirements:**
+
+| Security Layer | Implementation | Coverage |
+|----------------|---------------|----------|
+| **Authentication** | Supabase Auth (email/password, JWT tokens) | All dashboard routes |
+| **Authorization (RLS)** | Row-Level Security on all 10 tables | Database-level isolation |
+| **Input Validation** | UUID regex, query length limits (5000 chars) | All Edge Functions |
+| **CORS Headers** | `Access-Control-Allow-Origin: *` with header whitelist | All Edge Functions |
+| **Domain Whitelisting** | `bot_allowed_domains` table + Origin header check | `chat-response` function |
+| **Secret Management** | `LOVABLE_API_KEY` stored as Supabase secret (never in client code) | AI Gateway access |
+| **Role Separation** | `user_roles` table with `app_role` enum; `has_role()` security definer function | Prevents recursive RLS |
+| **Storage Access** | Private `bot-documents` bucket; path-based isolation (`user_id/bot_id/`) | File storage |
+
+**RLS Policy Summary:**
+
+| Table | SELECT | INSERT | UPDATE | DELETE |
+|-------|--------|--------|--------|--------|
+| `profiles` | Own only | Own only | Own only | ❌ |
+| `user_roles` | — | — | — | — |
+| `bots` | Own only | Own only | Own only | Own only |
+| `bot_configs` | Own bot | Own bot | Own bot | Own bot |
+| `bot_allowed_domains` | Own bot | Own bot | ❌ | Own bot |
+| `documents` | Own bot | Own bot | Own bot | Own bot |
+| `embeddings` | Own bot (via join) | ❌ | ❌ | ❌ |
+| `conversations` | Own bot | Public | ❌ | ❌ |
+| `messages` | Own bot | Public | ❌ | ❌ |
+| `human_handoffs` | Own bot | Own bot | Own bot | Own bot |
+
+---
+
+#### NFR-003: Scalability
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | NFR-003 |
+| **Category** | Scalability |
+| **Priority** | Medium |
+
+**Requirements:**
+1. The system shall support up to **100 concurrent bots** per user without performance degradation.
+2. The vector search shall remain performant with up to **100,000 embeddings** per bot (HNSW index ensures O(log n) search complexity).
+3. Edge Functions shall handle concurrent requests via Supabase's managed auto-scaling infrastructure.
+4. Database connections are managed by Supabase's built-in connection pooler (PgBouncer).
+5. The architecture is **horizontally scalable** — adding more bots or users does not require infrastructure changes.
+
+**Scaling Constraints:**
+- Supabase free tier: 500MB database, 1GB storage, 500K Edge Function invocations/month.
+- Supabase Pro tier: 8GB database, 100GB storage, 2M Edge Function invocations/month.
+- The default query limit of 1,000 rows requires pagination for large datasets.
+
+---
+
+#### NFR-004: Usability
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | NFR-004 |
+| **Category** | Usability |
+| **Priority** | Medium |
+
+**Requirements:**
+1. **Responsive Design:** The application shall be fully functional on desktop (1024px+), tablet (768px+), and mobile (320px+) viewports.
+2. **Theme Support:** Light and dark modes implemented via HSL-based CSS custom properties in `index.css`, toggled via the Appearance settings page.
+3. **Component Library:** All UI elements use shadcn/ui (built on Radix UI primitives) for consistent, accessible interactions.
+4. **Bot Creation Wizard:** Users shall be able to create a functional chatbot in under 3 steps (select template → name bot → configure).
+5. **Copy-to-Clipboard:** Embed code and API keys are copyable with a single click.
+6. **Feedback:** All user actions provide visual feedback via toast notifications (Sonner).
+7. **Navigation:** Dashboard sidebar provides persistent access to all major sections (Bots, Documents, Analytics, Handoffs, Settings).
+
+---
+
+#### NFR-005: Reliability
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | NFR-005 |
+| **Category** | Reliability |
+| **Priority** | High |
+
+**Requirements:**
+1. **Error Boundary:** A global `ErrorBoundary` component wraps the entire React application, catching unhandled runtime errors and displaying a user-friendly "Something went wrong" interface with a reload option — preventing white-screen crashes.
+2. **Graceful API Error Handling:** All Edge Functions return structured JSON error responses with appropriate HTTP status codes (400, 402, 403, 429, 500).
+3. **Rate Limit Resilience:** HTTP 429 (rate limit) and 402 (payment required) responses from the AI Gateway are caught and surfaced to the user with descriptive messages.
+4. **Database Integrity:** Foreign key constraints enforce referential integrity across all related tables. Cascade deletion ensures no orphaned records.
+5. **Idempotent Migrations:** Storage bucket creation uses `ON CONFLICT DO NOTHING` to prevent deployment failures on re-runs.
+
+---
+
+#### NFR-006: Maintainability
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | NFR-006 |
+| **Category** | Maintainability |
+| **Priority** | Medium |
+
+**Requirements:**
+1. **TypeScript:** The entire codebase (frontend and Edge Functions) is written in TypeScript with strict type checking.
+2. **Component Architecture:** UI is decomposed into small, focused, reusable components following the single-responsibility principle:
+   - `src/components/bot/` — Bot management components
+   - `src/components/chat/` — Chat widget components
+   - `src/components/dashboard/` — Dashboard-specific components
+   - `src/components/documents/` — Document management components
+   - `src/components/layout/` — Layout and navigation components
+   - `src/components/settings/` — Settings page components
+   - `src/components/ui/` — shadcn/ui base components
+3. **Custom Hooks:** Business logic is encapsulated in dedicated hooks (`useBots`, `useDocuments`, `useAuth`, `useProfile`, `useHandoffs`, `useAnalytics`, `useNotifications`, `useDomainWhitelist`).
+4. **Design System:** All colors use HSL-based semantic tokens defined in `index.css` and `tailwind.config.ts` — no hardcoded color values in components.
+5. **Edge Function Structure:** Each Edge Function is a self-contained module in `supabase/functions/{name}/index.ts` with shared utilities in `supabase/functions/_shared/`.
+
+---
+
+#### NFR-007: Availability
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | NFR-007 |
+| **Category** | Availability |
+| **Priority** | Medium |
+
+**Requirements:**
+1. The system targets **99.9% uptime** aligned with the Supabase platform SLA.
+2. **Frontend Hosting:** Lovable Cloud provides CDN-backed hosting with automatic SSL and global distribution.
+3. **Database:** Supabase PostgreSQL includes automated daily backups and point-in-time recovery.
+4. **Edge Functions:** Deployed across Supabase's edge network for low-latency global access.
+5. **Single Points of Failure:**
+
+   | Component | Risk | Mitigation |
+   |-----------|------|------------|
+   | Lovable AI Gateway | Medium | Multi-model support planned (v2.0) to enable failover |
+   | Supabase Auth | Low | Managed service with 99.9% SLA |
+   | Supabase Database | Low | Automated backups; managed infrastructure |
+   | Edge Functions | Medium | Supabase auto-scaling; cold start < 500ms |
+
+6. **Graceful Degradation:** If the AI Gateway is unavailable, the chat widget displays a user-friendly error message rather than crashing. The dashboard remains fully functional for bot management and configuration.
