@@ -1589,3 +1589,117 @@ Error Responses:
 | 6 | **Lovable AI Gateway — Chat** | HTTPS (OpenAI-compatible) | JSON | LLM chat completion |
 | 7 | **pgvector Extension** | SQL (via RPC) | vector type | Cosine similarity search via `match_documents` |
 | 8 | **Deno Runtime** | Native | TypeScript/JavaScript | Edge Function execution environment |
+
+---
+
+## 7. Validation and Verification Criteria
+
+This section defines how each category of requirements will be validated to confirm the system meets its specification.
+
+### 7.1 Functional Requirement Validation
+
+| Requirement Group | Test Method | Acceptance Criteria |
+|-------------------|-------------|---------------------|
+| **Auth (FR-001–003)** | Manual testing | User can register, login, logout, reset password. Profile auto-created via trigger. Session persists across page reloads. |
+| **Bot CRUD (FR-004–007)** | Manual + Edge Function invocation | Bot created with correct template and config defaults. Edit persists. Delete cascades all related data. Toggle reflects in widget behavior. |
+| **Document Pipeline (FR-008–012)** | Manual upload + DB verification | File stored in `bot-documents` bucket. Document record status transitions: `pending` → `ready`. Embeddings inserted in `embeddings` table. Deletion removes file + DB records. |
+| **RAG Chat (FR-013–018)** | End-to-end chat testing | Query returns contextually relevant answer from uploaded documents. Conversation persisted with correct `conversation_id`. Multi-turn context maintained. |
+| **Security (FR-019–023)** | CORS + domain block testing | Requests from non-whitelisted domains receive 403. Invalid UUIDs receive 400. Queries > 5000 chars rejected. |
+
+### 7.2 Non-Functional Requirement Validation
+
+| NFR | Validation Method | Pass Criteria |
+|-----|-------------------|---------------|
+| **NFR-001 (Performance)** | Response time measurement | Chat response < 5s (p95); vector search < 200ms |
+| **NFR-002 (Security)** | RLS policy audit; penetration testing | No cross-user data leakage; all tables have RLS enabled |
+| **NFR-003 (Scalability)** | Load testing (simulated) | 100 concurrent bots per user without degradation |
+| **NFR-004 (Usability)** | Cross-browser testing | Functional on Chrome, Firefox, Safari, Edge; responsive on mobile (320px+) |
+| **NFR-005 (Reliability)** | Error injection testing | ErrorBoundary catches crashes; API errors return structured JSON |
+| **NFR-006 (Maintainability)** | Code review; TypeScript strict mode | Zero `any` type usage in business logic; all components < 200 lines |
+| **NFR-007 (Availability)** | Uptime monitoring | 99.9% aligned with Supabase SLA |
+
+### 7.3 Traceability Matrix
+
+Every functional requirement (FR-001 to FR-023) and non-functional requirement (NFR-001 to NFR-007) is assigned a unique identifier enabling forward traceability to:
+- **Design documents** (SAD, ERD, component diagrams)
+- **Test cases** (manual or automated)
+- **Source code** (specific files and Edge Functions referenced in each requirement)
+
+A full traceability matrix will be maintained as a separate artifact (`docs/TraceabilityMatrix.md`) as the project evolves.
+
+---
+
+## 8. Future Enhancements
+
+The following features are planned for future versions of AgentForge, as documented in the project roadmap (`MASTER_PLAN.md`):
+
+### 8.1 v2.0 — Intelligence Upgrade
+
+| Feature | Description | Priority | Effort |
+|---------|-------------|----------|--------|
+| **Streaming Responses (SSE)** | Real-time token-by-token response delivery via Server-Sent Events for improved perceived latency. | Medium | 1–2 days |
+| **Multi-Model Support** | Allow bot owners to select from multiple LLM providers: Groq (LLaMA 3.1), OpenAI (GPT-4o-mini), Anthropic (Claude 3.5 Sonnet). | High | 2–3 days |
+| **Smart Text Chunking** | Replace basic character splitting with recursive text splitter that respects paragraph/sentence boundaries (separators: `\n\n` → `\n` → `. ` → ` `). | High | 3–4 hours |
+| **Source Citations** | Display source document references alongside AI responses with filename, chunk content, and similarity score in a collapsible UI. | Medium | 1 day |
+
+### 8.2 v3.0 — Agentic Capabilities
+
+| Feature | Description | Priority | Effort |
+|---------|-------------|----------|--------|
+| **Function Calling (Tool Use)** | Enable bots to call external APIs (e.g., check order status, book appointments) via LLM tool-calling with a `bot_tools` table for endpoint configuration. | Critical | 4–5 days |
+| **URL Scraping & Web Crawling** | Allow bots to ingest knowledge from web URLs (Cheerio + Readability) in addition to file uploads. | High | 2–3 days |
+| **Automated Handoff Triggers** | Auto-escalate conversations based on negative sentiment analysis, keyword detection ("speak to human", "refund"), or low retrieval confidence (similarity < 0.6). | High | 2–3 days |
+
+### 8.3 v4.0 — Enterprise Features
+
+| Feature | Description | Priority | Effort |
+|---------|-------------|----------|--------|
+| **Conversation History UI** | Admin-facing page to browse, search, filter, and export conversation transcripts grouped by bot. | Medium | 2 days |
+| **Widget Theme Variations** | Five pre-built widget themes: Classic, Dark, Minimal, Rounded, Professional. | Medium | 1 day |
+| **Team Collaboration / RBAC** | Multi-user workspaces with role-based access control (admin, editor, viewer). | Low | 3–5 days |
+| **Voice Interface** | Speech-to-text input and text-to-speech output for the chat widget. | Low | 3–4 days |
+| **Mobile SDK** | Native iOS/Android SDKs for embedding the chat widget in mobile applications. | Low | 5+ days |
+
+---
+
+## 9. Appendices
+
+### 9.1 Glossary
+
+| Term | Definition |
+|------|------------|
+| AgentForge | The no-code AI chatbot platform described in this document. |
+| Bot | A configured AI chatbot instance created by a Bot Owner. |
+| Bot Owner | An authenticated user who creates and manages bots on the platform. |
+| Chunk | A segment of document text (≈1000 characters) stored with its vector embedding for retrieval. |
+| Context Window | The relevant document chunks retrieved via vector search and injected into the LLM prompt. |
+| Embedding | A high-dimensional vector representation of text for semantic comparison. |
+| Edge Function | A serverless function running on Deno, deployed via Supabase. |
+| Handoff | An escalation of a conversation from the AI bot to a human agent. |
+| Knowledge Base | The collection of uploaded documents and their embeddings associated with a bot. |
+| RAG | Retrieval-Augmented Generation — the core AI architecture used by AgentForge. |
+| RLS | Row-Level Security — database-level access control enforced by PostgreSQL policies. |
+| Visitor | An unauthenticated end-user interacting with a deployed chatbot widget. |
+| Widget | The embeddable chat interface deployed on external websites via JavaScript snippet. |
+
+### 9.2 Revision History
+
+| Version | Date | Author | Changes |
+|---------|------|--------|---------|
+| 1.0 | February 14, 2026 | AgentForge Development Team | Initial SRS document — complete specification for v1.0 |
+
+### 9.3 Approval Signatures
+
+| Role | Name | Signature | Date |
+|------|------|-----------|------|
+| Project Lead | _________________ | _________________ | __________ |
+| Technical Reviewer | _________________ | _________________ | __________ |
+| Faculty Advisor | _________________ | _________________ | __________ |
+
+---
+
+*This document was prepared in compliance with IEEE 830-1998 standards, adapted for modern SaaS architecture. All technical specifications are derived from the actual AgentForge codebase, database schema, and Edge Function implementations.*
+
+---
+
+**End of Document**
