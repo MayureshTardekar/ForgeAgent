@@ -253,3 +253,206 @@ AgentForge serves three distinct user classes:
 | pgvector Extension | Database Extension | Low | Officially supported by Supabase; no version conflicts expected. |
 | React 18.x | Frontend Library | Low | Stable LTS release; large community support. |
 | Deno Runtime | Edge Function Runtime | Low | Managed by Supabase; version controlled per deployment. |
+
+---
+
+## 3. Specific Requirements
+
+### 3.1 Functional Requirements — Authentication & Bot Management
+
+---
+
+#### FR-001: User Registration
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-001 |
+| **Title** | User Registration |
+| **Priority** | High |
+| **Source** | Supabase Auth + `handle_new_user` trigger |
+
+**Description:** The system shall allow new users to register using an email address and password via Supabase Auth.
+
+**Functional Details:**
+1. The registration form shall collect: email (required), password (required, minimum 6 characters), and full name (optional).
+2. Upon successful registration, Supabase Auth creates a record in the `auth.users` table.
+3. A database trigger (`on_auth_user_created`) shall automatically execute the `handle_new_user()` function, which:
+   - Inserts a new row into the `profiles` table with the user's `id`, `email`, and `full_name`.
+   - Assigns a default role of `'user'` in the `user_roles` table.
+4. The `emailRedirectTo` parameter shall be set to `window.location.origin` for redirect handling.
+5. On success, the user is redirected to the Dashboard (`/dashboard`).
+6. On failure, an appropriate error message is displayed (e.g., "Email already registered").
+
+**Preconditions:** None (public action).  
+**Postconditions:** User exists in `auth.users`, `profiles`, and `user_roles` tables.
+
+---
+
+#### FR-002: User Login / Logout
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-002 |
+| **Title** | User Login and Logout |
+| **Priority** | High |
+| **Source** | `src/pages/Auth.tsx`, `src/hooks/useAuth.ts` |
+
+**Description:** The system shall authenticate users via email/password and manage session state.
+
+**Functional Details:**
+1. **Login:** The system shall authenticate users using `supabase.auth.signInWithPassword()`.
+2. **Session Management:** The `useAuth` hook shall:
+   - Call `supabase.auth.getSession()` on mount to restore existing sessions.
+   - Subscribe to `supabase.auth.onAuthStateChange()` for real-time session updates.
+   - Expose `session`, `user`, `isLoading`, and `isAuthenticated` state.
+3. **Route Protection:** All `/dashboard/*` routes shall redirect unauthenticated users to `/auth`.
+4. **Logout:** The system shall call `supabase.auth.signOut()` and redirect to the landing page (`/`).
+5. **Password Reset:** The system shall support password recovery via `supabase.auth.resetPasswordForEmail()`.
+
+**Preconditions:** User must have a registered account (FR-001).  
+**Postconditions:** Valid session token stored; user directed to Dashboard.
+
+---
+
+#### FR-003: Profile Management
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-003 |
+| **Title** | User Profile Management |
+| **Priority** | Medium |
+| **Source** | `src/hooks/useProfile.ts`, `src/components/settings/ProfileCard.tsx` |
+
+**Description:** The system shall allow authenticated users to view and update their profile information.
+
+**Functional Details:**
+1. Users can update the following fields in the `profiles` table:
+   - `full_name` (text)
+   - `email` (text)
+   - `avatar_url` (text, URL to profile image)
+2. Profile data is fetched using `supabase.from('profiles').select().eq('id', user.id).single()`.
+3. Updates are performed using `supabase.from('profiles').update({...}).eq('id', user.id)`.
+4. RLS Policy: Users can only SELECT, INSERT, and UPDATE their own profile row (`auth.uid() = id`). DELETE is not permitted.
+
+**Preconditions:** User is authenticated.  
+**Postconditions:** Profile changes persisted to `profiles` table.
+
+---
+
+#### FR-004: Create Bot
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-004 |
+| **Title** | Bot Creation with Templates |
+| **Priority** | High |
+| **Source** | `supabase/functions/create-bot/index.ts`, `src/lib/templates.ts` |
+
+**Description:** The system shall allow authenticated users to create new chatbots by selecting from 8 pre-built templates.
+
+**Available Templates:**
+
+| Template ID | Name | Description | Icon |
+|-------------|------|-------------|------|
+| `support` | Customer Support | Handle customer inquiries and issues | Headphones |
+| `sales` | Sales Assistant | Lead qualification and product info | TrendingUp |
+| `onboarding` | Onboarding Guide | Guide new users through setup | UserPlus |
+| `faq` | FAQ Bot | Answer frequently asked questions | HelpCircle |
+| `lead_gen` | Lead Generation | Capture and qualify leads | Target |
+| `feedback` | Feedback Collector | Gather user feedback and surveys | MessageSquare |
+| `booking` | Appointment Booking | Schedule appointments and meetings | Calendar |
+| `custom` | Custom Bot | Build from scratch | Sparkles |
+
+**Functional Details:**
+1. The `create-bot` Edge Function receives `{ name, template_type, personality }` in the request body.
+2. The function authenticates the user via the `Authorization` header.
+3. A new row is inserted into the `bots` table: `{ user_id, name, template_type, is_active: true }`.
+4. A corresponding row is inserted into `bot_configs`: `{ bot_id, welcome_message, personality, primary_color: '#2563eb' }`.
+5. The default welcome message is generated as: `"Hello! I am your {template_type} assistant. How can I help?"`.
+6. The created bot object is returned in the response.
+
+**Preconditions:** User is authenticated.  
+**Postconditions:** New rows exist in both `bots` and `bot_configs` tables.
+
+---
+
+#### FR-005: Edit Bot Configuration
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-005 |
+| **Title** | Bot Configuration Editing |
+| **Priority** | High |
+| **Source** | `src/components/bot/BotConfigForm.tsx`, `src/pages/dashboard/BotSettings.tsx` |
+
+**Description:** The system shall allow bot owners to modify their bot's configuration settings.
+
+**Editable Fields:**
+
+| Field | Table | Column | Type | Default |
+|-------|-------|--------|------|---------|
+| Bot Name | `bots` | `name` | text | — |
+| Welcome Message | `bot_configs` | `welcome_message` | text | "Hello! How can I help you?" |
+| Personality | `bot_configs` | `personality` | text | "professional" |
+| Primary Color | `bot_configs` | `primary_color` | text | "#000000" |
+
+**Functional Details:**
+1. Bot settings are loaded by querying `bots` joined with `bot_configs` using the bot's UUID.
+2. Changes are saved via `supabase.from('bot_configs').update({...}).eq('bot_id', botId)`.
+3. RLS Policy: Only the bot owner (`bots.user_id = auth.uid()`) can access and modify configurations.
+4. A live preview of the chat widget reflects configuration changes in real-time (via `BotPreviewConfig`).
+
+**Preconditions:** User owns the bot.  
+**Postconditions:** Updated configuration persisted; preview reflects changes.
+
+---
+
+#### FR-006: Delete Bot
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-006 |
+| **Title** | Bot Deletion |
+| **Priority** | Medium |
+| **Source** | `supabase/functions/delete-bot/index.ts` |
+
+**Description:** The system shall allow bot owners to permanently delete a bot and all associated data.
+
+**Functional Details:**
+1. The `delete-bot` Edge Function receives `{ botId }` in the request body.
+2. The function verifies the authenticated user owns the bot.
+3. Deletion cascades through related tables:
+   - `bot_configs` (configuration)
+   - `bot_allowed_domains` (whitelisted domains)
+   - `documents` → `embeddings` (knowledge base and vectors)
+   - `conversations` → `messages` (chat history)
+   - `human_handoffs` (escalation records)
+4. Associated files in the `bot-documents` storage bucket are also removed.
+5. A confirmation dialog is presented to the user before deletion proceeds.
+
+**Preconditions:** User owns the bot; confirmation accepted.  
+**Postconditions:** Bot and all related data permanently removed from all tables and storage.
+
+---
+
+#### FR-007: Toggle Bot Active/Inactive
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-007 |
+| **Title** | Bot Activation Toggle |
+| **Priority** | Medium |
+| **Source** | `src/hooks/useBots.ts`, `bots.is_active` column |
+
+**Description:** The system shall allow bot owners to activate or deactivate their bots without deleting them.
+
+**Functional Details:**
+1. The `bots` table contains an `is_active` boolean column (default: `true`).
+2. Toggling is performed via `supabase.from('bots').update({ is_active: !currentState }).eq('id', botId)`.
+3. When `is_active = false`:
+   - The chat widget should not respond to new queries (enforced by the `chat-response` Edge Function).
+   - The bot appears as "Inactive" in the dashboard with a visual indicator.
+4. RLS Policy: Only the bot owner can update the `is_active` field.
+
+**Preconditions:** User owns the bot.  
+**Postconditions:** `bots.is_active` updated; widget behavior changes accordingly.
