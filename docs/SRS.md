@@ -628,3 +628,198 @@ Document Upload (FR-008)
 
 **Preconditions:** Supabase project is provisioned with storage enabled.  
 **Postconditions:** Files securely stored and accessible only to authorized users.
+
+---
+
+### 3.3 Functional Requirements — RAG Chat Engine
+
+---
+
+#### FR-013: Chat Widget
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-013 |
+| **Title** | Chat Widget Interface |
+| **Priority** | High |
+| **Source** | `src/components/chat/ChatWidget.tsx`, `src/components/chat/ChatInput.tsx`, `src/components/chat/ChatMessage.tsx` |
+
+**Description:** The system shall provide an interactive chat widget that enables multi-turn conversations between visitors and deployed bots.
+
+**Functional Details:**
+1. The chat widget renders a conversational UI with:
+   - A header displaying the bot name and status (`ChatWidgetHeader`).
+   - A scrollable message area showing alternating user and assistant messages (`ChatMessage`).
+   - A text input field with a send button (`ChatInput`).
+2. The widget supports **multi-turn conversations** by tracking a `conversation_id` state variable.
+3. On the first message, a new conversation is created (no `conversation_id` sent). The returned `conversation_id` is stored for all subsequent messages in the session.
+4. Messages are sent to the `chat-response` Edge Function via `supabase.functions.invoke('chat-response', { body: { bot_id, query, conversation_id } })`.
+5. The widget displays a loading indicator while awaiting a response.
+6. Bot configuration (welcome message, primary color, personality) is applied to the widget's appearance and behavior via `BotPreviewConfig`.
+
+**Preconditions:** A valid `bot_id` is provided; bot is active (`is_active = true`).  
+**Postconditions:** User message sent; AI response displayed; conversation persisted.
+
+---
+
+#### FR-014: Query Embedding Generation
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-014 |
+| **Title** | Real-Time Query Embedding |
+| **Priority** | High |
+| **Source** | `supabase/functions/chat-response/index.ts` (lines 72–110) |
+
+**Description:** The system shall convert each user query into a vector embedding for semantic similarity search.
+
+**Functional Details:**
+1. The user's query text is sent to the Lovable AI Gateway embedding endpoint:
+   - **URL:** `https://ai.gateway.lovable.dev/v1/embeddings`
+   - **Model:** `text-embedding-3-small`
+   - **Authentication:** `Bearer ${LOVABLE_API_KEY}`
+2. The API returns a vector embedding (array of floating-point numbers).
+3. The embedding response is validated — if `data[0].embedding` is missing, an error is thrown.
+4. **Rate Limit Handling:**
+   - HTTP 429 → Returns `"Rate limit exceeded. Please try again later."` (status 429).
+   - HTTP 402 → Returns `"AI credits exhausted. Please add funds to your workspace."` (status 402).
+5. The generated embedding is used as input for the vector similarity search (FR-015).
+
+**Preconditions:** `LOVABLE_API_KEY` is configured as a Supabase secret.  
+**Postconditions:** A vector embedding representing the user's query is available for similarity matching.
+
+---
+
+#### FR-015: Vector Similarity Search
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-015 |
+| **Title** | Semantic Document Retrieval |
+| **Priority** | High |
+| **Source** | `match_documents` RPC function, `supabase/functions/chat-response/index.ts` (lines 113–124) |
+
+**Description:** The system shall perform vector similarity search against the bot's knowledge base to retrieve relevant document chunks.
+
+**Functional Details:**
+1. The query embedding (FR-014) is passed to the `match_documents` PostgreSQL RPC function with parameters:
+   - `bot_id_param` — filters embeddings to the specific bot's documents.
+   - `query_embedding` — the vector representation of the user's query.
+   - `match_threshold` — **0.5** (minimum cosine similarity score).
+   - `match_count` — **5** (maximum number of chunks returned).
+2. The `match_documents` function performs:
+   - A JOIN between `embeddings` and `documents` tables (filtering by `bot_id`).
+   - Cosine similarity calculation: `1 - (embeddings.embedding <=> query_embedding)`.
+   - Filters results where similarity exceeds the threshold.
+   - Orders by similarity (descending) and limits to `match_count`.
+3. An **HNSW index** (`vector_cosine_ops`) on the `embeddings.embedding` column optimizes search performance.
+4. Retrieved chunks are concatenated with `\n---\n` separator to form the context string.
+5. If no chunks match (empty result), the context defaults to `"No documents available yet."`.
+
+**Preconditions:** Documents have been processed and embeddings exist (FR-009).  
+**Postconditions:** Top-k relevant document chunks retrieved for context injection.
+
+---
+
+#### FR-016: Context-Aware AI Response Generation
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-016 |
+| **Title** | LLM Response with RAG Context |
+| **Priority** | High |
+| **Source** | `supabase/functions/chat-response/index.ts` (lines 126–179) |
+
+**Description:** The system shall generate AI responses by combining retrieved document context with the user's query and bot personality.
+
+**Functional Details:**
+1. A **system prompt** is constructed dynamically, incorporating:
+   - Bot personality from `bot_configs.personality` (default: `"professional"`).
+   - Retrieved context chunks from vector search (FR-015).
+   - Instruction: *"If the answer is not in the context, politely say you don't know based on the documents."*
+2. The prompt and user query are sent to the Lovable AI Gateway:
+   - **URL:** `https://ai.gateway.lovable.dev/v1/chat/completions`
+   - **Model:** `google/gemini-3-flash-preview`
+   - **Messages:** `[{ role: 'system', content: systemPrompt }, { role: 'user', content: query }]`
+3. The response is extracted from `chatData.choices[0].message.content`.
+4. **Rate Limit Handling:** Same 429/402 error handling as FR-014.
+5. The response is returned as a complete message (non-streaming in v1.0).
+
+**System Prompt Template:**
+```
+You are a helpful AI assistant.
+Personality: {personality}.
+
+Use the following context to answer the user question.
+If the answer is not in the context, politely say you don't know based on the documents.
+
+Context:
+{retrieved_chunks}
+```
+
+**Preconditions:** Query embedding generated (FR-014); context retrieved (FR-015).  
+**Postconditions:** AI-generated response available for delivery to the user.
+
+---
+
+#### FR-017: Conversation Persistence
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-017 |
+| **Title** | Message and Conversation Storage |
+| **Priority** | High |
+| **Source** | `supabase/functions/chat-response/index.ts` (lines 182–194), `conversations` and `messages` tables |
+
+**Description:** The system shall persist all conversations and messages to the database for history tracking and analytics.
+
+**Functional Details:**
+1. **New Conversation:** If no `conversation_id` is provided in the request, a new row is inserted into the `conversations` table with the `bot_id`. The generated UUID is returned as `conversation_id`.
+2. **Message Storage:** Both the user query and the assistant response are inserted into the `messages` table as separate rows:
+   - `{ conversation_id, role: 'user', content: query }`
+   - `{ conversation_id, role: 'assistant', content: answer }`
+3. **RLS Policies:**
+   - `conversations`: Public INSERT (visitors can create); bot owner SELECT only.
+   - `messages`: Public INSERT (visitors can send); bot owner SELECT only.
+   - No UPDATE or DELETE permitted on either table.
+4. Each message is timestamped via `created_at` (default: `now()`).
+
+**Database Schema:**
+
+| Table | Column | Type | Notes |
+|-------|--------|------|-------|
+| `conversations` | `id` | uuid (PK) | Auto-generated |
+| | `bot_id` | uuid (FK → bots) | Required |
+| | `started_at` | timestamptz | Default: `now()` |
+| | `visitor_id` | uuid | Optional (for future tracking) |
+| `messages` | `id` | uuid (PK) | Auto-generated |
+| | `conversation_id` | uuid (FK → conversations) | Required |
+| | `role` | text | `'user'` or `'assistant'` |
+| | `content` | text | Message body |
+| | `created_at` | timestamptz | Default: `now()` |
+
+**Preconditions:** Chat response generated (FR-016).  
+**Postconditions:** Conversation and messages persisted; `conversation_id` returned to client.
+
+---
+
+#### FR-018: Conversation ID Tracking
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-018 |
+| **Title** | Client-Side Conversation Continuity |
+| **Priority** | Medium |
+| **Source** | `src/components/chat/ChatWidget.tsx` |
+
+**Description:** The system shall maintain conversation continuity across multiple messages within a single chat session.
+
+**Functional Details:**
+1. The `ChatWidget` component maintains a `conversation_id` state variable, initialized as `null`.
+2. On the first message exchange, the `chat-response` Edge Function returns a new `conversation_id` in the response body.
+3. The client stores this `conversation_id` and includes it in all subsequent requests to the same Edge Function.
+4. This allows the backend to associate all messages in a session with the same conversation record.
+5. If the widget is closed and reopened, a new conversation starts (stateless across page reloads unless explicitly persisted in `localStorage`).
+
+**Preconditions:** Chat widget is initialized with a valid `bot_id`.  
+**Postconditions:** All messages in a session share the same `conversation_id`.
