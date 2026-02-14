@@ -5,7 +5,7 @@
 % ============================
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage{lmodern}
+\usepackage{mathptmx}
 \usepackage[margin=1in]{geometry}
 \usepackage{graphicx}
 \usepackage{hyperref}
@@ -52,7 +52,12 @@
 \fancyfoot[C]{\thepage}
 
 \titleformat{\chapter}[display]
-  {\normalfont\huge\bfseries}{\chaptertitlename\ \thechapter}{20pt}{\Huge}
+  {\cleardoublepage\vspace*{\fill}\centering\normalfont\Huge\bfseries}
+  {}{0pt}{}[\vspace*{\fill}\newpage]
+\titlespacing*{\chapter}{0pt}{0pt}{0pt}
+
+% Global table row padding
+\renewcommand{\arraystretch}{1.3}
 
 % ============================
 % TITLE PAGE
@@ -470,20 +475,22 @@ Source & \texttt{create-bot/index.ts}, \texttt{src/lib/templates.ts} \\
 
 \textbf{Available Templates:}
 
-\begin{tabular}{llll}
+{\small
+\begin{tabularx}{\textwidth}{lllX}
 \toprule
-\textbf{Template ID} & \textbf{Name} & \textbf{Description} & \textbf{Icon} \\
+\textbf{Template ID} & \textbf{Name} & \textbf{Icon} & \textbf{Description} \\
 \midrule
-\texttt{support} & Customer Support & Handle customer inquiries & Headphones \\
-\texttt{sales} & Sales Assistant & Lead qualification \& product info & TrendingUp \\
-\texttt{onboarding} & Onboarding Guide & Guide new users through setup & UserPlus \\
-\texttt{faq} & FAQ Bot & Answer frequently asked questions & HelpCircle \\
-\texttt{lead\_gen} & Lead Generation & Capture and qualify leads & Target \\
-\texttt{feedback} & Feedback Collector & Gather user feedback & MessageSquare \\
-\texttt{booking} & Appointment Booking & Schedule appointments & Calendar \\
-\texttt{custom} & Custom Bot & Build from scratch & Sparkles \\
+\texttt{support} & Customer Support & Headphones & Handle customer inquiries \\
+\texttt{sales} & Sales Assistant & TrendingUp & Lead qualification \& product info \\
+\texttt{onboarding} & Onboarding Guide & UserPlus & Guide new users through setup \\
+\texttt{faq} & FAQ Bot & HelpCircle & Answer frequently asked questions \\
+\texttt{lead\_gen} & Lead Generation & Target & Capture and qualify leads \\
+\texttt{feedback} & Feedback Collector & MessageSquare & Gather user feedback \\
+\texttt{booking} & Appointment Booking & Calendar & Schedule appointments \\
+\texttt{custom} & Custom Bot & Sparkles & Build from scratch \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
+}
 
 \vspace{0.3cm}
 \textbf{Functional Details:}
@@ -515,7 +522,8 @@ Source & \texttt{BotConfigForm.tsx}, \texttt{BotSettings.tsx} \\
 \vspace{0.3cm}
 \textbf{Editable Fields:}
 
-\begin{tabular}{lllll}
+{\small
+\begin{tabularx}{\textwidth}{llllX}
 \toprule
 \textbf{Field} & \textbf{Table} & \textbf{Column} & \textbf{Type} & \textbf{Default} \\
 \midrule
@@ -524,7 +532,8 @@ Welcome Message & \texttt{bot\_configs} & \texttt{welcome\_message} & text & ``H
 Personality & \texttt{bot\_configs} & \texttt{personality} & text & ``professional'' \\
 Primary Color & \texttt{bot\_configs} & \texttt{primary\_color} & text & ``\#000000'' \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
+}
 
 \vspace{0.3cm}
 \textbf{Functional Details:}
@@ -1071,7 +1080,8 @@ Storage Access & Private bucket; path-based isolation & File storage \\
 \vspace{0.3cm}
 \textbf{RLS Policy Summary:}
 
-\begin{tabular}{lcccc}
+{\small
+\begin{tabularx}{\textwidth}{Xcccc}
 \toprule
 \textbf{Table} & \textbf{SELECT} & \textbf{INSERT} & \textbf{UPDATE} & \textbf{DELETE} \\
 \midrule
@@ -1086,7 +1096,8 @@ Storage Access & Private bucket; path-based isolation & File storage \\
 \texttt{messages} & Own bot & Public & \texttimes & \texttimes \\
 \texttt{human\_handoffs} & Own bot & Own bot & Own bot & Own bot \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
+}
 
 \section{NFR-003: Scalability}
 
