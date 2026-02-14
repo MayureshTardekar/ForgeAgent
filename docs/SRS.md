@@ -456,3 +456,175 @@ AgentForge serves three distinct user classes:
 
 **Preconditions:** User owns the bot.  
 **Postconditions:** `bots.is_active` updated; widget behavior changes accordingly.
+
+---
+
+### 3.2 Functional Requirements — Document Pipeline
+
+---
+
+#### FR-008: Upload Documents
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-008 |
+| **Title** | Document Upload |
+| **Priority** | High |
+| **Source** | `supabase/functions/upload-document/index.ts`, `src/components/documents/DocumentUploader.tsx` |
+
+**Description:** The system shall allow bot owners to upload knowledge base documents to a bot's document collection.
+
+**Supported File Types:**
+
+| Format | MIME Type | Notes |
+|--------|-----------|-------|
+| PDF | `application/pdf` | Parsed via Lovable AI Gateway (Gemini OCR) |
+| TXT | `text/plain` | Direct text extraction |
+| MD | `text/markdown` | Direct text extraction |
+
+**Functional Details:**
+1. The `upload-document` Edge Function accepts a `multipart/form-data` request containing:
+   - `file` — the document file (required).
+   - `botId` — UUID of the target bot (required).
+2. The file is uploaded to the `bot-documents` Supabase Storage bucket at the path: `{user_id}/{bot_id}/{random_uuid}.{extension}`.
+3. A record is inserted into the `documents` table with:
+   - `bot_id` — the target bot's UUID.
+   - `filename` — original file name.
+   - `file_path` — storage path.
+   - `status` — set to `'pending'` (awaiting processing).
+4. The created document record is returned in the response.
+5. File size is subject to Supabase Storage limits (default max: 50MB).
+
+**Preconditions:** User is authenticated and owns the target bot.  
+**Postconditions:** File stored in `bot-documents` bucket; `documents` row created with status `'pending'`.
+
+---
+
+#### FR-009: Document Processing (Chunking & Embedding)
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-009 |
+| **Title** | Document Processing Pipeline |
+| **Priority** | High |
+| **Source** | `supabase/functions/process-document/index.ts` |
+
+**Description:** The system shall process uploaded documents by extracting text, splitting into chunks, generating vector embeddings, and storing them for semantic retrieval.
+
+**Processing Pipeline:**
+
+```
+Document Upload (FR-008)
+    │
+    ▼
+┌─────────────────────────────┐
+│  1. Download from Storage   │  supabaseClient.storage.from('bot-documents').download()
+├─────────────────────────────┤
+│  2. Text Extraction         │  PDF → Gemini OCR  |  TXT/MD → fileData.text()
+├─────────────────────────────┤
+│  3. Chunking                │  splitText(text, chunkSize=1000, overlap=200)
+├─────────────────────────────┤
+│  4. Embedding Generation    │  Lovable AI Gateway → text-embedding-3-small
+├─────────────────────────────┤
+│  5. Vector Storage          │  INSERT into embeddings (content, embedding, document_id)
+├─────────────────────────────┤
+│  6. Status Update           │  documents.status → 'ready'
+└─────────────────────────────┘
+```
+
+**Functional Details:**
+1. The `process-document` Edge Function receives `{ document_id }` in the request body.
+2. The document metadata is fetched from the `documents` table.
+3. The file is downloaded from the `bot-documents` storage bucket.
+4. **Text Extraction:**
+   - **PDF files:** The file is base64-encoded and sent to the Lovable AI Gateway (`google/gemini-pro`) with an OCR prompt to extract raw text content.
+   - **TXT/MD files:** Text content is read directly using `fileData.text()`.
+5. **Chunking:** The extracted text is split using a character-based splitter:
+   - Chunk size: **1,000 characters**.
+   - Overlap: **200 characters** (ensures context continuity across chunk boundaries).
+   - Chunks shorter than 10 characters (after whitespace cleanup) are discarded.
+6. **Embedding Generation:** Each chunk is sent to the Lovable AI Gateway embedding endpoint (`text-embedding-3-small` model) at `https://ai.gateway.lovable.dev/v1/embeddings`.
+7. **Vector Storage:** Each embedding is inserted into the `embeddings` table with `document_id`, `content` (the chunk text), and `embedding` (the vector).
+8. **Status Update:** Upon successful completion, the document's status is updated to `'ready'`.
+9. On failure at any stage, an error response is returned (status remains `'pending'` or should be set to `'failed'`).
+
+**Preconditions:** Document exists in `documents` table with status `'pending'`; file exists in storage.  
+**Postconditions:** Embeddings stored in `embeddings` table; document status set to `'ready'`.
+
+---
+
+#### FR-010: Document Status Tracking
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-010 |
+| **Title** | Document Processing Status |
+| **Priority** | Medium |
+| **Source** | `documents.status` column, `src/components/documents/DocumentList.tsx` |
+
+**Description:** The system shall track and display the processing status of each uploaded document.
+
+**Status Values:**
+
+| Status | Meaning | Visual Indicator |
+|--------|---------|------------------|
+| `pending` | Uploaded but not yet processed | ⏳ Yellow/Warning badge |
+| `processing` | Currently being chunked and embedded | 🔄 Spinning indicator |
+| `ready` | Successfully processed; embeddings available | ✅ Green/Success badge |
+| `failed` | Processing encountered an error | ❌ Red/Error badge |
+
+**Functional Details:**
+1. The `documents` table contains a `status` column (text, default: `'pending'`).
+2. The `DocumentList` component queries documents for a given bot and displays the status visually.
+3. Status transitions follow this lifecycle: `pending` → `processing` → `ready` | `failed`.
+4. Users can see at a glance which documents are ready for RAG queries and which need attention.
+
+**Preconditions:** Document has been uploaded (FR-008).  
+**Postconditions:** Status accurately reflects current processing state.
+
+---
+
+#### FR-011: Delete Documents
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-011 |
+| **Title** | Document Deletion |
+| **Priority** | Medium |
+| **Source** | `src/hooks/useDocuments.ts` |
+
+**Description:** The system shall allow bot owners to delete documents from a bot's knowledge base.
+
+**Functional Details:**
+1. Deletion removes the document record from the `documents` table.
+2. Associated rows in the `embeddings` table (linked via `document_id` foreign key) are cascade-deleted.
+3. The corresponding file in the `bot-documents` storage bucket is removed via `supabaseClient.storage.from('bot-documents').remove([file_path])`.
+4. A confirmation prompt is presented before deletion proceeds.
+5. RLS Policy: Only users who own the parent bot can delete documents (`bots.user_id = auth.uid()` via join).
+
+**Preconditions:** User owns the parent bot; document exists.  
+**Postconditions:** Document record, embeddings, and storage file all permanently removed.
+
+---
+
+#### FR-012: Storage Management
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-012 |
+| **Title** | File Storage Bucket Management |
+| **Priority** | Low |
+| **Source** | Supabase Storage — `bot-documents` bucket |
+
+**Description:** The system shall manage document file storage using a dedicated Supabase Storage bucket.
+
+**Functional Details:**
+1. A private storage bucket named `bot-documents` is provisioned for the platform.
+2. The bucket is **not public** — files cannot be accessed via direct URL without authentication.
+3. Files are organized using the path convention: `{user_id}/{bot_id}/{document_uuid}.{extension}`.
+4. Storage bucket creation is idempotent (uses `ON CONFLICT DO NOTHING` in migration scripts).
+5. Access control is enforced at the application level — only authenticated bot owners can upload to or download from their own file paths.
+6. Storage limits are governed by the Supabase plan tier (free tier: 1GB, pro tier: 100GB+).
+
+**Preconditions:** Supabase project is provisioned with storage enabled.  
+**Postconditions:** Files securely stored and accessible only to authorized users.
