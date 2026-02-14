@@ -823,3 +823,171 @@ Context:
 
 **Preconditions:** Chat widget is initialized with a valid `bot_id`.  
 **Postconditions:** All messages in a session share the same `conversation_id`.
+
+---
+
+### 3.4 Functional Requirements — Security, Embedding & Handoffs
+
+---
+
+#### FR-019: Domain Whitelisting
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-019 |
+| **Title** | Bot Domain Whitelisting |
+| **Priority** | High |
+| **Source** | `bot_allowed_domains` table, `supabase/functions/chat-response/index.ts` (lines 34–62), `src/components/bot/DomainWhitelist.tsx` |
+
+**Description:** The system shall restrict which external domains can embed and interact with a deployed chatbot via a configurable whitelist.
+
+**Functional Details:**
+1. Bot owners manage a list of allowed domains via the `DomainWhitelist` component in Bot Settings.
+2. Domains are stored in the `bot_allowed_domains` table:
+
+   | Column | Type | Notes |
+   |--------|------|-------|
+   | `id` | uuid (PK) | Auto-generated |
+   | `bot_id` | uuid (FK → bots) | Required |
+   | `domain` | text | e.g., `https://example.com` or `*` for wildcard |
+   | `created_at` | timestamptz | Default: `now()` |
+
+3. **Backend Enforcement** (in `chat-response` Edge Function):
+   - The `Origin` header is extracted from the incoming request.
+   - If the bot has domains configured (`allowedDomains.length > 0`):
+     - The origin is checked against the whitelist using exact match or suffix match.
+     - A wildcard entry (`*`) permits all origins.
+     - If the origin is not in the list → **HTTP 403** `"Domain not allowed"` is returned.
+   - If no domains are configured → all origins are permitted (default open).
+4. **RLS Policies:**
+   - SELECT, INSERT, DELETE: Only users who own the parent bot (`bots.user_id = auth.uid()`).
+   - UPDATE: Not permitted.
+
+**Preconditions:** Bot exists and user owns it.  
+**Postconditions:** Only requests from whitelisted domains are processed by the chat engine.
+
+---
+
+#### FR-020: Embed Code Generator
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-020 |
+| **Title** | Embeddable Widget Code Generation |
+| **Priority** | High |
+| **Source** | `src/components/bot/EmbedCodeGenerator.tsx` |
+
+**Description:** The system shall generate a copy-paste JavaScript snippet that enables bot owners to deploy the chat widget on external websites.
+
+**Functional Details:**
+1. The embed code generator produces an HTML/JavaScript snippet containing:
+   - A `<script>` tag that loads the AgentForge widget runtime.
+   - Configuration attributes: `bot_id`, Supabase project URL, and anon key.
+2. The generated code is displayed in a read-only code block with a **"Copy to Clipboard"** button.
+3. When embedded on an external site, the script:
+   - Renders a floating chat button (typically bottom-right corner).
+   - Opens the chat widget on click.
+   - Communicates with the `chat-response` Edge Function using the provided bot ID.
+4. Domain whitelisting (FR-019) controls which sites can successfully use the embedded widget.
+5. The snippet is unique per bot (contains the bot's UUID).
+
+**Preconditions:** Bot is created and active.  
+**Postconditions:** Functional embed code available for copy-paste deployment.
+
+---
+
+#### FR-021: Human Handoff Request
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-021 |
+| **Title** | Conversation Escalation to Human |
+| **Priority** | Medium |
+| **Source** | `human_handoffs` table, `src/hooks/useHandoffs.ts` |
+
+**Description:** The system shall allow conversations to be flagged for human review when the chatbot cannot adequately assist the visitor.
+
+**Functional Details:**
+1. A handoff request is created by inserting a row into the `human_handoffs` table:
+
+   | Column | Type | Notes |
+   |--------|------|-------|
+   | `id` | uuid (PK) | Auto-generated |
+   | `conversation_id` | uuid (FK → conversations) | Required |
+   | `reason` | text | Optional escalation reason |
+   | `status` | text | Default: `'pending'` |
+   | `created_at` | timestamptz | Default: `now()` |
+
+2. Handoff triggers can be:
+   - **Manual:** The visitor explicitly requests human help via a UI element in the chat widget.
+   - **Automatic (future):** Triggered by low confidence scores, negative sentiment, or keyword detection (v2.0).
+3. The `reason` field captures why the handoff was requested (e.g., "User requested human agent", "Complex billing question").
+4. The handoff is associated with a specific `conversation_id`, linking it to the full message history.
+
+**Preconditions:** An active conversation exists.  
+**Postconditions:** Handoff record created with status `'pending'`.
+
+---
+
+#### FR-022: Handoff Queue Management
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-022 |
+| **Title** | Handoff Dashboard and Status Management |
+| **Priority** | Medium |
+| **Source** | `src/pages/dashboard/Handoffs.tsx`, `src/hooks/useHandoffs.ts` |
+
+**Description:** The system shall provide bot owners with a dashboard to view, manage, and resolve human handoff requests.
+
+**Functional Details:**
+1. The Handoffs dashboard page lists all pending handoff requests for the authenticated user's bots.
+2. Handoffs are fetched via a JOIN: `human_handoffs` → `conversations` → `bots` (filtered by `bots.user_id = auth.uid()`).
+3. **Status Lifecycle:**
+
+   | Status | Meaning | Action |
+   |--------|---------|--------|
+   | `pending` | Awaiting human review | Default state on creation |
+   | `in_progress` | Human agent is reviewing | Agent claims the handoff |
+   | `resolved` | Issue has been addressed | Agent marks as complete |
+
+4. Bot owners can:
+   - View the conversation transcript associated with a handoff.
+   - Update the handoff status (pending → in_progress → resolved).
+   - Filter handoffs by status and bot.
+5. **RLS Policy:** ALL operations (SELECT, INSERT, UPDATE, DELETE) restricted to bot owners via `conversations` → `bots` join (`bots.user_id = auth.uid()`).
+
+**Preconditions:** Handoff requests exist (FR-021).  
+**Postconditions:** Handoff status updated; bot owner has full visibility into escalated conversations.
+
+---
+
+#### FR-023: Input Validation and Sanitization
+
+| Attribute | Detail |
+|-----------|--------|
+| **ID** | FR-023 |
+| **Title** | Server-Side Input Validation |
+| **Priority** | High |
+| **Source** | `supabase/functions/chat-response/index.ts` (lines 19–32) |
+
+**Description:** The system shall validate all user inputs at the Edge Function level to prevent injection attacks, malformed requests, and resource abuse.
+
+**Validation Rules Implemented:**
+
+| Input | Validation | Error Response |
+|-------|-----------|----------------|
+| `bot_id` | Must match UUID regex: `/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i` | `"Invalid bot_id format"` |
+| `query` | Must be a non-empty string | `"Query is required"` |
+| `query` (length) | Maximum 5,000 characters | `"Query too long (max 5000 chars)"` |
+| `conversation_id` | If provided, must match UUID regex | `"Invalid conversation_id format"` |
+
+**Functional Details:**
+1. All validation occurs **server-side** in the Edge Function before any database queries or AI API calls.
+2. Invalid inputs return an HTTP 400 response with a descriptive error message.
+3. The UUID regex pattern ensures only properly formatted identifiers are processed, preventing SQL injection via malformed IDs.
+4. The query length limit (5,000 characters) prevents resource abuse and excessive embedding API costs.
+5. Client-side validation is implemented as a UX convenience but is **not relied upon for security** — server-side validation is the authoritative check.
+
+**Preconditions:** Request received by Edge Function.  
+**Postconditions:** Only valid, sanitized inputs proceed to business logic.
