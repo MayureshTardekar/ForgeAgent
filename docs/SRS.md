@@ -1390,3 +1390,202 @@ profiles ──(1:1)── user_roles
 | **Authentication** | Supabase Auth | User registration, login, session management (email/password) | Supabase Anon Key |
 | **File Storage** | Supabase Storage | Document file storage (`bot-documents` bucket, private) | Supabase Anon Key + RLS |
 | **Database** | Supabase PostgreSQL | Persistent data storage with RLS + pgvector | Supabase Anon Key + RLS |
+
+---
+
+## 6. Interface Requirements
+
+### 6.1 User Interfaces
+
+The application consists of **10 distinct screens/pages**, organized across public-facing and authenticated dashboard views:
+
+#### 6.1.1 Public Pages
+
+| # | Page | Route | Component | Description |
+|---|------|-------|-----------|-------------|
+| 1 | **Landing Page** | `/` | `src/pages/Index.tsx` | Marketing page with Hero section, Features overview, CTA, and Footer. Introduces AgentForge's value proposition and directs users to sign up. |
+| 2 | **Authentication** | `/auth` | `src/pages/Auth.tsx` | Combined login/signup form with email/password fields. Supports registration, sign-in, and password reset flows. Redirects to Dashboard on success. |
+
+#### 6.1.2 Dashboard Pages (Authenticated)
+
+All dashboard pages share a common layout (`DashboardLayout`) with:
+- **Header** (`DashboardHeader`) — User avatar, notifications dropdown, sign-out button.
+- **Sidebar** (`DashboardSidebar`) — Navigation links to all dashboard sections.
+- **Content Area** — Page-specific content rendered within the layout.
+
+| # | Page | Route | Component | Key Features |
+|---|------|-------|-----------|--------------|
+| 3 | **Dashboard Home** | `/dashboard` | `Dashboard.tsx` | Overview with `StatsCard` components showing bot count, document count, conversation metrics. Quick-access bot cards. |
+| 4 | **Bots List** | `/dashboard/bots` | `Bots.tsx` | Grid of `BotCard` components. `CreateBotDialog` for new bot creation (template selection). Empty state for new users (`EmptyState`). |
+| 5 | **Bot Settings** | `/dashboard/bots/:id/settings` | `BotSettings.tsx` | `BotConfigForm` (name, welcome message, personality, color). `BotAvatarUploader`. `DomainWhitelist` management. `EmbedCodeGenerator` with copy button. `BotInfoCard` with metadata. |
+| 6 | **Bot Documents** | `/dashboard/bots/:id/documents` | `BotDocuments.tsx` | `DocumentUploader` (drag-and-drop file upload). `DocumentList` (status badges, delete action). Supported formats: PDF, TXT, MD. |
+| 7 | **Bot Preview** | `/dashboard/bots/:id/preview` | `BotPreview.tsx` | Live `ChatWidget` preview with `BotPreviewConfig` sidebar. Real-time configuration changes reflected in widget appearance. |
+| 8 | **Analytics** | `/dashboard/analytics` | `Analytics.tsx` | Charts and metrics for bot performance. Conversation volume, response times, document usage statistics. |
+| 9 | **Handoffs** | `/dashboard/handoffs` | `Handoffs.tsx` | Queue of escalated conversations. Status management (pending → in_progress → resolved). Conversation transcript viewer. |
+| 10 | **Settings** | `/dashboard/settings` | `Settings.tsx` | `ProfileCard` (name, email, avatar). `NotificationsCard` (preferences). `AppearanceCard` (theme toggle). `DangerZoneCard` (account deletion). |
+
+#### 6.1.3 Error Page
+
+| # | Page | Route | Component | Description |
+|---|------|-------|-----------|-------------|
+| 11 | **404 Not Found** | `*` | `NotFound.tsx` | Displayed for unmatched routes. Provides navigation back to home. |
+
+### 6.2 API Interfaces
+
+All API communication occurs via Supabase Edge Functions. Below are the request/response formats for each function:
+
+#### 6.2.1 `create-bot`
+
+```
+POST /functions/v1/create-bot
+Authorization: Bearer <JWT>
+Content-Type: application/json
+
+Request Body:
+{
+  "name": "My Support Bot",          // string, required
+  "template_type": "support",        // string, required (one of 8 template IDs)
+  "personality": "professional"      // string, optional (default: "professional")
+}
+
+Success Response (200):
+{
+  "id": "uuid",
+  "user_id": "uuid",
+  "name": "My Support Bot",
+  "template_type": "support",
+  "is_active": true,
+  "created_at": "2026-02-14T00:00:00Z"
+}
+
+Error Response (400):
+{ "error": "Error message" }
+```
+
+#### 6.2.2 `delete-bot`
+
+```
+POST /functions/v1/delete-bot
+Authorization: Bearer <JWT>
+Content-Type: application/json
+
+Request Body:
+{ "botId": "uuid" }                  // string (UUID), required
+
+Success Response (200):
+{ "message": "Bot deleted successfully" }
+
+Error Response (400):
+{ "error": "Error message" }
+```
+
+#### 6.2.3 `list-bots`
+
+```
+POST /functions/v1/list-bots
+Authorization: Bearer <JWT>
+
+Success Response (200):
+[
+  {
+    "id": "uuid",
+    "name": "My Bot",
+    "template_type": "support",
+    "is_active": true,
+    "created_at": "2026-02-14T00:00:00Z",
+    "bot_configs": {
+      "welcome_message": "Hello!",
+      "personality": "professional",
+      "primary_color": "#2563eb"
+    }
+  }
+]
+```
+
+#### 6.2.4 `upload-document`
+
+```
+POST /functions/v1/upload-document
+Authorization: Bearer <JWT>
+Content-Type: multipart/form-data
+
+Form Fields:
+  file: <binary file>                // File, required (PDF/TXT/MD)
+  botId: "uuid"                      // string (UUID), required
+
+Success Response (200):
+{
+  "id": "uuid",
+  "bot_id": "uuid",
+  "filename": "manual.pdf",
+  "file_path": "user_id/bot_id/random.pdf",
+  "status": "pending",
+  "created_at": "2026-02-14T00:00:00Z"
+}
+```
+
+#### 6.2.5 `process-document`
+
+```
+POST /functions/v1/process-document
+Authorization: Bearer <JWT>
+Content-Type: application/json
+
+Request Body:
+{ "document_id": "uuid" }           // string (UUID), required
+
+Success Response (200):
+{
+  "message": "Processing complete",
+  "chunks": 15                       // number of chunks generated
+}
+
+Error Response (400):
+{ "error": "Document not found" }
+```
+
+#### 6.2.6 `chat-response`
+
+```
+POST /functions/v1/chat-response
+Content-Type: application/json
+(No JWT required — public endpoint)
+
+Request Body:
+{
+  "bot_id": "uuid",                  // string (UUID), required
+  "query": "What is your return policy?",  // string, required (max 5000 chars)
+  "conversation_id": "uuid"          // string (UUID), optional (null for first message)
+}
+
+Success Response (200):
+{
+  "answer": "Based on our documents, the return policy is...",
+  "conversation_id": "uuid"          // new or existing conversation ID
+}
+
+Error Responses:
+  400: { "error": "Invalid bot_id format" }
+  400: { "error": "Query is required" }
+  400: { "error": "Query too long (max 5000 chars)" }
+  402: { "error": "AI credits exhausted. Please add funds to your workspace." }
+  403: { "error": "Domain not allowed" }
+  429: { "error": "Rate limit exceeded. Please try again later." }
+```
+
+### 6.3 Hardware Interfaces
+
+**Not Applicable.** AgentForge is a cloud-hosted SaaS application with no direct hardware interfaces. All hardware dependencies are abstracted by the hosting providers (Lovable Cloud for frontend, Supabase for backend).
+
+### 6.4 Software Interfaces
+
+| # | Interface | Protocol | Data Format | Purpose |
+|---|-----------|----------|-------------|---------|
+| 1 | **Supabase PostgreSQL** | PostgreSQL wire protocol (via JS SDK) | JSON (via PostgREST) | CRUD operations on all tables |
+| 2 | **Supabase Auth** | HTTPS (REST API via JS SDK) | JSON | User authentication and session management |
+| 3 | **Supabase Storage** | HTTPS (REST API via JS SDK) | Binary (multipart upload) / JSON (metadata) | Document file storage and retrieval |
+| 4 | **Supabase Edge Functions** | HTTPS | JSON | Serverless backend logic execution |
+| 5 | **Lovable AI Gateway — Embeddings** | HTTPS (OpenAI-compatible) | JSON | Vector embedding generation |
+| 6 | **Lovable AI Gateway — Chat** | HTTPS (OpenAI-compatible) | JSON | LLM chat completion |
+| 7 | **pgvector Extension** | SQL (via RPC) | vector type | Cosine similarity search via `match_documents` |
+| 8 | **Deno Runtime** | Native | TypeScript/JavaScript | Edge Function execution environment |
