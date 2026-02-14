@@ -1167,3 +1167,226 @@ Context:
    | Edge Functions | Medium | Supabase auto-scaling; cold start < 500ms |
 
 6. **Graceful Degradation:** If the AI Gateway is unavailable, the chat widget displays a user-friendly error message rather than crashing. The dashboard remains fully functional for bot management and configuration.
+
+---
+
+## 5. System Architecture & Data Model
+
+### 5.1 High-Level Architecture
+
+AgentForge follows a three-tier architecture with clear separation between presentation, application, and data layers:
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│                         EXTERNAL WEBSITES                            │
+│                    (Embedded Chat Widget via JS)                      │
+└──────────────────────┬───────────────────────────────────────────────┘
+                       │ HTTP (CORS)
+                       ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│                      PRESENTATION TIER                                │
+│                                                                       │
+│  React 18 + TypeScript + Vite 5                                       │
+│  ├── Tailwind CSS + shadcn/ui (Radix UI primitives)                   │
+│  ├── React Router v6 (SPA routing)                                    │
+│  ├── TanStack React Query (server state management)                   │
+│  ├── Supabase JS Client (auth, database, storage, functions)          │
+│  └── ErrorBoundary (global error handling)                            │
+│                                                                       │
+│  Pages: Landing │ Auth │ Dashboard │ Bots │ Documents │ Analytics     │
+│         BotSettings │ BotPreview │ Handoffs │ Settings                │
+│                                                                       │
+│  Hosting: Lovable Cloud (CDN-backed, automatic SSL)                   │
+└──────────────────────┬───────────────────────────────────────────────┘
+                       │ HTTPS (Supabase JS SDK)
+                       ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│                      APPLICATION TIER                                 │
+│                                                                       │
+│  Supabase Edge Functions (Deno Runtime)                               │
+│  ├── create-bot        → Bot creation + config initialization         │
+│  ├── delete-bot        → Cascade deletion of bot + related data       │
+│  ├── list-bots         → Fetch user's bots with configs               │
+│  ├── upload-document   → File upload to Storage + DB record           │
+│  ├── process-document  → Text extraction, chunking, embedding         │
+│  └── chat-response     → RAG pipeline (embed → search → generate)     │
+│                                                                       │
+│  Shared: _shared/cors.ts (CORS headers)                               │
+└──────────┬──────────────────────┬────────────────────────────────────┘
+           │                      │
+           ▼                      ▼
+┌─────────────────────┐  ┌────────────────────────────────────────────┐
+│   EXTERNAL SERVICE  │  │              DATA TIER                      │
+│                     │  │                                             │
+│  Lovable AI Gateway │  │  Supabase PostgreSQL 15+                    │
+│  ├── /v1/embeddings │  │  ├── 10 tables with RLS                     │
+│  │   (text-embed-   │  │  ├── pgvector extension                     │
+│  │    ing-3-small)  │  │  ├── HNSW index (cosine similarity)         │
+│  └── /v1/chat/      │  │  ├── match_documents RPC (2 overloads)      │
+│      completions    │  │  ├── handle_new_user trigger                │
+│      (gemini-3-     │  │  └── has_role security definer function     │
+│       flash-preview)│  │                                             │
+│                     │  │  Supabase Storage                           │
+│  Auth: LOVABLE_API  │  │  └── bot-documents bucket (private)         │
+│        _KEY (auto)  │  │                                             │
+└─────────────────────┘  └────────────────────────────────────────────┘
+```
+
+### 5.2 Database Schema
+
+The database consists of **10 tables** organized into 5 functional layers:
+
+#### Layer 1: Foundation
+
+**`profiles`** — User profile information (auto-created via trigger)
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| `id` | uuid | PK | — |
+| `email` | text | Nullable | — |
+| `full_name` | text | Nullable | — |
+| `avatar_url` | text | Nullable | — |
+| `created_at` | timestamptz | Nullable | `now()` |
+
+**`user_roles`** — Role-based access control
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| `id` | uuid | PK | — |
+| `role` | text | Nullable | `'user'` |
+| `created_at` | timestamptz | Nullable | `now()` |
+
+#### Layer 2: Bot Management
+
+**`bots`** — Core bot entities
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| `id` | uuid | PK | `gen_random_uuid()` |
+| `user_id` | uuid | NOT NULL | — |
+| `name` | text | NOT NULL | — |
+| `template_type` | text | NOT NULL | — |
+| `is_active` | boolean | Nullable | `true` |
+| `created_at` | timestamptz | Nullable | `now()` |
+
+**`bot_configs`** — Bot configuration and appearance
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| `bot_id` | uuid | PK, FK → bots | — |
+| `welcome_message` | text | Nullable | `'Hello! How can I help you?'` |
+| `personality` | text | Nullable | `'professional'` |
+| `primary_color` | text | Nullable | `'#000000'` |
+
+**`bot_allowed_domains`** — Domain whitelist for widget embedding
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| `id` | uuid | PK | `gen_random_uuid()` |
+| `bot_id` | uuid | NOT NULL, FK → bots | — |
+| `domain` | text | NOT NULL | — |
+| `created_at` | timestamptz | NOT NULL | `now()` |
+
+#### Layer 3: Document Pipeline
+
+**`documents`** — Uploaded document metadata
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| `id` | uuid | PK | `gen_random_uuid()` |
+| `bot_id` | uuid | NOT NULL, FK → bots | — |
+| `filename` | text | NOT NULL | — |
+| `file_path` | text | NOT NULL | — |
+| `status` | text | Nullable | `'pending'` |
+| `created_at` | timestamptz | Nullable | `now()` |
+
+**`embeddings`** — Vector embeddings for semantic search
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| `id` | uuid | PK | `gen_random_uuid()` |
+| `document_id` | uuid | NOT NULL, FK → documents | — |
+| `content` | text | NOT NULL | — |
+| `embedding` | vector | Nullable | — |
+| `metadata` | jsonb | Nullable | — |
+
+#### Layer 4: RAG System
+
+**`conversations`** — Chat session records
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| `id` | uuid | PK | `gen_random_uuid()` |
+| `bot_id` | uuid | NOT NULL, FK → bots | — |
+| `visitor_id` | uuid | Nullable | — |
+| `started_at` | timestamptz | Nullable | `now()` |
+
+**`messages`** — Individual chat messages
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| `id` | uuid | PK | `gen_random_uuid()` |
+| `conversation_id` | uuid | NOT NULL, FK → conversations | — |
+| `role` | text | NOT NULL | — |
+| `content` | text | NOT NULL | — |
+| `created_at` | timestamptz | Nullable | `now()` |
+
+#### Layer 5: Advanced Features
+
+**`human_handoffs`** — Escalation records
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| `id` | uuid | PK | `gen_random_uuid()` |
+| `conversation_id` | uuid | NOT NULL, FK → conversations | — |
+| `reason` | text | Nullable | — |
+| `status` | text | Nullable | `'pending'` |
+| `created_at` | timestamptz | Nullable | `now()` |
+
+#### Entity Relationships
+
+```
+profiles ──(1:1)── user_roles
+    │
+    └──(1:N via user_id)── bots
+                             │
+                ┌────────────┼────────────────┐
+                │            │                │
+           bot_configs   bot_allowed     documents
+           (1:1)         _domains (1:N)      │(1:N)
+                                              │
+                                         embeddings
+                                           (1:N)
+                             │
+                        conversations
+                          (1:N) │
+                    ┌───────────┤
+                    │           │
+                messages    human_handoffs
+                 (1:N)        (1:N)
+```
+
+### 5.3 Edge Functions Inventory
+
+| # | Function Name | Endpoint | Method | Auth Required | Description |
+|---|---------------|----------|--------|---------------|-------------|
+| 1 | `create-bot` | `/functions/v1/create-bot` | POST | Yes (JWT) | Creates a new bot with config |
+| 2 | `delete-bot` | `/functions/v1/delete-bot` | POST | Yes (JWT) | Deletes bot and cascades |
+| 3 | `list-bots` | `/functions/v1/list-bots` | POST | Yes (JWT) | Fetches user's bots |
+| 4 | `upload-document` | `/functions/v1/upload-document` | POST | Yes (JWT) | Uploads file to storage |
+| 5 | `process-document` | `/functions/v1/process-document` | POST | Yes (JWT) | Chunks + embeds document |
+| 6 | `chat-response` | `/functions/v1/chat-response` | POST | No (public) | RAG pipeline: embed → search → generate |
+
+**Shared Module:**
+- `_shared/cors.ts` — CORS headers (`Access-Control-Allow-Origin: *`, header whitelist)
+
+### 5.4 External Integrations
+
+| Integration | Provider | Purpose | Authentication |
+|-------------|----------|---------|----------------|
+| **Embedding API** | Lovable AI Gateway | Convert text to vector embeddings (`text-embedding-3-small`) | `LOVABLE_API_KEY` (auto-provisioned) |
+| **Chat Completion API** | Lovable AI Gateway | Generate context-aware AI responses (`google/gemini-3-flash-preview`) | `LOVABLE_API_KEY` (auto-provisioned) |
+| **PDF Text Extraction** | Lovable AI Gateway | OCR and text extraction from PDF documents (`google/gemini-pro`) | `LOVABLE_API_KEY` (auto-provisioned) |
+| **Authentication** | Supabase Auth | User registration, login, session management (email/password) | Supabase Anon Key |
+| **File Storage** | Supabase Storage | Document file storage (`bot-documents` bucket, private) | Supabase Anon Key + RLS |
+| **Database** | Supabase PostgreSQL | Persistent data storage with RLS + pgvector | Supabase Anon Key + RLS |
