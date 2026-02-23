@@ -8,6 +8,14 @@ import {
 } from "../_shared/ai-providers.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 
+// ─── Plan Limits ─────────────────────────────────────────────
+
+const PLAN_DAILY_LIMITS: Record<string, number> = {
+    free: 50,
+    pro: 500,
+    premium: Infinity,
+};
+
 // ─── Constants ───────────────────────────────────────────────
 
 const UUID_REGEX =
@@ -15,6 +23,15 @@ const UUID_REGEX =
 const MAX_QUERY_LENGTH = 5000;
 const RAG_MATCH_THRESHOLD = 0.5;
 const RAG_MATCH_COUNT = 5;
+
+// ─── Helper ──────────────────────────────────────────────────
+
+function errorResponse(message: string, status: number): Response {
+    return new Response(JSON.stringify({ error: message }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status,
+    });
+}
 
 // ─── Handler ─────────────────────────────────────────────────
 
@@ -24,18 +41,20 @@ serve(async (req) => {
     }
 
     try {
-        // ── Supabase client (user-scoped) ─────────────────────────
-        const supabaseClient = createClient(
-            Deno.env.get("SUPABASE_URL") ?? "",
-            Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-            {
-                global: {
-                    headers: { Authorization: req.headers.get("Authorization")! },
-                },
-            },
-        );
+        // ── Supabase clients ──────────────────────────────────────
+        const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+        const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-        // ── Parse + validate request body ────────────────────────
+        // User-scoped: respects RLS (reads bot data, conversations)
+        const supabaseClient = createClient(supabaseUrl, anonKey, {
+            global: { headers: { Authorization: req.headers.get("Authorization")! } },
+        });
+
+        // Admin: bypasses RLS (writes usage_logs, reads user_plans)
+        const supabaseAdmin = createClient(supabaseUrl, serviceKey);
+
+        // ── Parse + validate request ──────────────────────────────
         const { bot_id, query, conversation_id } = await req.json();
 
         if (!bot_id || !UUID_REGEX.test(bot_id)) {
@@ -54,13 +73,54 @@ serve(async (req) => {
             return errorResponse("Invalid conversation_id format", 400);
         }
 
+        // ── Resolve authenticated user ────────────────────────────
+        const {
+            data: { user },
+            error: authError,
+        } = await supabaseClient.auth.getUser();
+        if (authError || !user) {
+            return errorResponse("Unauthorized", 401);
+        }
+        const userId = user.id;
+
+        // ── Enforce daily usage limit ─────────────────────────────
+        const { data: planRow } = await supabaseAdmin
+            .from("user_plans")
+            .select("plan, daily_limit")
+            .eq("user_id", userId)
+            .single();
+
+        const userPlan = planRow?.plan ?? "free";
+        const planLimit =
+            planRow?.daily_limit ?? PLAN_DAILY_LIMITS[userPlan] ?? 50;
+
+        if (planLimit !== Infinity) {
+            const { count } = await supabaseAdmin
+                .from("usage_logs")
+                .select("*", { count: "exact", head: true })
+                .eq("user_id", userId)
+                .eq("request_type", "chat")
+                .gte("created_at", new Date(Date.now() - 86400000).toISOString());
+
+            if ((count ?? 0) >= planLimit) {
+                console.warn(
+                    `[chat-response] User ${userId} hit daily limit (${planLimit})`,
+                );
+                return errorResponse(
+                    `Daily limit reached (${planLimit} requests/day on ${userPlan} plan). Upgrade for more.`,
+                    429,
+                );
+            }
+        }
+
         // ── Domain whitelist check ────────────────────────────────
         const origin = req.headers.get("Origin");
         if (origin) {
-            const { data: allowedDomains, error: domainError } = await supabaseClient
-                .from("bot_allowed_domains")
-                .select("domain")
-                .eq("bot_id", bot_id);
+            const { data: allowedDomains, error: domainError } =
+                await supabaseClient
+                    .from("bot_allowed_domains")
+                    .select("domain")
+                    .eq("bot_id", bot_id);
 
             if (!domainError && allowedDomains && allowedDomains.length > 0) {
                 const isAllowed = allowedDomains.some(
@@ -70,7 +130,9 @@ serve(async (req) => {
                         origin.endsWith(d.domain),
                 );
                 if (!isAllowed) {
-                    console.warn(`[chat-response] Blocked origin: ${origin} for bot ${bot_id}`);
+                    console.warn(
+                        `[chat-response] Blocked origin: ${origin} for bot ${bot_id}`,
+                    );
                     return errorResponse("Domain not allowed", 403);
                 }
             }
@@ -81,15 +143,20 @@ serve(async (req) => {
         try {
             const embedResult = await embedWithFallback(query);
             queryEmbedding = embedResult.embedding;
-            console.log(`[chat-response] Embedding via ${embedResult.provider}:${embedResult.model}`);
+            console.log(
+                `[chat-response] Embedding via ${embedResult.provider}:${embedResult.model}`,
+            );
         } catch (err) {
             if (err instanceof ProviderError && err.status === 429) {
-                return errorResponse("Rate limit exceeded. Please try again later.", 429);
+                return errorResponse(
+                    "Rate limit exceeded. Please try again later.",
+                    429,
+                );
             }
             throw err;
         }
 
-        // ── RAG: vector similarity search ────────────────────────
+        // ── RAG: vector similarity search ─────────────────────────
         const { data: chunks, error: matchError } = await supabaseClient.rpc(
             "match_documents",
             {
@@ -105,24 +172,26 @@ serve(async (req) => {
         }
 
         const contextText =
-            chunks?.map((c: { content: string }) => c.content).join("\n---\n") || "";
+            chunks?.map((c: { content: string }) => c.content).join("\n---\n") ?? "";
 
-        // ── Fetch bot personality config ─────────────────────────
+        // ── Fetch bot personality config ──────────────────────────
         const { data: botConfig } = await supabaseClient
             .from("bot_configs")
             .select("personality, welcome_message")
             .eq("bot_id", bot_id)
             .single();
 
-        // ── Build message payload ─────────────────────────────────
-        const systemPrompt = `You are a helpful AI assistant.
-Personality: ${botConfig?.personality ?? "professional"}.
-
-Use the following context to answer the user's question.
-If the answer is not found in the context, politely say you don't know based on the available documents.
-
-Context:
-${contextText || "No documents available yet."}`;
+        // ── Build messages ────────────────────────────────────────
+        const systemPrompt = [
+            "You are a helpful AI assistant.",
+            `Personality: ${botConfig?.personality ?? "professional"}.`,
+            "",
+            "Use the following context to answer the user's question.",
+            "If the answer is not in the context, politely say you don't know based on the available documents.",
+            "",
+            "Context:",
+            contextText || "No documents available yet.",
+        ].join("\n");
 
         const messages: ChatMessage[] = [
             { role: "system", content: systemPrompt },
@@ -133,20 +202,36 @@ ${contextText || "No documents available yet."}`;
         let chatResult;
         try {
             chatResult = await chatWithFallback(messages);
-            console.log(`[chat-response] Chat via ${chatResult.provider}:${chatResult.model}`);
+            console.log(
+                `[chat-response] Chat via ${chatResult.provider}:${chatResult.model}`,
+            );
         } catch (err) {
             if (err instanceof ProviderError) {
                 if (err.status === 429) {
-                    return errorResponse("Rate limit exceeded. Please try again later.", 429);
+                    return errorResponse(
+                        "Rate limit exceeded. Please try again later.",
+                        429,
+                    );
                 }
                 if (err.status === 503) {
-                    return errorResponse("AI service temporarily unavailable. Please try again in a minute.", 503);
+                    return errorResponse(
+                        "AI service temporarily unavailable. Please try again in a minute.",
+                        503,
+                    );
                 }
             }
             throw err;
         }
 
         const answer = chatResult.text;
+
+        // ── Log usage ─────────────────────────────────────────────
+        await supabaseAdmin.from("usage_logs").insert({
+            user_id: userId,
+            bot_id: bot_id,
+            request_type: "chat",
+            provider_used: chatResult.provider,
+        });
 
         // ── Persist conversation history ──────────────────────────
         let convId = conversation_id;
@@ -179,15 +264,3 @@ ${contextText || "No documents available yet."}`;
         return errorResponse(message, 500);
     }
 });
-
-// ─── Helpers ─────────────────────────────────────────────────
-
-function errorResponse(message: string, status: number): Response {
-    return new Response(
-        JSON.stringify({ error: message }),
-        {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-            status,
-        },
-    );
-}
