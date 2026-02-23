@@ -34,12 +34,12 @@ function useUsageData() {
 
       // Fetch plan + usage in parallel
       const [planRes, logsRes] = await Promise.all([
-        (supabase as any)
+        supabase
           .from('user_plans')
           .select('plan, daily_limit')
           .eq('user_id', user.id)
           .single(),
-        (supabase as any)
+        supabase
           .from('usage_logs')
           .select('provider_used')
           .eq('user_id', user.id)
@@ -47,7 +47,11 @@ function useUsageData() {
           .gte('created_at', since.toISOString()),
       ]);
 
-      const plan: PlanRow = planRes.data ?? { plan: 'free' as const, daily_limit: 50 };
+      const planData = planRes.data ?? { plan: 'free', daily_limit: 50 };
+      const plan: PlanRow = {
+        plan: (planData.plan as PlanRow['plan']) ?? 'free',
+        daily_limit: planData.daily_limit ?? 50,
+      };
       const logs: { provider_used: string }[] = logsRes.data ?? [];
 
       // Aggregate by provider

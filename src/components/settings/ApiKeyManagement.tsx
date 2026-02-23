@@ -68,7 +68,7 @@ function useApiKeys() {
   return useQuery<StoredKey[]>({
     queryKey: ['user-api-keys'],
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from('user_api_keys')
         .select('id, provider, key_hint');
       if (error) throw error;
@@ -89,7 +89,7 @@ function useSaveKey() {
       const keyHint = `${rawKey.slice(0, 6)}...${rawKey.slice(-4)}`;
 
       // Upsert: one key per provider per user
-      const { error } = await (supabase as any).from('user_api_keys').upsert(
+      const { error } = await supabase.from('user_api_keys').upsert(
         {
           user_id: user.id,
           provider,
@@ -112,7 +112,7 @@ function useDeleteKey() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await (supabase as any).from('user_api_keys').delete().eq('id', id);
+      const { error } = await supabase.from('user_api_keys').delete().eq('id', id);
       if (error) throw error;
     },
     onSuccess: () => {
