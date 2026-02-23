@@ -452,26 +452,47 @@ Save user message + AI response to database
 
 | # | Feature | Category | Status |
 |---|---------|----------|--------|
+
 | 1 | User Authentication | Auth | ✅ Complete |
+
 | 2 | User Registration | Auth | ✅ Complete |
+
 | 3 | Session Management | Auth | ✅ Complete |
+
 | 4 | Create Bot | Bot Management | ✅ Complete |
+
 | 5 | Edit Bot | Bot Management | ✅ Complete |
+
 | 6 | Delete Bot | Bot Management | ✅ Complete |
+
 | 7 | List Bots | Bot Management | ✅ Complete |
+
 | 8 | Toggle Bot Active/Inactive | Bot Management | ✅ Complete |
+
 | 9 | Bot Templates (8 types) | Bot Management | ✅ Complete |
+
 | 10 | Upload Documents (PDF/TXT/MD) | Knowledge Base | ✅ Complete |
+
 | 11 | PDF Text Extraction | Knowledge Base | ✅ Complete |
+
 | 12 | Text Chunking | Knowledge Base | ✅ Complete |
+
 | 13 | Vector Embeddings | Knowledge Base | ✅ Complete |
+
 | 14 | pgvector Storage | Knowledge Base | ✅ Complete |
+
 | 15 | RAG Chat Engine | Chat | ✅ Complete |
+
 | 16 | Vector Similarity Search | Chat | ✅ Complete |
+
 | 17 | Multi-turn Conversations | Chat | ✅ Complete |
+
 | 18 | Chat Widget UI | Chat | ✅ Complete |
+
 | 19 | Domain Whitelisting | Security | ✅ Complete |
+
 | 20 | Input Validation | Security | ✅ Complete |
+
 | 21 | Row-Level Security (RLS) | Security | ✅ Complete |
 
 ---
@@ -479,31 +500,52 @@ Save user message + AI response to database
 ### 🟡 Partially Implemented Features (3 items)
 
 | # | Feature | Status | What's Done | What's Pending |
+
 |---|---------|--------|-------------|----------------|
+
 | 1 | Bot Avatar | 🟡 50% | Upload UI | DB persistence, presets |
+
 | 2 | Analytics Dashboard | 🟡 80% | UI complete | Real data wiring |
+
 | 3 | Human Handoffs | 🟡 60% | Manual flow | Auto-triggers, emails |
+
 
 ---
 
 ### ❌ Not Yet Implemented Features (15 items)
 
 | # | Feature | Priority | Estimated Effort |
+
 |---|---------|----------|------------------|
+
 | 1 | Conversation History UI | Medium | 2 days |
+
 | 2 | Source Citations | Medium | 1 day |
+
 | 3 | URL Scraping | High | 2-3 days |
+
 | 4 | Multi-Model Support | High | 2-3 days |
+
 | 5 | Streaming Responses | Medium | 1-2 days |
+
 | 6 | Smart Text Chunking | High | 3-4 hours |
+
 | 7 | Function Calling | **Critical** | 4-5 days |
+
 | 8 | Rate Limiting | High | 1 day |
+
 | 9 | API Key System | Medium | 2-3 days |
+
 | 10 | Production Widget.js | High | 2-3 days |
+
 | 11 | Email Notifications | Medium | 1 day |
+
 | 12 | Team Workspaces | Low | 5-7 days |
+
 | 13 | Voice Interface | Low | 3-4 days |
+
 | 14 | Omnichannel (WhatsApp/Slack) | Low | 2-3 days/channel |
+
 | 15 | Prompt Playground | Medium | 4-5 days |
 
 ---
