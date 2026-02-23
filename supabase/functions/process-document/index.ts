@@ -1,145 +1,225 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0"
-import { corsHeaders } from "../_shared/cors.ts"
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0";
+import {
+    embedWithFallback,
+    geminiExtractPdfText,
+    getGeminiKey,
+    ProviderError,
+} from "../_shared/ai-providers.ts";
+import { corsHeaders } from "../_shared/cors.ts";
 
-// Simple chunking function (approx 1000 chars)
-function splitText(text: string, chunkSize = 1000, overlap = 200) {
-    const chunks = []
-    for (let i = 0; i < text.length; i += (chunkSize - overlap)) {
-        chunks.push(text.slice(i, i + chunkSize))
+// ─── Constants ───────────────────────────────────────────────
+
+const CHUNK_SIZE = 1000;  // characters per chunk
+const CHUNK_OVERLAP = 200; // overlap between consecutive chunks
+const MIN_CHUNK_LENGTH = 10; // skip chunks shorter than this
+
+// ─── Text Chunker ─────────────────────────────────────────────
+
+/**
+ * Splits text into overlapping chunks for embedding.
+ * Simple fixed-size strategy; upgrade to recursive/semantic later.
+ */
+function chunkText(
+    text: string,
+    chunkSize = CHUNK_SIZE,
+    overlap = CHUNK_OVERLAP,
+): string[] {
+    const chunks: string[] = [];
+    const step = chunkSize - overlap;
+
+    for (let i = 0; i < text.length; i += step) {
+        const chunk = text.slice(i, i + chunkSize).replace(/\n+/g, " ").trim();
+        if (chunk.length >= MIN_CHUNK_LENGTH) {
+            chunks.push(chunk);
+        }
     }
-    return chunks
+
+    return chunks;
 }
 
+// ─── Handler ─────────────────────────────────────────────────
+
 serve(async (req) => {
-    if (req.method === 'OPTIONS') {
-        return new Response('ok', { headers: corsHeaders })
+    if (req.method === "OPTIONS") {
+        return new Response("ok", { headers: corsHeaders });
     }
 
     try {
+        // ── Supabase client (user-scoped) ─────────────────────────
         const supabaseClient = createClient(
-            Deno.env.get('SUPABASE_URL') ?? '',
-            Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-            { global: { headers: { Authorization: req.headers.get('Authorization')! } } }
-        )
-
-        const { document_id } = await req.json()
-
-        // Retrieve document metadata from database
-        const { data: doc } = await supabaseClient
-            .from('documents')
-            .select('*')
-            .eq('id', document_id)
-            .single()
-
-        if (!doc) throw new Error('Document not found')
-
-        // Download file content from storage bucket
-        const { data: fileData, error: downloadError } = await supabaseClient.storage
-            .from('bot-documents')
-            .download(doc.file_path)
-
-        if (downloadError) throw downloadError
-
-        let textContent = '';
-
-        if (doc.file_path.endsWith('.pdf')) {
-            // PDF Handling: Use AI to extract text
-            const AI_API_KEY = Deno.env.get('LOVABLE_API_KEY')
-            if (!AI_API_KEY) throw new Error('AI API key needed for PDF processing')
-
-            const arrayBuffer = await fileData.arrayBuffer();
-            const base64Pdf = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
-
-            const ocrResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${AI_API_KEY}`,
-                    'Content-Type': 'application/json'
+            Deno.env.get("SUPABASE_URL") ?? "",
+            Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+            {
+                global: {
+                    headers: { Authorization: req.headers.get("Authorization")! },
                 },
-                body: JSON.stringify({
-                    model: 'google/gemini-pro',
-                    messages: [
-                        {
-                            role: 'user',
-                            content: [
-                                { type: "text", text: "Please extract all the text from this PDF key-value pairs or paragraphs. Return ONLY the raw text content without any markdown formatting or introduction." },
-                                {
-                                    type: "image_url",
-                                    image_url: {
-                                        url: `data:application/pdf;base64,${base64Pdf}`
-                                    }
-                                }
-                            ]
-                        }
-                    ]
-                })
-            })
+            },
+        );
 
-            if (!ocrResponse.ok) throw new Error('Failed to parse PDF via AI');
+        const { document_id } = await req.json();
 
-            const ocrData = await ocrResponse.json();
-            textContent = ocrData.choices[0].message.content || '';
-        } else {
-            // Standard text file handling
-            textContent = await fileData.text()
+        if (!document_id) {
+            return errorResponse("document_id is required", 400);
         }
 
-        // Split text content into manageable chunks
-        const chunks = splitText(textContent)
+        // ── Fetch document metadata ───────────────────────────────
+        const { data: doc, error: docError } = await supabaseClient
+            .from("documents")
+            .select("*")
+            .eq("id", document_id)
+            .single();
 
-        // Generate embeddings for each text chunk
-        const AI_API_KEY = Deno.env.get('LOVABLE_API_KEY')
-        if (!AI_API_KEY) throw new Error('AI API key not configured')
+        if (docError || !doc) {
+            return errorResponse("Document not found", 404);
+        }
+
+        // Mark as processing immediately
+        await supabaseClient
+            .from("documents")
+            .update({ status: "processing" })
+            .eq("id", document_id);
+
+        // ── Download file from storage ────────────────────────────
+        const { data: fileData, error: downloadError } = await supabaseClient
+            .storage
+            .from("bot-documents")
+            .download(doc.file_path);
+
+        if (downloadError || !fileData) {
+            throw new Error(`Failed to download file: ${downloadError?.message}`);
+        }
+
+        // ── Extract text ──────────────────────────────────────────
+        let textContent = "";
+
+        if (doc.file_path.endsWith(".pdf")) {
+            console.log(`[process-document] Extracting PDF text via Gemini Vision`);
+            const arrayBuffer = await fileData.arrayBuffer();
+            const base64Pdf = btoa(
+                String.fromCharCode(...new Uint8Array(arrayBuffer)),
+            );
+
+            try {
+                const geminiKey = getGeminiKey();
+                textContent = await geminiExtractPdfText(base64Pdf, geminiKey);
+                console.log(
+                    `[process-document] PDF extracted, ${textContent.length} chars`,
+                );
+            } catch (err) {
+                if (err instanceof ProviderError) {
+                    throw new Error(`PDF extraction failed: ${err.message}`);
+                }
+                throw err;
+            }
+        } else {
+            // Plain text / Markdown files
+            textContent = await fileData.text();
+            console.log(
+                `[process-document] Text file loaded, ${textContent.length} chars`,
+            );
+        }
+
+        if (!textContent.trim()) {
+            throw new Error("Document appears to be empty or could not be parsed");
+        }
+
+        // ── Chunk text ────────────────────────────────────────────
+        const chunks = chunkText(textContent);
+        console.log(`[process-document] Split into ${chunks.length} chunks`);
+
+        if (chunks.length === 0) {
+            throw new Error("No valid text chunks could be extracted from document");
+        }
+
+        // ── Embed each chunk and store ────────────────────────────
+        let processed = 0;
 
         for (const chunk of chunks) {
-            // Small cleanup
-            const cleanChunk = chunk.replace(/\n/g, ' ').trim()
-            if (cleanChunk.length < 10) continue
+            try {
+                const embedResult = await embedWithFallback(chunk);
+                console.log(
+                    `[process-document] Chunk ${processed + 1}/${chunks.length} embedded via ${embedResult.provider}`,
+                );
 
-            const embeddingResponse = await fetch('https://ai.gateway.lovable.dev/v1/embeddings', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${AI_API_KEY}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    model: 'text-embedding-3-small',
-                    input: cleanChunk
-                })
-            })
+                await supabaseClient.from("embeddings").insert({
+                    document_id,
+                    content: chunk,
+                    embedding: embedResult.embedding,
+                });
 
-            if (!embeddingResponse.ok) {
-                throw new Error(`Embedding failed: ${embeddingResponse.status}`)
+                processed++;
+            } catch (err) {
+                const e = err instanceof ProviderError ? err : null;
+                console.error(
+                    `[process-document] Failed to embed chunk ${processed + 1}: ${err}`,
+                );
+
+                // Rate-limited: fail fast — don't waste remaining quota
+                if (e?.status === 429) {
+                    throw new Error(
+                        `Embedding rate limit hit after ${processed} chunks. Please retry later.`,
+                    );
+                }
+                // Non-rate-limit errors: skip chunk and continue
+                console.warn(`[process-document] Skipping chunk due to error, continuing...`);
             }
-
-            const embeddingData = await embeddingResponse.json()
-            const embedding = embeddingData.data[0].embedding
-
-            // Store embedding vector in database
-            await supabaseClient.from('embeddings').insert({
-                document_id: document_id,
-                content: cleanChunk,
-                embedding: embedding
-            })
         }
 
-        // Mark document status as ready
+        // ── Mark document as ready ────────────────────────────────
         await supabaseClient
-            .from('documents')
-            .update({ status: 'ready' })
-            .eq('id', document_id)
+            .from("documents")
+            .update({ status: "ready" })
+            .eq("id", document_id);
+
+        console.log(
+            `[process-document] Done. ${processed}/${chunks.length} chunks stored.`,
+        );
 
         return new Response(
-            JSON.stringify({ message: 'Processing complete', chunks: chunks.length }),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
-        )
-
+            JSON.stringify({
+                message: "Processing complete",
+                chunks_total: chunks.length,
+                chunks_processed: processed,
+            }),
+            {
+                headers: { ...corsHeaders, "Content-Type": "application/json" },
+                status: 200,
+            },
+        );
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
-        return new Response(
-            JSON.stringify({ error: message }),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
-        )
+        console.error("[process-document] Fatal error:", error);
+        const message = error instanceof Error ? error.message : "Unknown error";
+
+        // Attempt to mark document as failed (best-effort, non-throwing)
+        try {
+            const supabaseAdmin = createClient(
+                Deno.env.get("SUPABASE_URL") ?? "",
+                Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+            );
+            const body = await new Request("").json().catch(() => ({})) as { document_id?: string };
+            if (body?.document_id) {
+                await supabaseAdmin
+                    .from("documents")
+                    .update({ status: "failed" })
+                    .eq("id", body.document_id);
+            }
+        } catch {
+            // Silently ignore: the primary error is already being returned
+        }
+
+        return errorResponse(message, 500);
     }
-})
+});
+
+// ─── Helpers ─────────────────────────────────────────────────
+
+function errorResponse(message: string, status: number): Response {
+    return new Response(
+        JSON.stringify({ error: message }),
+        {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status,
+        },
+    );
+}
