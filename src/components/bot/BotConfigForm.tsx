@@ -1,14 +1,22 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type { Database } from '@/integrations/supabase/types';
-import { Bot, Upload } from 'lucide-react';
+import { AlertTriangle, Bot, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 
-type Bot = Database['public']['Tables']['bots']['Row'] & {
+type BotRow = Database['public']['Tables']['bots']['Row'] & {
   bot_configs: Database['public']['Tables']['bot_configs']['Row'] | null;
 };
 
@@ -17,21 +25,57 @@ export interface BotConfigData {
   personality: string;
   primary_color: string;
   avatar_url?: string;
+  chat_provider: string;
+  embedding_provider: string;
 }
 
 interface BotConfigFormProps {
-  bot: Bot;
+  bot: BotRow;
   onSave?: (data: BotConfigData) => void;
   isSaving?: boolean;
 }
 
+// ─── Provider Metadata ────────────────────────────────────────
+
+const CHAT_PROVIDERS = [
+  { value: 'gemini', label: 'Gemini Flash',  tier: 'Free',    info: '1,500 req/day' },
+  { value: 'groq',   label: 'Groq LLaMA',   tier: 'Free',    info: '14,400 req/day' },
+  { value: 'openai', label: 'OpenAI',        tier: 'Paid',    info: 'Pay-per-use' },
+  { value: 'claude', label: 'Claude',        tier: 'Paid',    info: 'Pay-per-use' },
+] as const;
+
+const EMBEDDING_PROVIDERS = [
+  { value: 'gemini', label: 'Gemini Embed', tier: 'Free', info: '1,500 req/day' },
+  { value: 'openai', label: 'OpenAI Ada',   tier: 'Paid', info: 'Pay-per-use' },
+] as const;
+
+const PAID_PROVIDERS = ['openai', 'claude'];
+
+// ─── Component ────────────────────────────────────────────────
+
 export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
-  const [welcomeMessage, setWelcomeMessage] = useState(bot.bot_configs?.welcome_message || '');
-  const [personality, setPersonality] = useState(bot.bot_configs?.personality || 'professional');
-  const [primaryColor, setPrimaryColor] = useState(bot.bot_configs?.primary_color || '#6366f1');
+  const [welcomeMessage, setWelcomeMessage] = useState(
+    bot.bot_configs?.welcome_message ?? '',
+  );
+  const [personality, setPersonality] = useState(
+    bot.bot_configs?.personality ?? 'professional',
+  );
+  const [primaryColor, setPrimaryColor] = useState(
+    bot.bot_configs?.primary_color ?? '#6366f1',
+  );
   const [avatarUrl, setAvatarUrl] = useState('');
   const [avatarPreview, setAvatarPreview] = useState('');
+  const [chatProvider, setChatProvider] = useState(
+    (bot.bot_configs as { chat_provider?: string | null } | null)?.chat_provider ?? 'gemini',
+  );
+  const [embeddingProvider, setEmbeddingProvider] = useState(
+    (bot.bot_configs as { embedding_provider?: string | null } | null)?.embedding_provider ?? 'gemini',
+  );
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const needsOwnKey =
+    PAID_PROVIDERS.includes(chatProvider) || PAID_PROVIDERS.includes(embeddingProvider);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -53,6 +97,8 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
       personality,
       primary_color: primaryColor,
       avatar_url: avatarUrl || undefined,
+      chat_provider: chatProvider,
+      embedding_provider: embeddingProvider,
     });
   };
 
@@ -60,15 +106,16 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
     <Card>
       <CardHeader>
         <CardTitle>Configuration</CardTitle>
-        <CardDescription>Customize your bot's behavior and appearance</CardDescription>
+        <CardDescription>Customize your bot's behavior, appearance, and AI provider</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <form className="space-y-6" onSubmit={handleSubmit}>
-          {/* Bot Avatar Section */}
+
+          {/* Bot Avatar */}
           <div className="space-y-3">
             <Label>Bot Avatar</Label>
             <p className="text-xs text-muted-foreground">
-              Customize the icon that appears in the chat widget. Match it with your website's branding.
+              Customize the icon that appears in the chat widget.
             </p>
             <div className="flex items-center gap-4">
               <Avatar className="h-16 w-16 border-2 border-border">
@@ -94,23 +141,17 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
                   <Upload className="mr-2 h-4 w-4" />
                   Upload Avatar
                 </Button>
-                <span className="text-xs text-muted-foreground">
-                  Recommended: 64x64px
-                </span>
+                <span className="text-xs text-muted-foreground">Recommended: 64×64px</span>
               </div>
             </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder="Or paste image URL..."
-                value={avatarUrl}
-                onChange={(e) => {
-                  setAvatarUrl(e.target.value);
-                  setAvatarPreview(e.target.value);
-                }}
-              />
-            </div>
+            <Input
+              placeholder="Or paste image URL..."
+              value={avatarUrl}
+              onChange={(e) => { setAvatarUrl(e.target.value); setAvatarPreview(e.target.value); }}
+            />
           </div>
 
+          {/* Welcome Message */}
           <div className="space-y-2">
             <Label htmlFor="welcome">Welcome Message</Label>
             <Textarea
@@ -121,6 +162,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
             />
           </div>
 
+          {/* Personality */}
           <div className="space-y-2">
             <Label htmlFor="personality">Personality</Label>
             <Input
@@ -130,6 +172,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
             />
           </div>
 
+          {/* Primary Color */}
           <div className="space-y-2">
             <Label htmlFor="color">Primary Color</Label>
             <div className="flex gap-2">
@@ -147,6 +190,81 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
                 className="flex-1"
               />
             </div>
+          </div>
+
+          {/* ── AI Provider Section ── */}
+          <div className="space-y-4 pt-2 border-t">
+            <div>
+              <Label className="text-base font-semibold">AI Provider</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Choose the AI model for chat responses and document embeddings.
+              </p>
+            </div>
+
+            {/* Chat Provider */}
+            <div className="space-y-2">
+              <Label htmlFor="chat-provider">Chat Model</Label>
+              <Select value={chatProvider} onValueChange={setChatProvider}>
+                <SelectTrigger id="chat-provider">
+                  <SelectValue placeholder="Select chat provider" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CHAT_PROVIDERS.map((p) => (
+                    <SelectItem key={p.value} value={p.value}>
+                      <div className="flex items-center gap-2">
+                        <span>{p.label}</span>
+                        <Badge
+                          variant={p.tier === 'Free' ? 'default' : 'secondary'}
+                          className="text-[10px] h-4 px-1"
+                        >
+                          {p.tier}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">{p.info}</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Embedding Provider */}
+            <div className="space-y-2">
+              <Label htmlFor="embed-provider">Embedding Model</Label>
+              <Select value={embeddingProvider} onValueChange={setEmbeddingProvider}>
+                <SelectTrigger id="embed-provider">
+                  <SelectValue placeholder="Select embedding provider" />
+                </SelectTrigger>
+                <SelectContent>
+                  {EMBEDDING_PROVIDERS.map((p) => (
+                    <SelectItem key={p.value} value={p.value}>
+                      <div className="flex items-center gap-2">
+                        <span>{p.label}</span>
+                        <Badge
+                          variant={p.tier === 'Free' ? 'default' : 'secondary'}
+                          className="text-[10px] h-4 px-1"
+                        >
+                          {p.tier}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">{p.info}</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Warning for paid providers */}
+            {needsOwnKey && (
+              <div className="flex items-start gap-2 rounded-md border border-yellow-300 bg-yellow-50 dark:bg-yellow-950/30 dark:border-yellow-700 p-3 text-sm">
+                <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-yellow-400 mt-0.5 shrink-0" />
+                <p className="text-yellow-800 dark:text-yellow-300">
+                  This provider requires your own API key.{' '}
+                  <a href="/dashboard/settings" className="underline font-medium">
+                    Add it in Settings → API Keys
+                  </a>
+                </p>
+              </div>
+            )}
           </div>
 
           <Button type="submit" className="w-full" disabled={isSaving}>

@@ -14,6 +14,9 @@ export interface Bot {
         welcome_message: string | null;
         primary_color: string | null;
         personality: string | null;
+        chat_provider: string | null;
+        embedding_provider: string | null;
+        use_own_key: boolean | null;
     };
 }
 
@@ -141,16 +144,19 @@ export function useUpdateBotConfig() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ 
-            botId, 
-            config 
-        }: { 
-            botId: string; 
-            config: { 
-                welcome_message?: string; 
-                personality?: string; 
-                primary_color?: string; 
-            } 
+        mutationFn: async ({
+            botId,
+            config
+        }: {
+            botId: string;
+            config: {
+                welcome_message?: string;
+                personality?: string;
+                primary_color?: string;
+                chat_provider?: string;
+                embedding_provider?: string;
+                use_own_key?: boolean;
+            }
         }) => {
             const { error } = await supabase
                 .from('bot_configs')

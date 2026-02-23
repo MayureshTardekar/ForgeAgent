@@ -1,6 +1,7 @@
 import { BotCard } from '@/components/dashboard/BotCard';
 import { CreateBotDialog } from '@/components/dashboard/CreateBotDialog';
 import { EmptyState } from '@/components/dashboard/EmptyState';
+import { UsageCard } from '@/components/dashboard/UsageCard';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBots, useCreateBot, useDeleteBot, useToggleBotActive, type Bot } from '@/hooks/useBots';
@@ -63,6 +64,9 @@ export default function Bots() {
           Create Bot
         </Button>
       </div>
+
+      {/* Usage Card */}
+      <UsageCard />
 
       {bots.length === 0 ? (
         <EmptyState onCreateBot={() => setCreateDialogOpen(true)} />

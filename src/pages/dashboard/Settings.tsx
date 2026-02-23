@@ -1,10 +1,11 @@
-import { useProfile } from '@/hooks/useProfile';
-import { Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { ProfileCard } from '@/components/settings/ProfileCard';
-import { NotificationsCard } from '@/components/settings/NotificationsCard';
+import { ApiKeyManagement } from '@/components/settings/ApiKeyManagement';
 import { AppearanceCard } from '@/components/settings/AppearanceCard';
 import { DangerZoneCard } from '@/components/settings/DangerZoneCard';
+import { NotificationsCard } from '@/components/settings/NotificationsCard';
+import { ProfileCard } from '@/components/settings/ProfileCard';
+import { Button } from '@/components/ui/button';
+import { useProfile } from '@/hooks/useProfile';
+import { Loader2 } from 'lucide-react';
 
 export default function Settings() {
   const { profile, isLoading, updateProfile, isError } = useProfile();
@@ -36,6 +37,7 @@ export default function Settings() {
       </div>
 
       <div className="grid gap-6">
+        <ApiKeyManagement />
         <ProfileCard 
           profile={profile} 
           onSave={(data) => updateProfile.mutate(data)}
