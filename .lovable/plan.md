@@ -1,63 +1,80 @@
-# make it as slow as possible and tell me maximum kitne size ka pdf daalu ki 100% work kre  
+# Fix: Remove Duplicate Batch Embedding Functions
 
+## Problem
 
-# Fix: Smart Key Rotation + Throttling for Free Tier Gemini
+`ai-providers.ts` has TWO copies of `geminiBatchEmbed` and `batchEmbedAllChunks` -- one at lines 389-489 and another at lines 502-607. This causes the edge function boot to crash with:
 
-## Problem Kya Hai
-
-1. **Random key picking** -- `pickRandomKey()` retry mein wahi exhausted key baar baar choose kar sakta hai
-2. **No delay between embedding chunks** -- Line 147-160 mein saare chunks back-to-back fire hote hain, causing instant rate limit
-3. **PDF extraction bhi same key retry karta hai** -- 4 attempts mein same key lag sakti hai
-
-## Fix (2 Files)
-
-### File 1: `supabase/functions/_shared/ai-providers.ts`
-
-**Change `pickRandomKey` to sequential round-robin rotation:**
-
-- Replace random selection with a counter-based rotation (`keyIndex++ % keys.length`)
-- This ensures each retry uses a DIFFERENT key from the pool
-- Add a new exported helper: `getGeminiKeySequential(attempt)` that picks key by attempt number
-
-```text
-Current:  pickRandomKey → Math.random() → same key possible
-New:      Round-robin   → attempt % keys.length → guaranteed rotation
+```
+Uncaught SyntaxError: Identifier 'geminiBatchEmbed' has already been declared
 ```
 
-### File 2: `supabase/functions/process-document/index.ts`
+The `process-document` function cannot start at all, which is why your PDF upload fails immediately.
 
-**Add 2-second throttle delay between embedding chunks:**
+## Fix
 
-```typescript
-for (const chunk of chunks) {
-    // ... embed chunk ...
-    processed++;
+Delete the first duplicate block (lines 389-489) and keep the second one (lines 502-607), which is more complete (has `GEMINI_BATCH_SIZE` constant and tries each key 3x instead of 2x).
 
-    // Throttle: 2s delay between chunks to avoid rate limits
-    if (processed < chunks.length) {
-        await new Promise(r => setTimeout(r, 2000));
-    }
-}
+Also delete the now-unused `BATCH_SIZE` constant at line 391.
+
+### What gets removed (lines 389-489):
+
+- `const BATCH_SIZE = 100` (duplicate of `GEMINI_BATCH_SIZE`)
+- First `geminiBatchEmbed()` function
+- First `batchEmbedAllChunks()` function
+
+### What stays (lines 502-607):
+
+- `const GEMINI_BATCH_SIZE = 100`
+- Second `geminiBatchEmbed()` function (identical logic)
+- Second `batchEmbedAllChunks()` function (slightly better retry: 3x per key instead of 2x)
+
+## After Fix
+
+Redeploy `process-document` edge function. Then test by uploading the git cheat sheet PDF again -- it should process successfully this time.
+
+## One file changed
+
+`supabase/functions/_shared/ai-providers.ts` -- remove lines 389-489 (duplicate block)
+
+---
+
+muje ni smja claude ai ne kya bola but:- Problem 1: Supabase REST API blocking `forgeagent.in`
+
+The `documents` query fails because Supabase's REST API (PostgREST) only allows origins listed in its dashboard config. The `cors.ts` file only controls edge functions, not the REST API.
+
+**Fix → Supabase Dashboard:**
+
+> Settings → API → **CORS Allowed Origins**  
+> Add: `https://forgeagent.in`
+
+---
+
+## Problem 2: Edge Function OPTIONS preflight failing
+
+The `*` wildcard in `cors.ts` is correct, but the preflight is returning non-200 because **the edge functions on Supabase's servers are still the OLD version** — the code changes we made (batch embed, etc.) are only local files. They haven't been deployed yet.
+
+**Fix → Deploy edge functions:**
+
+First login (one time):
+
+```bash
+npx supabase login
+
 ```
 
-**Fix PDF extraction retry to use sequential keys:**
+Then deploy both functions:
 
-- Change `getGeminiKey()` in the retry loop to use `attempt` index for key selection
-- Attempt 0 = KEY_1, Attempt 1 = KEY_2, Attempt 2 = KEY_3, Attempt 3 = KEY_1
+```bash
+npx supabase functions deploy process-document --project-ref spmxctqgsgrjntbjeaxa
+npx supabase functions deploy chat-response --project-ref spmxctqgsgrjntbjeaxa
 
-## Technical Summary
+```
 
+---
 
-| Change                       | File                      | What                                   |
-| ---------------------------- | ------------------------- | -------------------------------------- |
-| Round-robin key rotation     | ai-providers.ts           | `getGeminiKeyByIndex(index)` export    |
-| 2s throttle between embeds   | process-document/index.ts | `setTimeout(r, 2000)` after each chunk |
-| Sequential keys in PDF retry | process-document/index.ts | Use attempt number for key selection   |
+## Order of steps
 
-
-## Result
-
-- 3 keys = effectively 3x the free tier limit
-- Each retry guaranteed to use a different key
-- 2s gap between chunks prevents per-minute rate limit spikes
-- Redeploy `process-document` and `chat-response` after changes
+1. Add `https://forgeagent.in` in Supabase Dashboard → Settings → API → CORS
+2. Run `npx supabase login` in terminal
+3. Deploy both functions above
+4. Refresh `forgeagent.in` → documents, chat — sab kaam kareg
