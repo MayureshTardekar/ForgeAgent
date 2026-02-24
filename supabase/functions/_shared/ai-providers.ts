@@ -263,8 +263,21 @@ function loadGeminiKeyPool(): string[] {
     return keys;
 }
 
-function pickRandomKey(keys: string[]): string {
-    return keys[Math.floor(Math.random() * keys.length)];
+let _roundRobinIndex = 0;
+
+function pickRoundRobinKey(keys: string[]): string {
+    const key = keys[_roundRobinIndex % keys.length];
+    _roundRobinIndex++;
+    return key;
+}
+
+/**
+ * Returns a Gemini key by explicit index (for retry loops).
+ * index 0 → KEY_1, index 1 → KEY_2, etc. (wraps around)
+ */
+export function getGeminiKeyByIndex(index: number): string {
+    const keys = loadGeminiKeyPool();
+    return keys[index % keys.length];
 }
 
 // ─── Public API — chatWithFallback ───────────────────────────
@@ -306,7 +319,7 @@ export async function chatWithFallback(
     // ── 1. Gemini pool ──────────────────────────────
     try {
         const geminiKeys = loadGeminiKeyPool();
-        const key = pickRandomKey(geminiKeys);
+        const key = pickRoundRobinKey(geminiKeys);
         return await withRetry(
             () => geminiChat(messages, key),
             "Gemini",
@@ -366,7 +379,7 @@ export async function embedWithFallback(
     }
 
     const geminiKeys = loadGeminiKeyPool();
-    const key = pickRandomKey(geminiKeys);
+    const key = pickRoundRobinKey(geminiKeys);
     return await withRetry(
         () => geminiEmbed(input, key),
         "Embed",
@@ -381,5 +394,5 @@ export async function embedWithFallback(
  */
 export function getGeminiKey(): string {
     const geminiKeys = loadGeminiKeyPool();
-    return pickRandomKey(geminiKeys);
+    return pickRoundRobinKey(geminiKeys);
 }

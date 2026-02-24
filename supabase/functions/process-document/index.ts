@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0";
 import {
     embedWithFallback,
     geminiExtractPdfText,
-    getGeminiKey,
+    getGeminiKeyByIndex,
     ProviderError,
 } from "../_shared/ai-providers.ts";
 import { corsHeaders } from "../_shared/cors.ts";
@@ -102,7 +102,7 @@ serve(async (req) => {
             const MAX_PDF_RETRIES = 4;
             for (let attempt = 0; attempt < MAX_PDF_RETRIES; attempt++) {
                 try {
-                    const geminiKey = getGeminiKey();
+                    const geminiKey = getGeminiKeyByIndex(attempt);
                     textContent = await geminiExtractPdfText(base64Pdf, geminiKey);
                     console.log(
                         `[process-document] PDF extracted, ${textContent.length} chars`,
@@ -158,6 +158,12 @@ serve(async (req) => {
                 });
 
                 processed++;
+
+                // Throttle: 2s delay between chunks to avoid rate limits
+                if (processed < chunks.length) {
+                    console.log(`[process-document] Throttling 2s before next chunk...`);
+                    await new Promise(r => setTimeout(r, 2000));
+                }
             } catch (err) {
                 const e = err instanceof ProviderError ? err : null;
                 console.error(
