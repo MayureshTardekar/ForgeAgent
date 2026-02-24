@@ -386,6 +386,108 @@ export async function embedWithFallback(
     );
 }
 
+// ─── Batch Embedding (batchEmbedContents) ────────────────────
+
+const BATCH_SIZE = 100; // Gemini max per batchEmbedContents call
+
+/**
+ * Embeds up to 100 texts in a single API call using Gemini batchEmbedContents.
+ */
+async function geminiBatchEmbed(
+    inputs: string[],
+    apiKey: string,
+): Promise<number[][]> {
+    const url = `${GEMINI_BASE_URL}/${GEMINI_EMBED_MODEL}:batchEmbedContents?key=${apiKey}`;
+    const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            requests: inputs.map((text) => ({
+                model: `models/${GEMINI_EMBED_MODEL}`,
+                content: { parts: [{ text }] },
+            })),
+        }),
+    });
+
+    if (!response.ok) {
+        const body = await response.text();
+        throw new ProviderError(
+            `Gemini batch embed failed: ${response.status} ${body}`,
+            "gemini",
+            response.status,
+        );
+    }
+
+    const data = await response.json();
+    const embeddings = data?.embeddings;
+    if (!Array.isArray(embeddings) || embeddings.length !== inputs.length) {
+        throw new ProviderError(
+            `Gemini batch embed returned ${embeddings?.length ?? 0} embeddings for ${inputs.length} inputs`,
+            "gemini",
+            500,
+        );
+    }
+
+    return embeddings.map((e: { values: number[] }) => e.values);
+}
+
+/**
+ * Embeds ALL chunks using batch API. Splits into batches of 100,
+ * retries with key rotation + exponential backoff on 429.
+ * Returns flat array of embeddings in input order.
+ */
+export async function batchEmbedAllChunks(
+    inputs: string[],
+    userKey?: UserKey,
+): Promise<number[][]> {
+    const allEmbeddings: number[][] = [];
+    const totalBatches = Math.ceil(inputs.length / BATCH_SIZE);
+
+    for (let b = 0; b < totalBatches; b++) {
+        const batchInputs = inputs.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE);
+        console.log(`[ai-providers] Batch ${b + 1}/${totalBatches}: embedding ${batchInputs.length} chunks...`);
+
+        let batchEmbeddings: number[][] | null = null;
+        let lastErr: unknown;
+        const geminiKeys = loadGeminiKeyPool();
+        const maxAttempts = geminiKeys.length * 2; // try each key twice
+
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            const key = userKey?.key && userKey.provider === "gemini"
+                ? userKey.key
+                : geminiKeys[attempt % geminiKeys.length];
+
+            try {
+                batchEmbeddings = await geminiBatchEmbed(batchInputs, key);
+                break;
+            } catch (err) {
+                lastErr = err;
+                const status = (err as ProviderError)?.status;
+                if (status === 429 && attempt < maxAttempts - 1) {
+                    const delay = Math.min(5000 * Math.pow(2, attempt), 60000);
+                    console.warn(`[ai-providers] Batch ${b + 1} rate-limited (attempt ${attempt + 1}/${maxAttempts}), retrying in ${delay / 1000}s...`);
+                    await new Promise((r) => setTimeout(r, delay));
+                } else if (status !== 429) {
+                    throw err; // non-rate-limit error, surface immediately
+                }
+            }
+        }
+
+        if (!batchEmbeddings) {
+            throw lastErr || new ProviderError("All embedding attempts failed", "gemini", 429);
+        }
+
+        allEmbeddings.push(...batchEmbeddings);
+
+        // 1s pause between batches to avoid rate limits
+        if (b < totalBatches - 1) {
+            await new Promise((r) => setTimeout(r, 1000));
+        }
+    }
+
+    return allEmbeddings;
+}
+
 // ─── Public API — getPdfKey ───────────────────────────────────
 
 /**
