@@ -396,3 +396,110 @@ export function getGeminiKey(): string {
     const geminiKeys = loadGeminiKeyPool();
     return pickRoundRobinKey(geminiKeys);
 }
+
+// ─── Batch Embed (Free-tier efficient) ───────────────────────
+
+const GEMINI_BATCH_SIZE = 100; // Gemini allows up to 100 texts per batchEmbedContents call
+
+/**
+ * Embeds multiple texts in ONE API call using batchEmbedContents.
+ * 100 chunks → 1 request (vs 100 individual requests).
+ */
+async function geminiBatchEmbed(
+    inputs: string[],
+    apiKey: string,
+): Promise<number[][]> {
+    const url =
+        `${GEMINI_BASE_URL}/${GEMINI_EMBED_MODEL}:batchEmbedContents?key=${apiKey}`;
+
+    const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            requests: inputs.map((text) => ({
+                model: `models/${GEMINI_EMBED_MODEL}`,
+                content: { parts: [{ text }] },
+            })),
+        }),
+    });
+
+    if (!response.ok) {
+        const body = await response.text();
+        throw new ProviderError(
+            `Gemini batch embed failed: ${response.status} ${body}`,
+            "gemini",
+            response.status,
+        );
+    }
+
+    const data = await response.json();
+    const embeddings = data?.embeddings as { values: number[] }[] | undefined;
+    if (!embeddings?.length) {
+        throw new ProviderError("Gemini returned empty batch embeddings", "gemini", 500);
+    }
+
+    return embeddings.map((e) => e.values);
+}
+
+/**
+ * Batch-embeds ALL chunks using batchEmbedContents.
+ *
+ * - 100 chunks = 1 API call (massive reduction vs individual calls)
+ * - 1s pause between batches only (not between chunks)
+ * - Retries with key rotation + exponential backoff on 429 (5s → 10s → 20s → max 60s)
+ * - 2-4 min load time acceptable, success guaranteed over rate-limited individual calls
+ */
+export async function batchEmbedAllChunks(
+    inputs: string[],
+    userKey?: UserKey,
+): Promise<number[][]> {
+    const geminiKeys = userKey?.key && userKey.provider === "gemini"
+        ? [userKey.key, ...loadGeminiKeyPool()]
+        : loadGeminiKeyPool();
+
+    const allEmbeddings: number[][] = [];
+    const totalBatches = Math.ceil(inputs.length / GEMINI_BATCH_SIZE);
+
+    for (let batchStart = 0; batchStart < inputs.length; batchStart += GEMINI_BATCH_SIZE) {
+        const batch = inputs.slice(batchStart, batchStart + GEMINI_BATCH_SIZE);
+        const batchNum = Math.floor(batchStart / GEMINI_BATCH_SIZE) + 1;
+
+        // 1s pause between batches (not between individual chunks)
+        if (batchStart > 0) {
+            await new Promise((r) => setTimeout(r, 1000));
+        }
+
+        let batchEmbeddings: number[][] | null = null;
+        let lastErr: unknown;
+
+        // Try each key with exponential backoff on 429
+        for (let attempt = 0; attempt < geminiKeys.length * 3; attempt++) {
+            const key = geminiKeys[attempt % geminiKeys.length];
+            try {
+                console.log(
+                    `[ai-providers] Batch ${batchNum}/${totalBatches}: embedding ${batch.length} chunks...`,
+                );
+                batchEmbeddings = await geminiBatchEmbed(batch, key);
+                lastErr = null;
+                break;
+            } catch (err) {
+                lastErr = err;
+                const status = (err as ProviderError)?.status;
+                if (status === 429) {
+                    const wait = Math.min(Math.pow(2, attempt) * 5000, 60000);
+                    console.warn(
+                        `[ai-providers] Batch ${batchNum} rate-limited (attempt ${attempt + 1}), waiting ${wait / 1000}s...`,
+                    );
+                    await new Promise((r) => setTimeout(r, wait));
+                } else {
+                    throw err; // Non-429 errors surface immediately
+                }
+            }
+        }
+
+        if (!batchEmbeddings) throw lastErr;
+        allEmbeddings.push(...batchEmbeddings);
+    }
+
+    return allEmbeddings;
+}

@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0";
 import {
-    embedWithFallback,
+    batchEmbedAllChunks,
     geminiExtractPdfText,
     getGeminiKeyByIndex,
     ProviderError,
@@ -142,47 +142,23 @@ serve(async (req) => {
             throw new Error("No valid text could be extracted");
         }
 
+        // Batch-embed ALL chunks in as few API calls as possible
+        // 100 chunks = 1 API call (vs 100 individual calls at 4s each)
+        console.log(`[process-document] Batch embedding ${chunks.length} chunks...`);
+        const embeddings = await batchEmbedAllChunks(chunks);
+
+        // Insert all embeddings into DB (fast — no API rate limits here)
         let processed = 0;
-
-        for (const chunk of chunks) {
-            // Throttle: 4s between chunks (free tier = 15 RPM = 1 req/4s)
-            if (processed > 0) {
-                await new Promise((r) => setTimeout(r, 4000));
-            }
-
-            let embedded = false;
-            for (let attempt = 0; attempt < 3; attempt++) {
-                try {
-                    const embedResult = await embedWithFallback(chunk);
-                    console.log(
-                        `[process-document] Chunk ${processed + 1}/${chunks.length} embedded via ${embedResult.provider}`,
-                    );
-
-                    await supabaseClient.from("embeddings").insert({
-                        document_id,
-                        content: chunk,
-                        embedding: embedResult.embedding,
-                    });
-
-                    processed++;
-                    embedded = true;
-                    break;
-                } catch (err) {
-                    const e = err instanceof ProviderError ? err : null;
-                    if (e?.status === 429 && attempt < 2) {
-                        const wait = (attempt + 1) * 10000; // 10s, 20s
-                        console.warn(`[process-document] Embed rate-limited, waiting ${wait / 1000}s before retry...`);
-                        await new Promise((r) => setTimeout(r, wait));
-                    } else {
-                        console.error(`[process-document] Failed to embed chunk ${processed + 1}:`, err);
-                        console.warn(`[process-document] Skipping chunk, continuing...`);
-                        break;
-                    }
-                }
-            }
-
-            if (!embedded) {
-                console.warn(`[process-document] Chunk ${processed + 1} skipped after all retries.`);
+        for (let i = 0; i < chunks.length; i++) {
+            const { error } = await supabaseClient.from("embeddings").insert({
+                document_id,
+                content: chunks[i],
+                embedding: embeddings[i],
+            });
+            if (error) {
+                console.error(`[process-document] DB insert failed for chunk ${i + 1}:`, error);
+            } else {
+                processed++;
             }
         }
 
