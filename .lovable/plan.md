@@ -1,80 +1,41 @@
-# Fix: Remove Duplicate Batch Embedding Functions
+
+# Fix: CORS Headers + Edge Function Debugging
 
 ## Problem
 
-`ai-providers.ts` has TWO copies of `geminiBatchEmbed` and `batchEmbedAllChunks` -- one at lines 389-489 and another at lines 502-607. This causes the edge function boot to crash with:
+Screenshot shows PDF uploaded successfully but status is "Failed". The upload (storage + DB insert) works, but the `process-document` edge function call fails. The browser console showed CORS errors from `forgeagent.in`.
 
+## Root Cause
+
+The `cors.ts` shared file has incomplete CORS headers. The Supabase JS client sends extra headers (`x-supabase-client-platform`, `x-supabase-client-runtime`, etc.) that are not listed in `Access-Control-Allow-Headers`. When the browser sends an OPTIONS preflight, the edge function rejects these headers, causing the CORS error.
+
+## Fix (1 file)
+
+### `supabase/functions/_shared/cors.ts`
+
+Update the CORS headers to include all headers the Supabase client sends:
+
+```typescript
+export const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
+}
 ```
-Uncaught SyntaxError: Identifier 'geminiBatchEmbed' has already been declared
-```
 
-The `process-document` function cannot start at all, which is why your PDF upload fails immediately.
-
-## Fix
-
-Delete the first duplicate block (lines 389-489) and keep the second one (lines 502-607), which is more complete (has `GEMINI_BATCH_SIZE` constant and tries each key 3x instead of 2x).
-
-Also delete the now-unused `BATCH_SIZE` constant at line 391.
-
-### What gets removed (lines 389-489):
-
-- `const BATCH_SIZE = 100` (duplicate of `GEMINI_BATCH_SIZE`)
-- First `geminiBatchEmbed()` function
-- First `batchEmbedAllChunks()` function
-
-### What stays (lines 502-607):
-
-- `const GEMINI_BATCH_SIZE = 100`
-- Second `geminiBatchEmbed()` function (identical logic)
-- Second `batchEmbedAllChunks()` function (slightly better retry: 3x per key instead of 2x)
+This is the standard Supabase CORS config that matches what the JS client actually sends.
 
 ## After Fix
 
-Redeploy `process-document` edge function. Then test by uploading the git cheat sheet PDF again -- it should process successfully this time.
+Redeploy all edge functions that use `cors.ts`:
+- `process-document`
+- `chat-response`
+- `upload-document`
+- `create-bot`
+- `delete-bot`
+- `list-bots`
 
-## One file changed
+Then test: upload the git cheat sheet PDF again on `forgeagent.in`. It should process successfully and show "Ready" status.
 
-`supabase/functions/_shared/ai-providers.ts` -- remove lines 389-489 (duplicate block)
+## Why This Fixes It
 
----
-
-muje ni smja claude ai ne kya bola but:- Problem 1: Supabase REST API blocking `forgeagent.in`
-
-The `documents` query fails because Supabase's REST API (PostgREST) only allows origins listed in its dashboard config. The `cors.ts` file only controls edge functions, not the REST API.
-
-**Fix → Supabase Dashboard:**
-
-> Settings → API → **CORS Allowed Origins**  
-> Add: `https://forgeagent.in`
-
----
-
-## Problem 2: Edge Function OPTIONS preflight failing
-
-The `*` wildcard in `cors.ts` is correct, but the preflight is returning non-200 because **the edge functions on Supabase's servers are still the OLD version** — the code changes we made (batch embed, etc.) are only local files. They haven't been deployed yet.
-
-**Fix → Deploy edge functions:**
-
-First login (one time):
-
-```bash
-npx supabase login
-
-```
-
-Then deploy both functions:
-
-```bash
-npx supabase functions deploy process-document --project-ref spmxctqgsgrjntbjeaxa
-npx supabase functions deploy chat-response --project-ref spmxctqgsgrjntbjeaxa
-
-```
-
----
-
-## Order of steps
-
-1. Add `https://forgeagent.in` in Supabase Dashboard → Settings → API → CORS
-2. Run `npx supabase login` in terminal
-3. Deploy both functions above
-4. Refresh `forgeagent.in` → documents, chat — sab kaam kareg
+The Supabase JS client (`supabase.functions.invoke()`) automatically adds platform headers. When the browser does a CORS preflight (OPTIONS request), it checks if these headers are allowed. The current `cors.ts` only allows 4 headers but the client sends 8. The preflight fails, and the browser blocks the actual request -- the edge function never even runs.
