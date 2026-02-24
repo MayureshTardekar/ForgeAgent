@@ -30,8 +30,13 @@ export function useDocuments(botId: string | undefined) {
             // Auto-reset documents stuck in "processing" for >5 min
             // (edge function was killed by Supabase timeout before it could set "failed")
             const STUCK_MS = 5 * 60 * 1000;
+            // Also reset "pending" docs stuck for >2 min (invoke never fired or function crashed immediately)
+            const PENDING_STUCK_MS = 2 * 60 * 1000;
             const stuckIds = docs
-                .filter(d => d.status === 'processing' && Date.now() - new Date(d.created_at).getTime() > STUCK_MS)
+                .filter(d =>
+                    (d.status === 'processing' && Date.now() - new Date(d.created_at).getTime() > STUCK_MS) ||
+                    (d.status === 'pending' && Date.now() - new Date(d.created_at).getTime() > PENDING_STUCK_MS)
+                )
                 .map(d => d.id);
 
             if (stuckIds.length > 0) {
@@ -104,7 +109,9 @@ export function useUploadDocument() {
             // useDocuments polls every 3s and picks up the change automatically
             supabase.functions.invoke('process-document', {
                 body: { document_id: data.id },
-            }).catch(() => {});
+            }).catch((err) => {
+                console.error('[useDocuments] process-document invoke failed:', err);
+            });
 
             return data;
         },
