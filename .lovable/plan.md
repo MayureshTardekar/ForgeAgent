@@ -1,34 +1,36 @@
 
 
-# Fix: Document Upload "Failed" — PDF Processing Crash
+# Fix: PDF Processing Fails — Gemini Model Not Found
 
 ## Problem
-Uploading "Owners_Manual.pdf" fails with **"Maximum call stack size exceeded"**. 
+Documents upload to Supabase storage correctly, but processing fails with status "Failed" because the Gemini model `gemini-1.5-flash` no longer exists on the v1beta API endpoint.
 
-The root cause is on line 93-95 of `supabase/functions/process-document/index.ts`:
-```ts
-const base64Pdf = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
+Error from logs:
 ```
-The spread operator (`...`) puts every byte of the PDF onto the JavaScript call stack. For any file larger than ~100KB, this exceeds the stack limit and crashes.
+models/gemini-1.5-flash is not found for API version v1beta
+```
+
+## Root Cause
+Google has deprecated the `gemini-1.5-flash` model identifier. The code in `supabase/functions/_shared/ai-providers.ts` references this outdated model name for both chat and PDF extraction.
 
 ## Fix
-Replace the single spread-based conversion with a **chunked base64 encoder** that processes the bytes in small batches (e.g., 8192 bytes at a time), avoiding any stack overflow.
 
-**File:** `supabase/functions/process-document/index.ts`
+**File:** `supabase/functions/_shared/ai-providers.ts`
 
-Replace lines 92-95 with:
-```ts
-const arrayBuffer = await fileData.arrayBuffer();
-const bytes = new Uint8Array(arrayBuffer);
-let binary = "";
-for (let i = 0; i < bytes.length; i += 8192) {
-  binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-}
-const base64Pdf = btoa(binary);
+Update the model constant on line 78:
+```
+Before: const GEMINI_CHAT_MODEL = "gemini-1.5-flash";
+After:  const GEMINI_CHAT_MODEL = "gemini-2.0-flash";
 ```
 
-This processes the PDF in 8KB chunks — small enough to never blow the stack, but efficient enough to handle large files quickly.
+This single change fixes both:
+- PDF text extraction (used by `geminiExtractPdfText`)
+- Chat responses (used by `geminiChat`)
 
-## After the fix
-The edge function will be redeployed. You can then re-upload "Owners_Manual.pdf" and it should process successfully (status should go from "pending" to "processing" to "ready").
+Both functions reference `GEMINI_CHAT_MODEL`, so one line change fixes everything.
+
+## After the Fix
+- Redeploy `process-document` edge function
+- Re-upload "Owners_Manual.pdf" -- it should now go from "pending" to "processing" to "ready"
+- The document will appear with a green "Ready" status in the UI
 
