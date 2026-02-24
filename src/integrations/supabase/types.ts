@@ -419,27 +419,6 @@ export type Database = {
       }
     }
     Functions: {
-      get_analytics_overview: {
-        Args: { p_user_id: string }
-        Returns: {
-          totalConversations: number
-          totalMessages: number
-          pendingHandoffs: number
-          providerBreakdown: { provider: string; count: number }[]
-        }
-      }
-      get_conversations_by_day: {
-        Args: { p_user_id: string }
-        Returns: { date: string; count: number }[]
-      }
-      get_bot_stats: {
-        Args: { p_user_id: string }
-        Returns: {
-          messagesByBot: { botName: string; messages: number }[]
-          topBots: { name: string; conversations: number }[]
-          documentStats: { botName: string; totalDocs: number; processed: number }[]
-        }
-      }
       match_documents:
         | {
             Args: {
