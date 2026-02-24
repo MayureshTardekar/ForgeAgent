@@ -34,7 +34,7 @@ const features = [
   },
   {
     name: 'Real-time Chat',
-    description: 'Instant responses powered by GPT-4 with context-aware conversations.',
+    description: 'Instant responses powered by Gemini AI with context-aware conversations.',
     icon: MessageSquare,
   },
   {
