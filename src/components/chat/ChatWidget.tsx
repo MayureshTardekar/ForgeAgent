@@ -1,9 +1,10 @@
 import { ChatInput } from '@/components/chat/ChatInput';
 import { ChatMessage } from '@/components/chat/ChatMessage';
 import { ChatWidgetHeader } from '@/components/chat/ChatWidgetHeader';
+import { ThemedChatWidget } from '@/components/chat/ThemedChatWidget';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { supabase } from '@/integrations/supabase/client';
+import type { WidgetTheme } from '@/components/chat/widget-themes';
 import { MessageCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -19,6 +20,7 @@ interface ChatWidgetProps {
   botName?: string;
   welcomeMessage?: string;
   primaryColor?: string;
+  theme?: WidgetTheme | string | null;
 }
 
 export function ChatWidget({
@@ -26,6 +28,7 @@ export function ChatWidget({
   botName = 'AI Assistant',
   welcomeMessage = 'Hello! How can I help you today?',
   primaryColor,
+  theme,
 }: ChatWidgetProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -64,40 +67,35 @@ export function ChatWidget({
     setIsTyping(true);
 
     try {
-      // Call the real chat-response edge function
       const { data, error } = await supabase.functions.invoke('chat-response', {
-        body: {
-          bot_id: botId,
-          query: content,
-          conversation_id: conversationId,
-        },
+        body: { bot_id: botId, query: content, conversation_id: conversationId },
       });
 
       if (error) throw error;
 
-      // Track conversation ID for multi-turn context
       if (data.conversation_id && !conversationId) {
         setConversationId(data.conversation_id);
       }
 
-      const responseMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: data.answer || 'Sorry, I encountered an error processing your request.',
-        timestamp: new Date().toISOString(),
-      };
-      
-      setMessages((prev) => [...prev, responseMessage]);
-    } catch (error) {
-      // Fallback error message
-      const errorMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: 'Sorry, I encountered an issue. Please try again or contact support if the problem persists.',
-        timestamp: new Date().toISOString(),
-      };
-      
-      setMessages((prev) => [...prev, errorMessage]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          content: data.answer || 'Sorry, I encountered an error processing your request.',
+          timestamp: new Date().toISOString(),
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          content: 'Sorry, I encountered an issue. Please try again or contact support if the problem persists.',
+          timestamp: new Date().toISOString(),
+        },
+      ]);
     } finally {
       setIsTyping(false);
     }
@@ -116,16 +114,17 @@ export function ChatWidget({
   }
 
   return (
-    <Card className="fixed bottom-4 right-4 w-[380px] h-[600px] flex flex-col shadow-2xl border-0 z-50 animate-in slide-in-from-bottom-5 duration-300">
+    <ThemedChatWidget theme={theme} isOpen={isOpen} onClose={() => setIsOpen(false)}>
       <ChatWidgetHeader
         botName={botName}
         onMinimize={() => setIsOpen(false)}
-        primaryColor={primaryColor}
+        primaryColor={!theme ? primaryColor : undefined}
+        themed={!!theme}
       />
 
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto p-4 bg-muted/30 scroll-smooth"
+        className="flex-1 overflow-y-auto p-4 scroll-smooth wt-body"
       >
         {messages.map((msg) => (
           <ChatMessage
@@ -133,17 +132,18 @@ export function ChatWidget({
             role={msg.role}
             content={msg.content}
             timestamp={msg.timestamp}
+            themed={!!theme}
           />
         ))}
         {isTyping && (
           <div className="flex gap-2 mb-4 animate-pulse">
-            <div className="bg-muted h-8 w-8 rounded-full" />
-            <div className="bg-muted h-10 w-24 rounded-lg" />
+            <div className="h-8 w-8 rounded-full" style={{ background: 'var(--wt-bot-bubble, hsl(var(--muted)))' }} />
+            <div className="h-10 w-24 rounded-lg" style={{ background: 'var(--wt-bot-bubble, hsl(var(--muted)))' }} />
           </div>
         )}
       </div>
 
-      <ChatInput onSend={handleSend} disabled={isTyping} />
-    </Card>
+      <ChatInput onSend={handleSend} disabled={isTyping} themed={!!theme} />
+    </ThemedChatWidget>
   );
 }

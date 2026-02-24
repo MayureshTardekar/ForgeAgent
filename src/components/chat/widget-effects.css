@@ -1,0 +1,185 @@
+/* ─── Widget Theme Special Effects ──────────────────────────── */
+
+/* ── Aurora (Glassmorphic) ── */
+.wt-effect-aurora {
+  background: linear-gradient(135deg, #1a0533 0%, #0a1628 50%, #0d2137 100%);
+  position: relative;
+  overflow: hidden;
+}
+.wt-effect-aurora::before,
+.wt-effect-aurora::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 0.5;
+  animation: wt-aurora-drift 8s ease-in-out infinite alternate;
+  pointer-events: none;
+  z-index: 0;
+}
+.wt-effect-aurora::before {
+  width: 200px; height: 200px;
+  top: -40px; left: -40px;
+  background: radial-gradient(circle, #a855f7 0%, transparent 70%);
+}
+.wt-effect-aurora::after {
+  width: 180px; height: 180px;
+  bottom: -30px; right: -30px;
+  background: radial-gradient(circle, #06b6d4 0%, transparent 70%);
+  animation-delay: -4s;
+}
+.wt-effect-aurora > * { position: relative; z-index: 1; }
+
+@keyframes wt-aurora-drift {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(30px, 20px) scale(1.2); }
+}
+
+/* ── CRT Scanlines (Cyberpunk) ── */
+.wt-effect-crt {
+  position: relative;
+}
+.wt-effect-crt::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 255, 65, 0.03) 2px,
+    rgba(0, 255, 65, 0.03) 4px
+  );
+  pointer-events: none;
+  z-index: 10;
+}
+.wt-effect-crt * {
+  text-shadow: 0 0 4px hsl(142 71% 45% / 0.4);
+}
+
+/* ── Neumorphic ── */
+.wt-effect-neumorph {
+  box-shadow:
+    8px 8px 16px hsl(220 20% 82%),
+    -8px -8px 16px hsl(0 0% 100%);
+}
+.wt-effect-neumorph .wt-bubble-bot,
+.wt-effect-neumorph .wt-bubble-user {
+  box-shadow:
+    inset 2px 2px 4px hsl(220 20% 82%),
+    inset -2px -2px 4px hsl(0 0% 100%);
+}
+
+/* ── Brutalist ── */
+.wt-effect-brutalist {
+  border: 3px solid hsl(0 0% 0%) !important;
+  box-shadow: 6px 6px 0 hsl(0 0% 0%);
+}
+.wt-effect-brutalist .wt-header {
+  border-bottom: 3px solid hsl(0 0% 0%);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+/* ── Minimal (Apple blur) ── */
+.wt-effect-minimal {
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255,255,255,0.3);
+}
+
+/* ── Synthwave Grid ── */
+.wt-effect-synthwave {
+  position: relative;
+  overflow: hidden;
+}
+.wt-effect-synthwave::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(transparent 0%, rgba(255, 0, 255, 0.03) 100%),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 40px,
+      rgba(255, 0, 255, 0.05) 40px,
+      rgba(255, 0, 255, 0.05) 41px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 40px,
+      rgba(0, 255, 255, 0.05) 40px,
+      rgba(0, 255, 255, 0.05) 41px
+    );
+  pointer-events: none;
+  z-index: 0;
+}
+.wt-effect-synthwave > * { position: relative; z-index: 1; }
+.wt-effect-synthwave * {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ── Holographic Shimmer ── */
+.wt-effect-holographic {
+  position: relative;
+  overflow: hidden;
+}
+.wt-effect-holographic::before {
+  content: '';
+  position: absolute;
+  top: -50%; left: -50%;
+  width: 200%; height: 200%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.08) 10%,
+    transparent 20%,
+    rgba(6, 182, 212, 0.08) 30%,
+    transparent 40%,
+    rgba(168, 85, 247, 0.08) 50%,
+    transparent 60%,
+    rgba(236, 72, 153, 0.08) 70%,
+    transparent 80%,
+    rgba(99, 102, 241, 0.08) 90%,
+    transparent 100%
+  );
+  animation: wt-holo-spin 10s linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+.wt-effect-holographic > * { position: relative; z-index: 1; }
+
+@keyframes wt-holo-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ── Overlay Fullscreen ── */
+.wt-effect-overlay {
+  /* handled by layout logic in ThemedChatWidget */
+}
+
+/* ── Themed element classes (used by components) ── */
+.wt-header {
+  background: var(--wt-header-bg);
+  color: var(--wt-header-text);
+}
+.wt-body {
+  background: var(--wt-body-bg);
+  color: var(--wt-body-text);
+}
+.wt-bubble-user {
+  background: var(--wt-user-bubble);
+  color: var(--wt-user-text);
+}
+.wt-bubble-bot {
+  background: var(--wt-bot-bubble);
+  color: var(--wt-bot-text);
+}
+.wt-input-area {
+  background: var(--wt-input-bg);
+  border-color: var(--wt-input-border);
+}

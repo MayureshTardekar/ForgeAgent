@@ -1,3 +1,5 @@
+@import './components/chat/widget-effects.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
