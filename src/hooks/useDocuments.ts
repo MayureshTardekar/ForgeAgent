@@ -25,7 +25,23 @@ export function useDocuments(botId: string | undefined) {
                 .order('created_at', { ascending: false });
 
             if (error) throw error;
-            return data as Document[];
+            const docs = data as Document[];
+
+            // Auto-reset documents stuck in "processing" for >5 min
+            // (edge function was killed by Supabase timeout before it could set "failed")
+            const STUCK_MS = 5 * 60 * 1000;
+            const stuckIds = docs
+                .filter(d => d.status === 'processing' && Date.now() - new Date(d.created_at).getTime() > STUCK_MS)
+                .map(d => d.id);
+
+            if (stuckIds.length > 0) {
+                await Promise.all(stuckIds.map(id =>
+                    supabase.from('documents').update({ status: 'failed' }).eq('id', id)
+                ));
+                return docs.map(d => stuckIds.includes(d.id) ? { ...d, status: 'failed' as const } : d);
+            }
+
+            return docs;
         },
         enabled: !!botId,
         // Auto-refetch every 3s while any document is pending or processing
