@@ -28,6 +28,12 @@ export function useDocuments(botId: string | undefined) {
             return data as Document[];
         },
         enabled: !!botId,
+        // Auto-refetch every 3s while any document is pending or processing
+        refetchInterval: (query) => {
+            const docs = query.state.data as Document[] | undefined;
+            if (!docs) return false;
+            return docs.some(d => d.status === 'pending' || d.status === 'processing') ? 3000 : false;
+        },
     });
 }
 
@@ -37,6 +43,23 @@ export function useUploadDocument() {
 
     return useMutation({
         mutationFn: async ({ botId, file }: { botId: string; file: File }) => {
+            const MAX_FILE_SIZE_MB = 10;
+            const MAX_DOCS_PER_BOT = 10;
+
+            if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+                throw new Error(`File too large. Maximum size is ${MAX_FILE_SIZE_MB}MB.`);
+            }
+
+            const { count } = await supabase
+                .from('documents')
+                .select('*', { count: 'exact', head: true })
+                .eq('bot_id', botId)
+                .neq('status', 'failed');
+
+            if ((count ?? 0) >= MAX_DOCS_PER_BOT) {
+                throw new Error(`Document limit reached. Maximum ${MAX_DOCS_PER_BOT} documents per bot.`);
+            }
+
             // Upload file to storage
             const fileExt = file.name.split('.').pop();
             const filePath = `${botId}/${crypto.randomUUID()}.${fileExt}`;
@@ -61,27 +84,17 @@ export function useUploadDocument() {
 
             if (dbError) throw dbError;
 
-            // Trigger processing (RAG)
-            const { error: processError } = await supabase.functions.invoke('process-document', {
+            // Fire-and-forget: don't await — the edge function sets status in DB
+            // useDocuments polls every 3s and picks up the change automatically
+            supabase.functions.invoke('process-document', {
                 body: { document_id: data.id },
-            });
-
-            if (processError) {
-                // If processing fails, we update status to failed but don't throw mutation error
-                // so the user sees the file but knows it failed processing
-                await supabase
-                    .from('documents')
-                    .update({ status: 'failed' })
-                    .eq('id', data.id);
-
-                toast.error('Upload succeeded but processing failed. Please try again.');
-            }
+            }).catch(() => {});
 
             return data;
         },
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ['documents', variables.botId] });
-            toast.success('Document uploaded successfully!');
+            toast.success('Document uploaded! Processing in background...');
         },
         onError: (error: Error) => {
             toast.error(`Upload failed: ${error.message}`);

@@ -15,6 +15,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const CHUNK_SIZE = 2000;
 const CHUNK_OVERLAP = 200;
 const MIN_CHUNK_LENGTH = 10;
+const MAX_CHUNKS = 50; // guarantees 1 batch embed call; ~100KB of text
 
 // ─── Text Chunker ─────────────────────────────────────────────
 
@@ -43,6 +44,13 @@ serve(async (req) => {
         return new Response("ok", { headers: corsHeaders });
     }
 
+    // Declared outside try so the catch block can always mark the doc as failed
+    let document_id: string | undefined;
+    const supabaseAdmin = createClient(
+        Deno.env.get("SUPABASE_URL") ?? "",
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+    );
+
     try {
         const supabaseClient = createClient(
             Deno.env.get("SUPABASE_URL") ?? "",
@@ -54,7 +62,7 @@ serve(async (req) => {
             },
         );
 
-        const { document_id } = await req.json();
+        ({ document_id } = await req.json());
 
         if (!document_id || !UUID_REGEX.test(document_id)) {
             return errorResponse("Invalid document ID", 400, corsHeaders);
@@ -135,7 +143,11 @@ serve(async (req) => {
             throw new Error("Document appears to be empty");
         }
 
-        const chunks = chunkText(textContent);
+        const rawChunks = chunkText(textContent);
+        const chunks = rawChunks.slice(0, MAX_CHUNKS);
+        if (rawChunks.length > MAX_CHUNKS) {
+            console.warn(`[process-document] Truncated ${rawChunks.length} chunks to ${MAX_CHUNKS}`);
+        }
         console.log(`[process-document] Split into ${chunks.length} chunks`);
 
         if (chunks.length === 0) {
@@ -185,18 +197,12 @@ serve(async (req) => {
     } catch (error) {
         console.error("[process-document] Fatal error:", error);
 
-        // Mark document as failed using the already-parsed document_id
-        try {
-            const supabaseAdmin = createClient(
-                Deno.env.get("SUPABASE_URL") ?? "",
-                Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-            );
+        if (document_id) {
             await supabaseAdmin
                 .from("documents")
                 .update({ status: "failed" })
-                .eq("id", document_id);
-        } catch {
-            // Silently ignore
+                .eq("id", document_id)
+                .catch(() => {});
         }
 
         const { message, status } = sanitizeError(error, "process-document");

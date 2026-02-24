@@ -472,34 +472,50 @@ export async function batchEmbedAllChunks(
         }
 
         let batchEmbeddings: number[][] | null = null;
-        let lastErr: unknown;
 
-        // Try each key with exponential backoff on 429
-        for (let attempt = 0; attempt < geminiKeys.length * 3; attempt++) {
+        // Try batch endpoint first (1 API call for all chunks)
+        for (let attempt = 0; attempt < geminiKeys.length; attempt++) {
             const key = geminiKeys[attempt % geminiKeys.length];
             try {
                 console.log(
                     `[ai-providers] Batch ${batchNum}/${totalBatches}: embedding ${batch.length} chunks...`,
                 );
                 batchEmbeddings = await geminiBatchEmbed(batch, key);
-                lastErr = null;
                 break;
             } catch (err) {
-                lastErr = err;
                 const status = (err as ProviderError)?.status;
                 if (status === 429) {
-                    const wait = Math.min(Math.pow(2, attempt) * 5000, 60000);
+                    const wait = Math.min(Math.pow(2, attempt) * 3000, 30000);
                     console.warn(
                         `[ai-providers] Batch ${batchNum} rate-limited (attempt ${attempt + 1}), waiting ${wait / 1000}s...`,
                     );
                     await new Promise((r) => setTimeout(r, wait));
                 } else {
-                    throw err; // Non-429 errors surface immediately
+                    // Non-429: batch endpoint unavailable or unsupported
+                    console.warn(
+                        `[ai-providers] Batch ${batchNum} failed (${status}), will fall back to individual embeds`,
+                    );
+                    break;
                 }
             }
         }
 
-        if (!batchEmbeddings) throw lastErr;
+        // Fallback: individual embedContent calls (reliable, slightly slower)
+        if (!batchEmbeddings) {
+            console.log(
+                `[ai-providers] Batch ${batchNum}: falling back to ${batch.length} individual embeds...`,
+            );
+            batchEmbeddings = [];
+            for (let i = 0; i < batch.length; i++) {
+                const key = geminiKeys[i % geminiKeys.length];
+                const result = await withRetry(() => geminiEmbed(batch[i], key), `Embed-${batchNum}-${i}`);
+                batchEmbeddings.push(result.embedding);
+                if (i < batch.length - 1) {
+                    await new Promise((r) => setTimeout(r, 200)); // 200ms between individual calls
+                }
+            }
+        }
+
         allEmbeddings.push(...batchEmbeddings);
     }
 

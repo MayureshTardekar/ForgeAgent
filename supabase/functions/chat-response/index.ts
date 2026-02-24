@@ -23,7 +23,7 @@ const UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_QUERY_LENGTH = 5000;
 const RAG_MATCH_THRESHOLD = 0.5;
-const RAG_MATCH_COUNT = 5;
+const RAG_MATCH_COUNT = 3;
 
 // ─── Helper ──────────────────────────────────────────────────
 

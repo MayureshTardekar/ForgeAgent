@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx supabase functions deploy process-document --project-ref spmxctqgsgrjntbjeaxa)",
+      "Bash(npx supabase functions deploy chat-response --project-ref spmxctqgsgrjntbjeaxa)"
+    ]
+  }
+}
