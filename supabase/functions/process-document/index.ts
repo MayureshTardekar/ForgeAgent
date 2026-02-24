@@ -145,35 +145,44 @@ serve(async (req) => {
         let processed = 0;
 
         for (const chunk of chunks) {
-            try {
-                const embedResult = await embedWithFallback(chunk);
-                console.log(
-                    `[process-document] Chunk ${processed + 1}/${chunks.length} embedded via ${embedResult.provider}`,
-                );
+            // Throttle: 4s between chunks (free tier = 15 RPM = 1 req/4s)
+            if (processed > 0) {
+                await new Promise((r) => setTimeout(r, 4000));
+            }
 
-                await supabaseClient.from("embeddings").insert({
-                    document_id,
-                    content: chunk,
-                    embedding: embedResult.embedding,
-                });
+            let embedded = false;
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    const embedResult = await embedWithFallback(chunk);
+                    console.log(
+                        `[process-document] Chunk ${processed + 1}/${chunks.length} embedded via ${embedResult.provider}`,
+                    );
 
-                processed++;
+                    await supabaseClient.from("embeddings").insert({
+                        document_id,
+                        content: chunk,
+                        embedding: embedResult.embedding,
+                    });
 
-                // Throttle: 2s delay between chunks to avoid rate limits
-                if (processed < chunks.length) {
-                    console.log(`[process-document] Throttling 2s before next chunk...`);
-                    await new Promise(r => setTimeout(r, 2000));
+                    processed++;
+                    embedded = true;
+                    break;
+                } catch (err) {
+                    const e = err instanceof ProviderError ? err : null;
+                    if (e?.status === 429 && attempt < 2) {
+                        const wait = (attempt + 1) * 10000; // 10s, 20s
+                        console.warn(`[process-document] Embed rate-limited, waiting ${wait / 1000}s before retry...`);
+                        await new Promise((r) => setTimeout(r, wait));
+                    } else {
+                        console.error(`[process-document] Failed to embed chunk ${processed + 1}:`, err);
+                        console.warn(`[process-document] Skipping chunk, continuing...`);
+                        break;
+                    }
                 }
-            } catch (err) {
-                const e = err instanceof ProviderError ? err : null;
-                console.error(
-                    `[process-document] Failed to embed chunk ${processed + 1}:`, err,
-                );
+            }
 
-                if (e?.status === 429) {
-                    throw new Error("Rate limit exceeded. Please retry later.");
-                }
-                console.warn(`[process-document] Skipping chunk, continuing...`);
+            if (!embedded) {
+                console.warn(`[process-document] Chunk ${processed + 1} skipped after all retries.`);
             }
         }
 
@@ -200,19 +209,16 @@ serve(async (req) => {
     } catch (error) {
         console.error("[process-document] Fatal error:", error);
 
-        // Attempt to mark document as failed (best-effort)
+        // Mark document as failed using the already-parsed document_id
         try {
             const supabaseAdmin = createClient(
                 Deno.env.get("SUPABASE_URL") ?? "",
                 Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
             );
-            const body = await new Request("").json().catch(() => ({})) as { document_id?: string };
-            if (body?.document_id) {
-                await supabaseAdmin
-                    .from("documents")
-                    .update({ status: "failed" })
-                    .eq("id", body.document_id);
-            }
+            await supabaseAdmin
+                .from("documents")
+                .update({ status: "failed" })
+                .eq("id", document_id);
         } catch {
             // Silently ignore
         }
