@@ -2,7 +2,7 @@
 // ai-providers.ts — AgentForge AI Provider Abstraction Layer
 // ============================================================
 // Providers: Gemini (primary), Groq (fallback)
-// Config:    All keys via Deno environment variables
+// Features:  Key pool, exponential backoff retry, BYOK support
 // Pattern:   chatWithFallback() tries pool in order → throws on all fail
 // ============================================================
 
@@ -25,6 +25,11 @@ export interface EmbedResult {
     model: string;
 }
 
+export interface UserKey {
+    provider: string; // "gemini" | "groq" | "openai" | "claude"
+    key: string;
+}
+
 // Structured provider error with HTTP status for fallback decisions
 export class ProviderError extends Error {
     constructor(
@@ -35,6 +40,35 @@ export class ProviderError extends Error {
         super(message);
         this.name = "ProviderError";
     }
+}
+
+// ─── Retry with Exponential Backoff ──────────────────────────
+
+const RETRY_STATUSES = new Set([429, 503]);
+const MAX_RETRIES = 3;
+const BASE_DELAY_MS = 1000;
+
+async function withRetry<T>(
+    fn: () => Promise<T>,
+    label: string,
+): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+        try {
+            return await fn();
+        } catch (err) {
+            lastError = err;
+            const status = (err as ProviderError)?.status;
+            if (!status || !RETRY_STATUSES.has(status)) throw err;
+
+            const delay = BASE_DELAY_MS * Math.pow(2, attempt);
+            console.warn(
+                `[ai-providers] ${label} attempt ${attempt + 1}/${MAX_RETRIES} failed (${status}), retrying in ${delay}ms...`,
+            );
+            await new Promise((r) => setTimeout(r, delay));
+        }
+    }
+    throw lastError;
 }
 
 // ─── Gemini Provider ─────────────────────────────────────────
@@ -237,20 +271,46 @@ function pickRandomKey(keys: string[]): string {
 
 /**
  * Attempts chat in priority order:
+ *   0. User's own key (if provided, BYOK)
  *   1. Gemini (random key from pool)
  *   2. Groq   (if GROQ_KEY_1 configured)
  * Throws ProviderError if all providers fail.
  */
 export async function chatWithFallback(
     messages: ChatMessage[],
+    userKey?: UserKey,
 ): Promise<ChatResult> {
     const errors: string[] = [];
+
+    // ── 0. BYOK — user's own key ───────────────────────
+    if (userKey?.key) {
+        try {
+            if (userKey.provider === "groq") {
+                return await withRetry(
+                    () => groqChat(messages, userKey.key),
+                    "BYOK-Groq",
+                );
+            }
+            // Default to Gemini for "gemini" or unknown providers
+            return await withRetry(
+                () => geminiChat(messages, userKey.key),
+                "BYOK-Gemini",
+            );
+        } catch (err) {
+            const e = err as ProviderError;
+            errors.push(`BYOK(${userKey.provider}): ${e.message}`);
+            console.warn(`[ai-providers] BYOK key failed, falling back to platform keys...`);
+        }
+    }
 
     // ── 1. Gemini pool ──────────────────────────────
     try {
         const geminiKeys = loadGeminiKeyPool();
         const key = pickRandomKey(geminiKeys);
-        return await geminiChat(messages, key);
+        return await withRetry(
+            () => geminiChat(messages, key),
+            "Gemini",
+        );
     } catch (err) {
         const e = err as ProviderError;
         errors.push(`Gemini: ${e.message}`);
@@ -263,7 +323,10 @@ export async function chatWithFallback(
     const groqKey = Deno.env.get("GROQ_KEY_1");
     if (groqKey) {
         try {
-            return await groqChat(messages, groqKey);
+            return await withRetry(
+                () => groqChat(messages, groqKey),
+                "Groq-fallback",
+            );
         } catch (err) {
             const e = err as ProviderError;
             errors.push(`Groq: ${e.message}`);
@@ -284,14 +347,30 @@ export async function chatWithFallback(
 
 /**
  * Generates a vector embedding for the given text.
- * Uses Gemini text-embedding-004 (random key from pool).
- * Note: Groq does not offer an embeddings API;
- * future: add OpenAI as embedding fallback.
+ * Uses user's Gemini key (BYOK) if provided, else platform pool.
  */
-export async function embedWithFallback(input: string): Promise<EmbedResult> {
+export async function embedWithFallback(
+    input: string,
+    userKey?: UserKey,
+): Promise<EmbedResult> {
+    // BYOK: try user's Gemini key first
+    if (userKey?.key && (userKey.provider === "gemini" || !userKey.provider)) {
+        try {
+            return await withRetry(
+                () => geminiEmbed(input, userKey.key),
+                "BYOK-Embed",
+            );
+        } catch (err) {
+            console.warn(`[ai-providers] BYOK embed failed, falling back to platform keys...`);
+        }
+    }
+
     const geminiKeys = loadGeminiKeyPool();
     const key = pickRandomKey(geminiKeys);
-    return await geminiEmbed(input, key);
+    return await withRetry(
+        () => geminiEmbed(input, key),
+        "Embed",
+    );
 }
 
 // ─── Public API — getPdfKey ───────────────────────────────────

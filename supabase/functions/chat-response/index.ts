@@ -5,6 +5,7 @@ import {
     embedWithFallback,
     ProviderError,
     type ChatMessage,
+    type UserKey,
 } from "../_shared/ai-providers.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 
@@ -46,12 +47,9 @@ serve(async (req) => {
         const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-        // User-scoped: respects RLS (reads bot data, conversations)
         const supabaseClient = createClient(supabaseUrl, anonKey, {
             global: { headers: { Authorization: req.headers.get("Authorization")! } },
         });
-
-        // Admin: bypasses RLS (writes usage_logs, reads user_plans)
         const supabaseAdmin = createClient(supabaseUrl, serviceKey);
 
         // ── Parse + validate request ──────────────────────────────
@@ -138,10 +136,52 @@ serve(async (req) => {
             }
         }
 
+        // ── Fetch bot config (includes BYOK settings) ────────────
+        const { data: botConfig } = await supabaseClient
+            .from("bot_configs")
+            .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key")
+            .eq("bot_id", bot_id)
+            .single();
+
+        // ── BYOK: resolve user's API key if enabled ──────────────
+        let chatUserKey: UserKey | undefined;
+        let embedUserKey: UserKey | undefined;
+
+        if (botConfig?.use_own_key) {
+            const chatProvider = botConfig.chat_provider ?? "gemini";
+            const embedProvider = botConfig.embedding_provider ?? "gemini";
+
+            // Fetch user's stored keys for the configured providers
+            const providers = [...new Set([chatProvider, embedProvider])];
+            const { data: userKeys } = await supabaseAdmin
+                .from("user_api_keys")
+                .select("provider, encrypted_key")
+                .eq("user_id", userId)
+                .in("provider", providers);
+
+            if (userKeys?.length) {
+                const keyMap = Object.fromEntries(
+                    userKeys.map((k: { provider: string; encrypted_key: string }) => [k.provider, k.encrypted_key]),
+                );
+                if (keyMap[chatProvider]) {
+                    chatUserKey = { provider: chatProvider, key: keyMap[chatProvider] };
+                    console.log(`[chat-response] BYOK: using user's ${chatProvider} key for chat`);
+                }
+                if (keyMap[embedProvider]) {
+                    embedUserKey = { provider: embedProvider, key: keyMap[embedProvider] };
+                    console.log(`[chat-response] BYOK: using user's ${embedProvider} key for embed`);
+                }
+            }
+
+            if (!chatUserKey) {
+                console.warn(`[chat-response] BYOK enabled but no ${chatProvider} key found, using platform keys`);
+            }
+        }
+
         // ── Generate query embedding for RAG ─────────────────────
         let queryEmbedding: number[];
         try {
-            const embedResult = await embedWithFallback(query);
+            const embedResult = await embedWithFallback(query, embedUserKey);
             queryEmbedding = embedResult.embedding;
             console.log(
                 `[chat-response] Embedding via ${embedResult.provider}:${embedResult.model}`,
@@ -174,13 +214,6 @@ serve(async (req) => {
         const contextText =
             chunks?.map((c: { content: string }) => c.content).join("\n---\n") ?? "";
 
-        // ── Fetch bot personality config ──────────────────────────
-        const { data: botConfig } = await supabaseClient
-            .from("bot_configs")
-            .select("personality, welcome_message")
-            .eq("bot_id", bot_id)
-            .single();
-
         // ── Build messages ────────────────────────────────────────
         const systemPrompt = [
             "You are a helpful AI assistant.",
@@ -201,7 +234,7 @@ serve(async (req) => {
         // ── Generate response with fallback chain ─────────────────
         let chatResult;
         try {
-            chatResult = await chatWithFallback(messages);
+            chatResult = await chatWithFallback(messages, chatUserKey);
             console.log(
                 `[chat-response] Chat via ${chatResult.provider}:${chatResult.model}`,
             );
