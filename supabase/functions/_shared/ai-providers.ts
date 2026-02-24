@@ -75,6 +75,8 @@ async function withRetry<T>(
 
 const GEMINI_BASE_URL =
     "https://generativelanguage.googleapis.com/v1beta/models";
+const GEMINI_EMBED_BASE_URL =
+    "https://generativelanguage.googleapis.com/v1/models";
 const GEMINI_CHAT_MODEL = "gemini-2.0-flash";
 const GEMINI_EMBED_MODEL = "text-embedding-004";
 
@@ -131,7 +133,7 @@ async function geminiEmbed(
     apiKey: string,
 ): Promise<EmbedResult> {
     const url =
-        `${GEMINI_BASE_URL}/${GEMINI_EMBED_MODEL}:embedContent?key=${apiKey}`;
+        `${GEMINI_EMBED_BASE_URL}/${GEMINI_EMBED_MODEL}:embedContent?key=${apiKey}`;
     const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -410,7 +412,7 @@ async function geminiBatchEmbed(
     apiKey: string,
 ): Promise<number[][]> {
     const url =
-        `${GEMINI_BASE_URL}/${GEMINI_EMBED_MODEL}:batchEmbedContents?key=${apiKey}`;
+        `${GEMINI_EMBED_BASE_URL}/${GEMINI_EMBED_MODEL}:batchEmbedContents?key=${apiKey}`;
 
     const response = await fetch(url, {
         method: "POST",
