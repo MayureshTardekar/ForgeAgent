@@ -52,12 +52,13 @@ function useUsageData() {
         plan: (planData.plan as PlanRow['plan']) ?? 'free',
         daily_limit: planData.daily_limit ?? 50,
       };
-      const logs: { provider_used: string }[] = logsRes.data ?? [];
+      const logs: { provider_used: string | null }[] = logsRes.data ?? [];
 
       // Aggregate by provider
       const byProvider: Record<string, number> = {};
       for (const log of logs) {
-        byProvider[log.provider_used] = (byProvider[log.provider_used] ?? 0) + 1;
+        const p = log.provider_used ?? 'unknown';
+        byProvider[p] = (byProvider[p] ?? 0) + 1;
       }
 
       const providerBreakdown: UsageByProvider[] = Object.entries(byProvider).map(
