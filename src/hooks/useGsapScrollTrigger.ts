@@ -10,10 +10,8 @@ export function useGsapScrollTrigger() {
     const lenis = (window as any).__lenis;
     if (lenis) {
       lenis.on('scroll', ScrollTrigger.update);
-      gsap.ticker.add((time) => {
-        lenis.raf(time * 1000);
-      });
       gsap.ticker.lagSmoothing(0);
+      // No lenis.raf() here — SmoothScrollProvider already drives Lenis via rAF
     }
 
     return () => {
