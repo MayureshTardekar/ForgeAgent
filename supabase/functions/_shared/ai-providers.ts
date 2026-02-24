@@ -412,7 +412,7 @@ async function geminiBatchEmbed(
     apiKey: string,
 ): Promise<number[][]> {
     const url =
-        `${GEMINI_EMBED_BASE_URL}/${GEMINI_EMBED_MODEL}:batchEmbedContents?key=${apiKey}`;
+        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_EMBED_MODEL}:batchEmbedContents?key=${apiKey}`;
 
     const response = await fetch(url, {
         method: "POST",

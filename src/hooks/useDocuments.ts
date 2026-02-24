@@ -75,12 +75,6 @@ export function useUploadDocument() {
                     .eq('id', data.id);
 
                 toast.error('Upload succeeded but processing failed. Please try again.');
-            } else {
-                // Optimistically update status to processing
-                await supabase
-                    .from('documents')
-                    .update({ status: 'processing' })
-                    .eq('id', data.id);
             }
 
             return data;
