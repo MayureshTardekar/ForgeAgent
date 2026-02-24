@@ -90,9 +90,12 @@ serve(async (req) => {
         if (doc.file_path.endsWith(".pdf")) {
             console.log(`[process-document] Extracting PDF text via Gemini Vision`);
             const arrayBuffer = await fileData.arrayBuffer();
-            const base64Pdf = btoa(
-                String.fromCharCode(...new Uint8Array(arrayBuffer)),
-            );
+            const bytes = new Uint8Array(arrayBuffer);
+            let binary = "";
+            for (let i = 0; i < bytes.length; i += 8192) {
+                binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+            }
+            const base64Pdf = btoa(binary);
 
             try {
                 const geminiKey = getGeminiKey();
