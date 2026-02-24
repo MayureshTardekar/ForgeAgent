@@ -97,15 +97,32 @@ serve(async (req) => {
             }
             const base64Pdf = btoa(binary);
 
-            try {
-                const geminiKey = getGeminiKey();
-                textContent = await geminiExtractPdfText(base64Pdf, geminiKey);
-                console.log(
-                    `[process-document] PDF extracted, ${textContent.length} chars`,
-                );
-            } catch (err) {
-                console.error("[process-document] PDF extraction failed:", err);
-                throw new Error("Failed to extract text from PDF");
+            // Try PDF extraction with retry and key rotation
+            let lastErr: unknown;
+            const MAX_PDF_RETRIES = 4;
+            for (let attempt = 0; attempt < MAX_PDF_RETRIES; attempt++) {
+                try {
+                    const geminiKey = getGeminiKey();
+                    textContent = await geminiExtractPdfText(base64Pdf, geminiKey);
+                    console.log(
+                        `[process-document] PDF extracted, ${textContent.length} chars`,
+                    );
+                    lastErr = null;
+                    break;
+                } catch (err) {
+                    lastErr = err;
+                    const status = (err as any)?.status;
+                    if (status === 429 && attempt < MAX_PDF_RETRIES - 1) {
+                        const delay = Math.pow(2, attempt) * 5000; // 5s, 10s, 20s
+                        console.warn(`[process-document] PDF extraction rate-limited (attempt ${attempt + 1}/${MAX_PDF_RETRIES}), retrying in ${delay / 1000}s...`);
+                        await new Promise(r => setTimeout(r, delay));
+                    } else {
+                        console.error("[process-document] PDF extraction failed:", err);
+                    }
+                }
+            }
+            if (lastErr) {
+                throw new Error("Failed to extract text from PDF. Your API key may have exceeded its quota — please wait or add more keys.");
             }
         } else {
             textContent = await fileData.text();
