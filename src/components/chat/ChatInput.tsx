@@ -7,9 +7,10 @@ interface ChatInputProps {
   onSend: (message: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  themed?: boolean;
 }
 
-export function ChatInput({ onSend, disabled, placeholder = 'Type your message...' }: ChatInputProps) {
+export function ChatInput({ onSend, disabled, placeholder = 'Type your message...', themed }: ChatInputProps) {
   const [message, setMessage] = useState('');
 
   const handleSend = () => {
@@ -27,7 +28,7 @@ export function ChatInput({ onSend, disabled, placeholder = 'Type your message..
   };
 
   return (
-    <div className="relative flex items-end gap-2 p-2 bg-background border-t">
+    <div className={`relative flex items-end gap-2 p-2 border-t ${themed ? 'wt-input-area' : 'bg-background'}`}>
       <Textarea
         value={message}
         onChange={(e) => setMessage(e.target.value)}

@@ -6,9 +6,10 @@ interface ChatMessageProps {
   role: 'user' | 'assistant';
   content: string;
   timestamp?: string;
+  themed?: boolean;
 }
 
-export function ChatMessage({ role, content, timestamp }: ChatMessageProps) {
+export function ChatMessage({ role, content, timestamp, themed }: ChatMessageProps) {
   const isUser = role === 'user';
 
   return (
@@ -24,19 +25,17 @@ export function ChatMessage({ role, content, timestamp }: ChatMessageProps) {
 
       <div
         className={cn(
-          'max-w-[75%] rounded-lg px-4 py-2.5',
-          isUser
-            ? 'bg-primary text-primary-foreground'
-            : 'bg-muted text-foreground'
+          'max-w-[75%] px-4 py-2.5',
+          themed
+            ? isUser ? 'wt-bubble-user' : 'wt-bubble-bot'
+            : isUser ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
         )}
+        style={{ borderRadius: 'var(--wt-bubble-radius, 1rem)' }}
       >
         <p className="text-sm whitespace-pre-wrap leading-relaxed">{content}</p>
         
         {timestamp && (
-          <span className={cn(
-            "text-[10px] mt-1 block",
-            isUser ? "text-primary-foreground/70" : "text-muted-foreground"
-          )}>
+          <span className="text-[10px] mt-1 block opacity-70">
             {new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </span>
         )}

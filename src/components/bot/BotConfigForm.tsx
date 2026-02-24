@@ -12,6 +12,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { WidgetThemePicker } from '@/components/bot/WidgetThemePicker';
+import type { WidgetTheme } from '@/components/chat/widget-themes';
 import type { Database } from '@/integrations/supabase/types';
 import { AlertTriangle, Bot, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -27,6 +29,7 @@ export interface BotConfigData {
   avatar_url?: string;
   chat_provider: string;
   embedding_provider: string;
+  widget_theme: string;
 }
 
 interface BotConfigFormProps {
@@ -71,6 +74,9 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
   const [embeddingProvider, setEmbeddingProvider] = useState(
     (bot.bot_configs as { embedding_provider?: string | null } | null)?.embedding_provider ?? 'gemini',
   );
+  const [widgetTheme, setWidgetTheme] = useState<WidgetTheme>(
+    ((bot.bot_configs as { widget_theme?: string | null } | null)?.widget_theme as WidgetTheme) ?? 'classic',
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -99,6 +105,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
       avatar_url: avatarUrl || undefined,
       chat_provider: chatProvider,
       embedding_provider: embeddingProvider,
+      widget_theme: widgetTheme,
     });
   };
 
@@ -265,6 +272,11 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
                 </p>
               </div>
             )}
+          </div>
+
+          {/* ── Widget Theme Section ── */}
+          <div className="pt-2 border-t">
+            <WidgetThemePicker value={widgetTheme} onChange={setWidgetTheme} />
           </div>
 
           <Button type="submit" className="w-full" disabled={isSaving}>

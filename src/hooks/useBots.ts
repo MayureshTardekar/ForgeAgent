@@ -17,6 +17,7 @@ export interface Bot {
         chat_provider: string | null;
         embedding_provider: string | null;
         use_own_key: boolean | null;
+        widget_theme: string | null;
     };
 }
 
@@ -156,6 +157,7 @@ export function useUpdateBotConfig() {
                 chat_provider?: string;
                 embedding_provider?: string;
                 use_own_key?: boolean;
+                widget_theme?: string;
             }
         }) => {
             const { error } = await supabase

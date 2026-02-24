@@ -52,6 +52,7 @@ export type Database = {
           primary_color: string | null
           use_own_key: boolean
           welcome_message: string | null
+          widget_theme: string
         }
         Insert: {
           bot_id: string
@@ -61,6 +62,7 @@ export type Database = {
           primary_color?: string | null
           use_own_key?: boolean
           welcome_message?: string | null
+          widget_theme?: string
         }
         Update: {
           bot_id?: string
@@ -70,6 +72,7 @@ export type Database = {
           primary_color?: string | null
           use_own_key?: boolean
           welcome_message?: string | null
+          widget_theme?: string
         }
         Relationships: [
           {
