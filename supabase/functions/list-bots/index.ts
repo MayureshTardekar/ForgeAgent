@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { corsHeaders } from "../_shared/cors.ts"
+import { sanitizeError, errorResponse } from "../_shared/error-handler.ts"
 
 serve(async (req) => {
     if (req.method === 'OPTIONS') {
@@ -14,20 +15,14 @@ serve(async (req) => {
             { global: { headers: { Authorization: req.headers.get('Authorization')! } } }
         )
 
-        const {
-            data: { user },
-        } = await supabaseClient.auth.getUser()
-
+        const { data: { user } } = await supabaseClient.auth.getUser()
         if (!user) {
-            throw new Error('Unauthorized')
+            return errorResponse("Authentication required", 401, corsHeaders)
         }
 
         const { data: bots, error } = await supabaseClient
             .from('bots')
-            .select(`
-        *,
-        bot_configs (*)
-      `)
+            .select(`*, bot_configs (*)`)
             .eq('user_id', user.id)
             .order('created_at', { ascending: false })
 
@@ -39,10 +34,7 @@ serve(async (req) => {
         )
 
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
-        return new Response(
-            JSON.stringify({ error: message }),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
-        )
+        const { message, status } = sanitizeError(error, "list-bots")
+        return errorResponse(message, status, corsHeaders)
     }
 })

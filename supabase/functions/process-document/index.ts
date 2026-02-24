@@ -7,19 +7,17 @@ import {
     ProviderError,
 } from "../_shared/ai-providers.ts";
 import { corsHeaders } from "../_shared/cors.ts";
+import { sanitizeError, errorResponse } from "../_shared/error-handler.ts";
 
 // ─── Constants ───────────────────────────────────────────────
 
-const CHUNK_SIZE = 1000;  // characters per chunk
-const CHUNK_OVERLAP = 200; // overlap between consecutive chunks
-const MIN_CHUNK_LENGTH = 10; // skip chunks shorter than this
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CHUNK_SIZE = 1000;
+const CHUNK_OVERLAP = 200;
+const MIN_CHUNK_LENGTH = 10;
 
 // ─── Text Chunker ─────────────────────────────────────────────
 
-/**
- * Splits text into overlapping chunks for embedding.
- * Simple fixed-size strategy; upgrade to recursive/semantic later.
- */
 function chunkText(
     text: string,
     chunkSize = CHUNK_SIZE,
@@ -46,7 +44,6 @@ serve(async (req) => {
     }
 
     try {
-        // ── Supabase client (user-scoped) ─────────────────────────
         const supabaseClient = createClient(
             Deno.env.get("SUPABASE_URL") ?? "",
             Deno.env.get("SUPABASE_ANON_KEY") ?? "",
@@ -59,11 +56,10 @@ serve(async (req) => {
 
         const { document_id } = await req.json();
 
-        if (!document_id) {
-            return errorResponse("document_id is required", 400);
+        if (!document_id || !UUID_REGEX.test(document_id)) {
+            return errorResponse("Invalid document ID", 400, corsHeaders);
         }
 
-        // ── Fetch document metadata ───────────────────────────────
         const { data: doc, error: docError } = await supabaseClient
             .from("documents")
             .select("*")
@@ -71,26 +67,24 @@ serve(async (req) => {
             .single();
 
         if (docError || !doc) {
-            return errorResponse("Document not found", 404);
+            return errorResponse("Document not found", 404, corsHeaders);
         }
 
-        // Mark as processing immediately
         await supabaseClient
             .from("documents")
             .update({ status: "processing" })
             .eq("id", document_id);
 
-        // ── Download file from storage ────────────────────────────
         const { data: fileData, error: downloadError } = await supabaseClient
             .storage
             .from("bot-documents")
             .download(doc.file_path);
 
         if (downloadError || !fileData) {
-            throw new Error(`Failed to download file: ${downloadError?.message}`);
+            console.error("[process-document] Download failed:", downloadError?.message);
+            throw new Error("Failed to download file");
         }
 
-        // ── Extract text ──────────────────────────────────────────
         let textContent = "";
 
         if (doc.file_path.endsWith(".pdf")) {
@@ -107,13 +101,10 @@ serve(async (req) => {
                     `[process-document] PDF extracted, ${textContent.length} chars`,
                 );
             } catch (err) {
-                if (err instanceof ProviderError) {
-                    throw new Error(`PDF extraction failed: ${err.message}`);
-                }
-                throw err;
+                console.error("[process-document] PDF extraction failed:", err);
+                throw new Error("Failed to extract text from PDF");
             }
         } else {
-            // Plain text / Markdown files
             textContent = await fileData.text();
             console.log(
                 `[process-document] Text file loaded, ${textContent.length} chars`,
@@ -121,18 +112,16 @@ serve(async (req) => {
         }
 
         if (!textContent.trim()) {
-            throw new Error("Document appears to be empty or could not be parsed");
+            throw new Error("Document appears to be empty");
         }
 
-        // ── Chunk text ────────────────────────────────────────────
         const chunks = chunkText(textContent);
         console.log(`[process-document] Split into ${chunks.length} chunks`);
 
         if (chunks.length === 0) {
-            throw new Error("No valid text chunks could be extracted from document");
+            throw new Error("No valid text could be extracted");
         }
 
-        // ── Embed each chunk and store ────────────────────────────
         let processed = 0;
 
         for (const chunk of chunks) {
@@ -152,21 +141,16 @@ serve(async (req) => {
             } catch (err) {
                 const e = err instanceof ProviderError ? err : null;
                 console.error(
-                    `[process-document] Failed to embed chunk ${processed + 1}: ${err}`,
+                    `[process-document] Failed to embed chunk ${processed + 1}:`, err,
                 );
 
-                // Rate-limited: fail fast — don't waste remaining quota
                 if (e?.status === 429) {
-                    throw new Error(
-                        `Embedding rate limit hit after ${processed} chunks. Please retry later.`,
-                    );
+                    throw new Error("Rate limit exceeded. Please retry later.");
                 }
-                // Non-rate-limit errors: skip chunk and continue
-                console.warn(`[process-document] Skipping chunk due to error, continuing...`);
+                console.warn(`[process-document] Skipping chunk, continuing...`);
             }
         }
 
-        // ── Mark document as ready ────────────────────────────────
         await supabaseClient
             .from("documents")
             .update({ status: "ready" })
@@ -189,9 +173,8 @@ serve(async (req) => {
         );
     } catch (error) {
         console.error("[process-document] Fatal error:", error);
-        const message = error instanceof Error ? error.message : "Unknown error";
 
-        // Attempt to mark document as failed (best-effort, non-throwing)
+        // Attempt to mark document as failed (best-effort)
         try {
             const supabaseAdmin = createClient(
                 Deno.env.get("SUPABASE_URL") ?? "",
@@ -205,21 +188,10 @@ serve(async (req) => {
                     .eq("id", body.document_id);
             }
         } catch {
-            // Silently ignore: the primary error is already being returned
+            // Silently ignore
         }
 
-        return errorResponse(message, 500);
+        const { message, status } = sanitizeError(error, "process-document");
+        return errorResponse(message, status, corsHeaders);
     }
 });
-
-// ─── Helpers ─────────────────────────────────────────────────
-
-function errorResponse(message: string, status: number): Response {
-    return new Response(
-        JSON.stringify({ error: message }),
-        {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-            status,
-        },
-    );
-}

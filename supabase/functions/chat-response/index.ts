@@ -293,7 +293,6 @@ serve(async (req) => {
         );
     } catch (error) {
         console.error("[chat-response] Unhandled error:", error);
-        const message = error instanceof Error ? error.message : "Unknown error";
-        return errorResponse(message, 500);
+        return errorResponse("An unexpected error occurred. Please try again.", 500);
     }
 });
