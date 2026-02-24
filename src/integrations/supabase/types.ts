@@ -46,20 +46,29 @@ export type Database = {
       bot_configs: {
         Row: {
           bot_id: string
+          chat_provider: string | null
+          embedding_provider: string | null
           personality: string | null
           primary_color: string | null
+          use_own_key: boolean
           welcome_message: string | null
         }
         Insert: {
           bot_id: string
+          chat_provider?: string | null
+          embedding_provider?: string | null
           personality?: string | null
           primary_color?: string | null
+          use_own_key?: boolean
           welcome_message?: string | null
         }
         Update: {
           bot_id?: string
+          chat_provider?: string | null
+          embedding_provider?: string | null
           personality?: string | null
           primary_color?: string | null
+          use_own_key?: boolean
           welcome_message?: string | null
         }
         Relationships: [
@@ -283,6 +292,98 @@ export type Database = {
         }
         Relationships: []
       }
+      usage_logs: {
+        Row: {
+          bot_id: string | null
+          created_at: string
+          id: string
+          provider_used: string | null
+          request_type: string
+          user_id: string
+        }
+        Insert: {
+          bot_id?: string | null
+          created_at?: string
+          id?: string
+          provider_used?: string | null
+          request_type?: string
+          user_id: string
+        }
+        Update: {
+          bot_id?: string | null
+          created_at?: string
+          id?: string
+          provider_used?: string | null
+          request_type?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_logs_bot_id_fkey"
+            columns: ["bot_id"]
+            isOneToOne: false
+            referencedRelation: "bots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_api_keys: {
+        Row: {
+          created_at: string
+          encrypted_key: string
+          id: string
+          key_hint: string | null
+          provider: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          encrypted_key: string
+          id?: string
+          key_hint?: string | null
+          provider: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          encrypted_key?: string
+          id?: string
+          key_hint?: string | null
+          provider?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_plans: {
+        Row: {
+          created_at: string
+          daily_limit: number
+          id: string
+          plan: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          daily_limit?: number
+          id?: string
+          plan?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          daily_limit?: number
+          id?: string
+          plan?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string | null
@@ -303,7 +404,16 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      daily_usage: {
+        Row: {
+          count: number | null
+          date: string | null
+          provider_used: string | null
+          request_type: string | null
+          user_id: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       match_documents:
