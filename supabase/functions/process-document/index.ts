@@ -12,7 +12,7 @@ import { sanitizeError, errorResponse } from "../_shared/error-handler.ts";
 // ─── Constants ───────────────────────────────────────────────
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CHUNK_SIZE = 1000;
+const CHUNK_SIZE = 2000;
 const CHUNK_OVERLAP = 200;
 const MIN_CHUNK_LENGTH = 10;
 
