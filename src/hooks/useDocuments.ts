@@ -105,20 +105,24 @@ export function useUploadDocument() {
 
             if (dbError) throw dbError;
 
-            // Fire-and-forget: don't await — the edge function sets status in DB
-            // useDocuments polls every 3s and picks up the change automatically
-            supabase.functions.invoke('process-document', {
-                body: { document_id: data.id },
-            }).then(async ({ error: invokeError }) => {
-                if (invokeError) {
-                    // Try to extract detailed error from response context
-                    let detail = invokeError.message;
-                    try {
-                        const body = await (invokeError as any).context?.json?.();
-                        if (body?.error) detail = body.error;
-                    } catch {}
-                    console.error('[useDocuments] process-document error:', detail, invokeError);
-                    toast.error(`Processing failed: ${detail}`);
+            // Fire-and-forget via direct fetch (bypasses supabase.functions.invoke issues)
+            const { data: { session } } = await supabase.auth.getSession();
+            const baseUrl = (supabase as any).supabaseUrl as string;
+            const apiKey = (supabase as any).supabaseKey as string;
+
+            fetch(`${baseUrl}/functions/v1/process-document`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${session?.access_token}`,
+                    'apikey': apiKey,
+                },
+                body: JSON.stringify({ document_id: data.id }),
+            }).then(async (res) => {
+                if (!res.ok) {
+                    const body = await res.json().catch(() => ({}));
+                    console.error('[useDocuments] process-document error:', res.status, body);
+                    toast.error(`Processing failed: ${(body as any)?.error || res.statusText}`);
                 }
             }).catch((err) => {
                 console.error('[useDocuments] process-document network error:', err);
