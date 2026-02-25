@@ -109,12 +109,20 @@ export function useUploadDocument() {
             // useDocuments polls every 3s and picks up the change automatically
             supabase.functions.invoke('process-document', {
                 body: { document_id: data.id },
-            }).then(({ error: invokeError }) => {
+            }).then(async ({ error: invokeError }) => {
                 if (invokeError) {
-                    console.error('[useDocuments] process-document error:', invokeError.message, invokeError);
+                    // Try to extract detailed error from response context
+                    let detail = invokeError.message;
+                    try {
+                        const body = await (invokeError as any).context?.json?.();
+                        if (body?.error) detail = body.error;
+                    } catch {}
+                    console.error('[useDocuments] process-document error:', detail, invokeError);
+                    toast.error(`Processing failed: ${detail}`);
                 }
             }).catch((err) => {
                 console.error('[useDocuments] process-document network error:', err);
+                toast.error(`Processing error: ${err.message}`);
             });
 
             return data;

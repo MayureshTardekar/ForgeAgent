@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0";
 import {
-    batchEmbedAllChunks,
+    embedWithFallback,
     geminiExtractPdfText,
     getGeminiKeyByIndex,
     ProviderError,
@@ -154,23 +154,27 @@ serve(async (req) => {
             throw new Error("No valid text could be extracted");
         }
 
-        // Batch-embed ALL chunks in as few API calls as possible
-        // 100 chunks = 1 API call (vs 100 individual calls at 4s each)
-        console.log(`[process-document] Batch embedding ${chunks.length} chunks...`);
-        const embeddings = await batchEmbedAllChunks(chunks);
-
-        // Insert all embeddings into DB (fast — no API rate limits here)
+        // Embed each chunk individually using the same proven path as chat-response
+        console.log(`[process-document] Embedding ${chunks.length} chunks individually...`);
         let processed = 0;
         for (let i = 0; i < chunks.length; i++) {
+            const embedResult = await embedWithFallback(chunks[i]);
+            console.log(`[process-document] Chunk ${i + 1}/${chunks.length} embedded via ${embedResult.provider}`);
+
             const { error } = await supabaseClient.from("embeddings").insert({
                 document_id,
                 content: chunks[i],
-                embedding: embeddings[i],
+                embedding: embedResult.embedding,
             });
             if (error) {
                 console.error(`[process-document] DB insert failed for chunk ${i + 1}:`, error);
             } else {
                 processed++;
+            }
+
+            // Small delay between calls to avoid rate limits
+            if (i < chunks.length - 1) {
+                await new Promise((r) => setTimeout(r, 300));
             }
         }
 
