@@ -7,7 +7,6 @@ import {
     ProviderError,
 } from "../_shared/ai-providers.ts";
 import { corsHeaders } from "../_shared/cors.ts";
-import { sanitizeError, errorResponse } from "../_shared/error-handler.ts";
 
 // ─── Constants ───────────────────────────────────────────────
 
@@ -15,9 +14,16 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const CHUNK_SIZE = 2000;
 const CHUNK_OVERLAP = 200;
 const MIN_CHUNK_LENGTH = 10;
-const MAX_CHUNKS = 50; // guarantees 1 batch embed call; ~100KB of text
+const MAX_CHUNKS = 50;
 
-// ─── Text Chunker ─────────────────────────────────────────────
+// ─── Helpers ─────────────────────────────────────────────────
+
+function corsJson(body: Record<string, unknown>, status = 200) {
+    return new Response(JSON.stringify(body), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status,
+    });
+}
 
 function chunkText(
     text: string,
@@ -40,18 +46,20 @@ function chunkText(
 // ─── Handler ─────────────────────────────────────────────────
 
 serve(async (req) => {
+    // CORS preflight
     if (req.method === "OPTIONS") {
         return new Response("ok", { headers: corsHeaders });
     }
 
-    // Declared outside try so the catch block can always mark the doc as failed
+    // EVERYTHING inside one try/catch so CORS headers are always returned
     let document_id: string | undefined;
-    const supabaseAdmin = createClient(
-        Deno.env.get("SUPABASE_URL") ?? "",
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-    );
 
     try {
+        const supabaseAdmin = createClient(
+            Deno.env.get("SUPABASE_URL") ?? "",
+            Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+        );
+
         const supabaseClient = createClient(
             Deno.env.get("SUPABASE_URL") ?? "",
             Deno.env.get("SUPABASE_ANON_KEY") ?? "",
@@ -65,7 +73,7 @@ serve(async (req) => {
         ({ document_id } = await req.json());
 
         if (!document_id || !UUID_REGEX.test(document_id)) {
-            return errorResponse("Invalid document ID", 400, corsHeaders);
+            return corsJson({ error: "Invalid document ID" }, 400);
         }
 
         const { data: doc, error: docError } = await supabaseClient
@@ -75,10 +83,10 @@ serve(async (req) => {
             .single();
 
         if (docError || !doc) {
-            return errorResponse("Document not found", 404, corsHeaders);
+            return corsJson({ error: "Document not found" }, 404);
         }
 
-        await supabaseClient
+        await supabaseAdmin
             .from("documents")
             .update({ status: "processing" })
             .eq("id", document_id);
@@ -105,7 +113,6 @@ serve(async (req) => {
             }
             const base64Pdf = btoa(binary);
 
-            // Try PDF extraction with retry and key rotation
             let lastErr: unknown;
             const MAX_PDF_RETRIES = 4;
             for (let attempt = 0; attempt < MAX_PDF_RETRIES; attempt++) {
@@ -121,7 +128,7 @@ serve(async (req) => {
                     lastErr = err;
                     const status = (err as any)?.status;
                     if (status === 429 && attempt < MAX_PDF_RETRIES - 1) {
-                        const delay = Math.pow(2, attempt) * 5000; // 5s, 10s, 20s
+                        const delay = Math.pow(2, attempt) * 5000;
                         console.warn(`[process-document] PDF extraction rate-limited (attempt ${attempt + 1}/${MAX_PDF_RETRIES}), retrying in ${delay / 1000}s...`);
                         await new Promise(r => setTimeout(r, delay));
                     } else {
@@ -130,7 +137,7 @@ serve(async (req) => {
                 }
             }
             if (lastErr) {
-                throw new Error("Failed to extract text from PDF. Your API key may have exceeded its quota — please wait or add more keys.");
+                throw new Error("Failed to extract text from PDF. Your API key may have exceeded its quota.");
             }
         } else {
             textContent = await fileData.text();
@@ -172,13 +179,12 @@ serve(async (req) => {
                 processed++;
             }
 
-            // Small delay between calls to avoid rate limits
             if (i < chunks.length - 1) {
                 await new Promise((r) => setTimeout(r, 300));
             }
         }
 
-        await supabaseClient
+        await supabaseAdmin
             .from("documents")
             .update({ status: "ready" })
             .eq("id", document_id);
@@ -187,29 +193,29 @@ serve(async (req) => {
             `[process-document] Done. ${processed}/${chunks.length} chunks stored.`,
         );
 
-        return new Response(
-            JSON.stringify({
-                message: "Processing complete",
-                chunks_total: chunks.length,
-                chunks_processed: processed,
-            }),
-            {
-                headers: { ...corsHeaders, "Content-Type": "application/json" },
-                status: 200,
-            },
-        );
+        return corsJson({
+            message: "Processing complete",
+            chunks_total: chunks.length,
+            chunks_processed: processed,
+        });
     } catch (error) {
         console.error("[process-document] Fatal error:", error);
 
+        // Always try to mark as failed — use fresh admin client to be safe
         if (document_id) {
-            await supabaseAdmin
-                .from("documents")
-                .update({ status: "failed" })
-                .eq("id", document_id)
-                .catch(() => {});
+            try {
+                const admin = createClient(
+                    Deno.env.get("SUPABASE_URL") ?? "",
+                    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+                );
+                await admin
+                    .from("documents")
+                    .update({ status: "failed" })
+                    .eq("id", document_id);
+            } catch {}
         }
 
-        const { message, status } = sanitizeError(error, "process-document");
-        return errorResponse(message, status, corsHeaders);
+        const rawMessage = error instanceof Error ? error.message : String(error);
+        return corsJson({ error: rawMessage }, 500);
     }
 });
