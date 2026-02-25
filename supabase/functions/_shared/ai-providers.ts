@@ -76,7 +76,7 @@ async function withRetry<T>(
 const GEMINI_BASE_URL =
     "https://generativelanguage.googleapis.com/v1beta/models";
 const GEMINI_EMBED_BASE_URL =
-    "https://generativelanguage.googleapis.com/v1/models";
+    "https://generativelanguage.googleapis.com/v1beta/models";
 const GEMINI_CHAT_MODEL = "gemini-2.0-flash";
 const GEMINI_EMBED_MODEL = "text-embedding-004";
 
