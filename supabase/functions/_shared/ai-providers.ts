@@ -132,13 +132,17 @@ async function geminiEmbed(
     input: string,
     apiKey: string,
 ): Promise<EmbedResult> {
-    const url =
-        `${GEMINI_EMBED_BASE_URL}/${GEMINI_EMBED_MODEL}:embedContent?key=${apiKey}`;
+    // Use OpenAI-compatible endpoint — more reliable than native embedContent
+    const url = "https://generativelanguage.googleapis.com/v1beta/openai/embeddings";
     const response = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${apiKey}`,
+        },
         body: JSON.stringify({
-            content: { parts: [{ text: input }] },
+            model: GEMINI_EMBED_MODEL,
+            input: input,
         }),
     });
 
@@ -152,7 +156,7 @@ async function geminiEmbed(
     }
 
     const data = await response.json();
-    const embedding = data?.embedding?.values;
+    const embedding = data?.data?.[0]?.embedding;
     if (!embedding?.length) {
         throw new ProviderError("Gemini returned empty embedding", "gemini", 500);
     }
