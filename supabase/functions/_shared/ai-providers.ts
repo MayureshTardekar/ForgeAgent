@@ -128,21 +128,55 @@ async function geminiChat(
     return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
 }
 
+// ─── Dynamic Embed Model Discovery ──────────────────────────
+
+let _cachedEmbedModel: string | null = null;
+
+async function discoverEmbedModel(apiKey: string): Promise<string> {
+    if (_cachedEmbedModel) return _cachedEmbedModel;
+
+    const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`,
+    );
+    if (!res.ok) {
+        throw new ProviderError(`ListModels failed: ${res.status}`, "gemini", res.status);
+    }
+
+    const data = await res.json();
+    const embedModel = (data.models as any[])?.find((m) =>
+        m.supportedGenerationMethods?.includes("embedContent"),
+    );
+
+    if (!embedModel) {
+        // List all available models in error for debugging
+        const names = (data.models as any[])?.map((m) => m.name).join(", ") ?? "none";
+        throw new ProviderError(
+            `No embedding model found. Available models: ${names}`,
+            "gemini",
+            404,
+        );
+    }
+
+    // model.name is like "models/text-embedding-004", strip prefix
+    _cachedEmbedModel = embedModel.name.replace("models/", "");
+    console.log(`[ai-providers] Discovered embedding model: ${_cachedEmbedModel}`);
+    return _cachedEmbedModel;
+}
+
 async function geminiEmbed(
     input: string,
     apiKey: string,
 ): Promise<EmbedResult> {
-    // Use OpenAI-compatible endpoint — more reliable than native embedContent
-    const url = "https://generativelanguage.googleapis.com/v1beta/openai/embeddings";
+    // Auto-discover the correct embedding model for this API key
+    const model = await discoverEmbedModel(apiKey);
+
+    const url =
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${apiKey}`;
     const response = await fetch(url, {
         method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${apiKey}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-            model: GEMINI_EMBED_MODEL,
-            input: input,
+            content: { parts: [{ text: input }] },
         }),
     });
 
@@ -156,12 +190,12 @@ async function geminiEmbed(
     }
 
     const data = await response.json();
-    const embedding = data?.data?.[0]?.embedding;
+    const embedding = data?.embedding?.values;
     if (!embedding?.length) {
         throw new ProviderError("Gemini returned empty embedding", "gemini", 500);
     }
 
-    return { embedding, provider: "gemini", model: GEMINI_EMBED_MODEL };
+    return { embedding, provider: "gemini", model };
 }
 
 // ─── Gemini PDF OCR (Vision) ─────────────────────────────────
