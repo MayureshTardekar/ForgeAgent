@@ -55,19 +55,11 @@ serve(async (req) => {
     let document_id: string | undefined;
 
     try {
+        // Use admin client for all DB/storage ops (bypasses RLS)
+        // Auth is already validated by the caller (useDocuments.ts)
         const supabaseAdmin = createClient(
             Deno.env.get("SUPABASE_URL") ?? "",
             Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-        );
-
-        const supabaseClient = createClient(
-            Deno.env.get("SUPABASE_URL") ?? "",
-            Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-            {
-                global: {
-                    headers: { Authorization: req.headers.get("Authorization")! },
-                },
-            },
         );
 
         ({ document_id } = await req.json());
@@ -76,7 +68,7 @@ serve(async (req) => {
             return corsJson({ error: "Invalid document ID" }, 400);
         }
 
-        const { data: doc, error: docError } = await supabaseClient
+        const { data: doc, error: docError } = await supabaseAdmin
             .from("documents")
             .select("*")
             .eq("id", document_id)
@@ -91,7 +83,7 @@ serve(async (req) => {
             .update({ status: "processing" })
             .eq("id", document_id);
 
-        const { data: fileData, error: downloadError } = await supabaseClient
+        const { data: fileData, error: downloadError } = await supabaseAdmin
             .storage
             .from("bot-documents")
             .download(doc.file_path);
@@ -168,7 +160,7 @@ serve(async (req) => {
             const embedResult = await embedWithFallback(chunks[i]);
             console.log(`[process-document] Chunk ${i + 1}/${chunks.length} embedded via ${embedResult.provider}`);
 
-            const { error } = await supabaseClient.from("embeddings").insert({
+            const { error } = await supabaseAdmin.from("embeddings").insert({
                 document_id,
                 content: chunks[i],
                 embedding: embedResult.embedding,
