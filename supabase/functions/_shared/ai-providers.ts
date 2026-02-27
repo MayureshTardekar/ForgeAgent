@@ -160,7 +160,7 @@ async function discoverEmbedModel(apiKey: string): Promise<string> {
     // model.name is like "models/text-embedding-004", strip prefix
     _cachedEmbedModel = embedModel.name.replace("models/", "");
     console.log(`[ai-providers] Discovered embedding model: ${_cachedEmbedModel}`);
-    return _cachedEmbedModel;
+    return _cachedEmbedModel!;
 }
 
 async function geminiEmbed(
