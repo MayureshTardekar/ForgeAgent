@@ -180,11 +180,13 @@ serve(async (req) => {
 
         // ── Generate query embedding for RAG ─────────────────────
         let queryEmbedding: number[];
+        let embedModel = "unknown";
         try {
             const embedResult = await embedWithFallback(query, embedUserKey);
             queryEmbedding = embedResult.embedding;
+            embedModel = embedResult.model;
             console.log(
-                `[chat-response] Embedding via ${embedResult.provider}:${embedResult.model}`,
+                `[chat-response] Embedding via ${embedResult.provider}:${embedResult.model}, dim=${embedResult.embedding.length}`,
             );
         } catch (err) {
             if (err instanceof ProviderError && err.status === 429) {
@@ -210,6 +212,8 @@ serve(async (req) => {
         if (matchError) {
             console.error("[chat-response] Vector search error:", matchError);
         }
+
+        console.log(`[chat-response] RAG: ${chunks?.length ?? 0} chunks found, model=${embedModel}, dim=${queryEmbedding.length}, matchError=${matchError?.message ?? "none"}`);
 
         const contextText =
             chunks?.map((c: { content: string }) => c.content).join("\n---\n") ?? "";
@@ -285,7 +289,18 @@ serve(async (req) => {
         }
 
         return new Response(
-            JSON.stringify({ answer, conversation_id: convId }),
+            JSON.stringify({
+                answer,
+                conversation_id: convId,
+                _debug: {
+                    embedModel,
+                    embedDim: queryEmbedding.length,
+                    chunksFound: chunks?.length ?? 0,
+                    matchError: matchError?.message ?? null,
+                    chatProvider: chatResult.provider,
+                    chatModel: chatResult.model,
+                },
+            }),
             {
                 headers: { ...corsHeaders, "Content-Type": "application/json" },
                 status: 200,
