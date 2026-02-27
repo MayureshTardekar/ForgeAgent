@@ -177,7 +177,7 @@ async function geminiEmbed(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
             content: { parts: [{ text: input }] },
-            outputDimensionality: 768,
+            outputDimensionality: 1536,
         }),
     });
 
