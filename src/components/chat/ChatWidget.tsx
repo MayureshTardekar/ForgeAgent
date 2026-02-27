@@ -67,11 +67,27 @@ export function ChatWidget({
     setIsTyping(true);
 
     try {
-      const { data, error } = await supabase.functions.invoke('chat-response', {
-        body: { bot_id: botId, query: content, conversation_id: conversationId },
+      // Direct fetch bypasses supabase.functions.invoke issues
+      const { data: { session } } = await supabase.auth.getSession();
+      const baseUrl = (supabase as any).supabaseUrl as string;
+      const apiKey = (supabase as any).supabaseKey as string;
+
+      const res = await fetch(`${baseUrl}/functions/v1/chat-response`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token}`,
+          'apikey': apiKey,
+        },
+        body: JSON.stringify({ bot_id: botId, query: content, conversation_id: conversationId }),
       });
 
-      if (error) throw error;
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error((body as any)?.error || res.statusText);
+      }
+
+      const data = await res.json();
 
       if (data.conversation_id && !conversationId) {
         setConversationId(data.conversation_id);
