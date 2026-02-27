@@ -198,8 +198,18 @@ serve(async (req) => {
             throw err;
         }
 
+        // ── Debug: check how many embeddings exist for this bot ──
+        const { count: embeddingCount } = await supabaseAdmin
+            .from("embeddings")
+            .select("*", { count: "exact", head: true })
+            .in("document_id",
+                (await supabaseAdmin.from("documents").select("id").eq("bot_id", bot_id)).data?.map((d: { id: string }) => d.id) ?? []
+            );
+
+        console.log(`[chat-response] Bot ${bot_id} has ${embeddingCount ?? 0} embeddings in DB`);
+
         // ── RAG: vector similarity search ─────────────────────────
-        const { data: chunks, error: matchError } = await supabaseClient.rpc(
+        const { data: chunks, error: matchError } = await supabaseAdmin.rpc(
             "match_documents",
             {
                 bot_id_param: bot_id,
@@ -295,6 +305,7 @@ serve(async (req) => {
                 _debug: {
                     embedModel,
                     embedDim: queryEmbedding.length,
+                    embeddingsInDb: embeddingCount ?? 0,
                     chunksFound: chunks?.length ?? 0,
                     matchError: matchError?.message ?? null,
                     chatProvider: chatResult.provider,
