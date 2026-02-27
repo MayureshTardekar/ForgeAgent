@@ -249,7 +249,7 @@ export async function geminiExtractPdfText(
 // ─── Groq Provider (Fallback) ─────────────────────────────────
 
 const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_CHAT_MODEL = "llama-3.1-70b-versatile";
+const GROQ_CHAT_MODEL = "llama-3.3-70b-versatile";
 
 async function groqChat(
     messages: ChatMessage[],
