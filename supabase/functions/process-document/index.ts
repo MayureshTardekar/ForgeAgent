@@ -156,17 +156,22 @@ serve(async (req) => {
         // Embed each chunk individually using the same proven path as chat-response
         console.log(`[process-document] Embedding ${chunks.length} chunks individually...`);
         let processed = 0;
+        const insertErrors: string[] = [];
+        let embedDim = 0;
         for (let i = 0; i < chunks.length; i++) {
             const embedResult = await embedWithFallback(chunks[i]);
-            console.log(`[process-document] Chunk ${i + 1}/${chunks.length} embedded via ${embedResult.provider}`);
+            embedDim = embedResult.embedding.length;
+            console.log(`[process-document] Chunk ${i + 1}/${chunks.length} embedded via ${embedResult.provider}, dim=${embedDim}`);
 
             const { error } = await supabaseAdmin.from("embeddings").insert({
                 document_id,
                 content: chunks[i],
-                embedding: embedResult.embedding,
+                embedding: JSON.stringify(embedResult.embedding),
             });
             if (error) {
-                console.error(`[process-document] DB insert failed for chunk ${i + 1}:`, error);
+                const errMsg = `Chunk ${i + 1}: ${error.message} (code=${error.code})`;
+                console.error(`[process-document] DB insert failed:`, errMsg);
+                insertErrors.push(errMsg);
             } else {
                 processed++;
             }
@@ -176,19 +181,22 @@ serve(async (req) => {
             }
         }
 
+        const finalStatus = processed > 0 ? "ready" : "failed";
         await supabaseAdmin
             .from("documents")
-            .update({ status: "ready" })
+            .update({ status: finalStatus })
             .eq("id", document_id);
 
         console.log(
-            `[process-document] Done. ${processed}/${chunks.length} chunks stored.`,
+            `[process-document] Done. ${processed}/${chunks.length} chunks stored. Status: ${finalStatus}`,
         );
 
         return corsJson({
-            message: "Processing complete",
+            message: processed > 0 ? "Processing complete" : "Processing failed — no embeddings stored",
             chunks_total: chunks.length,
             chunks_processed: processed,
+            embed_dim: embedDim,
+            insert_errors: insertErrors.slice(0, 3),
         });
     } catch (error) {
         console.error("[process-document] Fatal error:", error);

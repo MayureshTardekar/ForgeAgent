@@ -119,10 +119,12 @@ export function useUploadDocument() {
                 },
                 body: JSON.stringify({ document_id: data.id }),
             }).then(async (res) => {
+                const body = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    const body = await res.json().catch(() => ({}));
                     console.error('[useDocuments] process-document error:', res.status, body);
                     toast.error(`Processing failed: ${(body as any)?.error || res.statusText}`);
+                } else {
+                    console.log('[useDocuments] process-document result:', body);
                 }
             }).catch((err) => {
                 console.error('[useDocuments] process-document network error:', err);
