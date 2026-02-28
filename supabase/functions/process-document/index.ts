@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0";
+import { extractText, getDocumentProxy } from "npm:unpdf";
 import {
     embedWithFallback,
     geminiExtractPdfText,
@@ -96,46 +97,59 @@ serve(async (req) => {
         let textContent = "";
 
         if (doc.file_path.endsWith(".pdf")) {
-            console.log(`[process-document] Extracting PDF text via Gemini Vision`);
             const arrayBuffer = await fileData.arrayBuffer();
-            const bytes = new Uint8Array(arrayBuffer);
-            let binary = "";
-            for (let i = 0; i < bytes.length; i += 8192) {
-                binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-            }
-            const base64Pdf = btoa(binary);
+            const pdfBytes = new Uint8Array(arrayBuffer);
 
-            let lastErr: unknown;
-            const MAX_PDF_RETRIES = 4;
-            for (let attempt = 0; attempt < MAX_PDF_RETRIES; attempt++) {
-                try {
-                    const geminiKey = getGeminiKeyByIndex(attempt);
-                    textContent = await geminiExtractPdfText(base64Pdf, geminiKey);
-                    console.log(
-                        `[process-document] PDF extracted, ${textContent.length} chars`,
-                    );
-                    lastErr = null;
-                    break;
-                } catch (err) {
-                    lastErr = err;
-                    const status = (err as any)?.status;
-                    if (status === 429 && attempt < MAX_PDF_RETRIES - 1) {
-                        const delay = Math.pow(2, attempt) * 5000;
-                        console.warn(`[process-document] PDF extraction rate-limited (attempt ${attempt + 1}/${MAX_PDF_RETRIES}), retrying in ${delay / 1000}s...`);
-                        await new Promise(r => setTimeout(r, delay));
-                    } else {
-                        console.error("[process-document] PDF extraction failed:", err);
+            // Step 1: Try local PDF text extraction (free, no API call)
+            try {
+                console.log(`[process-document] Extracting PDF text locally (unpdf)...`);
+                const pdfDoc = await getDocumentProxy(pdfBytes);
+                const { text } = await extractText(pdfDoc, { mergePages: true });
+                textContent = text?.trim() ?? "";
+                console.log(`[process-document] Local extraction got ${textContent.length} chars`);
+            } catch (err) {
+                console.warn(`[process-document] Local PDF extraction failed:`, err);
+                textContent = "";
+            }
+
+            // Step 2: If local extraction got too little text, fall back to Gemini Vision
+            // (handles scanned/image PDFs where text is embedded as images)
+            if (textContent.length < 50) {
+                console.log(`[process-document] Text too short (${textContent.length} chars), falling back to Gemini Vision...`);
+                let binary = "";
+                for (let i = 0; i < pdfBytes.length; i += 8192) {
+                    binary += String.fromCharCode(...pdfBytes.subarray(i, i + 8192));
+                }
+                const base64Pdf = btoa(binary);
+
+                let lastErr: unknown;
+                const MAX_PDF_RETRIES = 4;
+                for (let attempt = 0; attempt < MAX_PDF_RETRIES; attempt++) {
+                    try {
+                        const geminiKey = getGeminiKeyByIndex(attempt);
+                        textContent = await geminiExtractPdfText(base64Pdf, geminiKey);
+                        console.log(`[process-document] Gemini Vision extracted ${textContent.length} chars`);
+                        lastErr = null;
+                        break;
+                    } catch (err) {
+                        lastErr = err;
+                        const status = (err as any)?.status;
+                        if (status === 429 && attempt < MAX_PDF_RETRIES - 1) {
+                            const delay = Math.pow(2, attempt) * 5000;
+                            console.warn(`[process-document] Rate-limited (attempt ${attempt + 1}/${MAX_PDF_RETRIES}), retrying in ${delay / 1000}s...`);
+                            await new Promise(r => setTimeout(r, delay));
+                        } else {
+                            console.error("[process-document] Gemini Vision failed:", err);
+                        }
                     }
                 }
-            }
-            if (lastErr) {
-                throw new Error("Failed to extract text from PDF. Your API key may have exceeded its quota.");
+                if (lastErr) {
+                    throw new Error("Failed to extract text from PDF. Your API key may have exceeded its quota.");
+                }
             }
         } else {
             textContent = await fileData.text();
-            console.log(
-                `[process-document] Text file loaded, ${textContent.length} chars`,
-            );
+            console.log(`[process-document] Text file loaded, ${textContent.length} chars`);
         }
 
         if (!textContent.trim()) {
