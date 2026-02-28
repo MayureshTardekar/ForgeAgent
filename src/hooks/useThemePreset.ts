@@ -269,7 +269,7 @@ const themePresets: Record<ThemePresetId, { light: ThemeConfig; dark: ThemeConfi
   },
 };
 
-const STORAGE_KEY = 'agentforge-theme-preset';
+const STORAGE_KEY = 'forgeagent-theme-preset';
 
 export function useThemePreset() {
   const [preset, setPresetState] = useState<ThemePresetId>(() => {

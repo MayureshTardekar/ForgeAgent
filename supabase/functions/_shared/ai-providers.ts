@@ -1,5 +1,5 @@
 // ============================================================
-// ai-providers.ts — AgentForge AI Provider Abstraction Layer
+// ai-providers.ts — ForgeAgent AI Provider Abstraction Layer
 // ============================================================
 // Providers: Gemini (primary), Groq (fallback)
 // Features:  Key pool, exponential backoff retry, BYOK support

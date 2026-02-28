@@ -96,7 +96,7 @@ export function Hero() {
                 </div>
               </div>
               <h1 className="text-4xl sm:text-5xl lg:text-7xl font-bold tracking-tight text-foreground">
-                AgentForge
+                ForgeAgent
               </h1>
             </motion.div>
 

@@ -27,7 +27,7 @@ export function Footer() {
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
               <Bot className="h-6 w-6 text-primary-foreground" />
             </div>
-            <span className="text-xl font-bold text-foreground">AgentForge</span>
+            <span className="text-xl font-bold text-foreground">ForgeAgent</span>
           </div>
 
           {/* Links */}
@@ -75,7 +75,7 @@ export function Footer() {
           transition={{ duration: 0.6, delay: 0.5 }}
           className="mt-8 border-t border-border pt-8 text-center text-sm text-muted-foreground"
         >
-          <p>© {new Date().getFullYear()} AgentForge. Built with ❤️ by Mayuresh Tardekar</p>
+          <p>© {new Date().getFullYear()} ForgeAgent. Built with ❤️ by Mayuresh Tardekar</p>
         </motion.div>
       </div>
     </footer>

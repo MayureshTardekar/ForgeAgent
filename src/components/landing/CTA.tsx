@@ -54,7 +54,7 @@ export function CTA() {
             Ready to build your AI assistant?
           </h2>
           <p className="mt-4 text-lg text-primary-foreground/80">
-            Join thousands of businesses using AgentForge to automate customer support
+            Join thousands of businesses using ForgeAgent to automate customer support
             and boost engagement.
           </p>
 

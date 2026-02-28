@@ -120,3 +120,9 @@ dist
 
 # Supabase
 supabase/functions/_shared/deno.lock
+
+# Project cleanup
+docs/
+.lovableignore
+.claude/
+vite.config.ts.timestamp*

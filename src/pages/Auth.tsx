@@ -218,7 +218,7 @@ export default function Auth() {
             </div>
           </div>
           <div>
-            <CardTitle className="text-2xl">AgentForge</CardTitle>
+            <CardTitle className="text-2xl">ForgeAgent</CardTitle>
             <CardDescription>
               Build AI-powered chatbots for your business
             </CardDescription>

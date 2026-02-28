@@ -15,7 +15,7 @@ export function EmbedCodeGenerator({ botId }: EmbedCodeGeneratorProps) {
   // Use environment variable for widget URL, with fallback for development
   const widgetUrl = import.meta.env.VITE_WIDGET_URL || `${window.location.origin}/widget.js`;
 
-  const embedCode = `<!-- AgentForge Chat Widget -->
+  const embedCode = `<!-- ForgeAgent Chat Widget -->
 <script>
   (function() {
     var w = window;

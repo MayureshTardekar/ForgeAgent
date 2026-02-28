@@ -1,4 +1,4 @@
-# 🤖 AgentForge
+# 🤖 ForgeAgent
 
 **AI-Powered No-Code Chatbot Builder**
 
@@ -22,7 +22,7 @@ Build, train, and deploy intelligent chatbots for your website in minutes. No co
 - Upload PDFs, TXT, and Markdown files
 - Automatic text extraction and embedding
 - Vector similarity search with pgvector
-- Context-aware responses using OpenAI GPT-4
+- Context-aware responses using Gemini AI
 
 ### 💬 **Embeddable Chat Widget**
 - Beautiful, responsive chat interface
@@ -50,7 +50,7 @@ Build, train, and deploy intelligent chatbots for your website in minutes. No co
 
 - Node.js 18+ and npm
 - Supabase account ([sign up free](https://supabase.com))
-- OpenAI API key ([get one here](https://platform.openai.com/api-keys))
+- Gemini API key ([get one here](https://aistudio.google.com/apikey))
 
 ### Installation
 
@@ -71,7 +71,7 @@ Build, train, and deploy intelligent chatbots for your website in minutes. No co
    ```env
    VITE_SUPABASE_URL=your_supabase_project_url
    VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-   OPENAI_API_KEY=your_openai_api_key
+   GEMINI_API_KEY=your_gemini_api_key
    ```
 
 4. **Run database migrations**
@@ -85,14 +85,14 @@ Build, train, and deploy intelligent chatbots for your website in minutes. No co
 
 6. **Open your browser**
    
-   Navigate to `http://localhost:5173`
+   Navigate to `http://localhost:8080`
 
 ---
 
 ## 📁 Project Structure
 
 ```
-AgentForge/
+ForgeAgent/
 ├── src/
 │   ├── components/
 │   │   ├── bot/              # Bot settings & embed code
@@ -137,7 +137,8 @@ AgentForge/
   - Storage
   - Edge Functions (Deno)
 - **pgvector** - Vector similarity search
-- **OpenAI API** - LLM & embeddings
+- **Gemini AI** - LLM & embeddings
+- **Groq** - LLM fallback (LLaMA 3.3 70B)
 
 ---
 
@@ -150,7 +151,7 @@ Users select a template (e.g., Customer Support) and customize the bot's name, p
 Upload knowledge base documents (PDFs, text files). The system:
 - Extracts text content
 - Splits into chunks
-- Generates embeddings using OpenAI
+- Generates embeddings using Gemini
 - Stores vectors in PostgreSQL with pgvector
 
 ### 3. **Embed on Website**
@@ -160,7 +161,7 @@ Copy the generated `<script>` tag and paste it into your website's HTML.
 When a visitor asks a question:
 - Query is embedded
 - Similar document chunks are retrieved (vector search)
-- Context + query sent to GPT-4
+- Context + query sent to Gemini AI
 - Response displayed in chat widget
 
 ---
@@ -169,7 +170,7 @@ When a visitor asks a question:
 
 ### Bot Templates
 
-AgentForge supports 8 bot templates:
+ForgeAgent supports 8 bot templates:
 
 | Template | Use Case |
 |----------|----------|
@@ -247,7 +248,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## 🙏 Acknowledgments
 
 - [Supabase](https://supabase.com) - Backend infrastructure
-- [OpenAI](https://openai.com) - LLM & embeddings
+- [Google Gemini](https://ai.google.dev) - LLM & embeddings
+- [Groq](https://groq.com) - Fast LLM inference
 - [shadcn/ui](https://ui.shadcn.com) - UI components
 
 ---

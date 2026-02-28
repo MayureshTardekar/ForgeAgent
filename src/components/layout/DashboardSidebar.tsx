@@ -28,7 +28,7 @@ export function DashboardSidebar({ collapsed, onToggle }: DashboardSidebarProps)
       {/* Logo */}
       <div className="flex h-16 items-center justify-between border-b px-4">
         {!collapsed && (
-          <span className="text-xl font-bold text-primary">AgentForge</span>
+          <span className="text-xl font-bold text-primary">ForgeAgent</span>
         )}
         <Button
           variant="ghost"

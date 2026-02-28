@@ -129,7 +129,7 @@ export function Features() {
             Build powerful AI chatbots without writing code
           </p>
           <p className="mt-6 text-lg leading-8 text-muted-foreground">
-            AgentForge combines the latest AI technology with an intuitive interface
+            ForgeAgent combines the latest AI technology with an intuitive interface
             to help you create, train, and deploy chatbots in minutes.
           </p>
         </div>

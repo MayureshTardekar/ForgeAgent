@@ -15,7 +15,7 @@ export interface Notification {
 
 // For now, we'll use localStorage to store notifications since there's no notifications table
 // This can be migrated to Supabase later
-const STORAGE_KEY = 'agentforge-notifications';
+const STORAGE_KEY = 'forgeagent-notifications';
 
 function getStoredNotifications(userId: string): Notification[] {
   if (typeof window === 'undefined') return [];
@@ -138,7 +138,7 @@ export function useNotifications() {
         {
           id: crypto.randomUUID(),
           type: 'system',
-          title: 'Welcome to AgentForge!',
+          title: 'Welcome to ForgeAgent!',
           message: 'Get started by creating your first bot.',
           read: false,
           created_at: new Date(Date.now() - 1000 * 60 * 5).toISOString(), // 5 mins ago

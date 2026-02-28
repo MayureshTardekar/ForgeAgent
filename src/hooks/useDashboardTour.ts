@@ -2,7 +2,7 @@ import type { CallBackProps, Step } from 'react-joyride';
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 
-const STORAGE_PREFIX = 'agentforge-tour-dashboard-';
+const STORAGE_PREFIX = 'forgeagent-tour-dashboard-';
 
 const steps: Step[] = [
     {
