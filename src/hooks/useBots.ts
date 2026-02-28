@@ -26,6 +26,9 @@ export function useBots() {
     return useQuery({
         queryKey: ['bots'],
         queryFn: async () => {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (!session) throw new Error('Not authenticated');
+
             const { data, error } = await supabase
                 .from('bots')
                 .select(`
@@ -36,6 +39,11 @@ export function useBots() {
 
             if (error) throw error;
             return data as Bot[];
+        },
+        retry: (failureCount, error) => {
+            // Don't retry auth errors
+            if (error?.message === 'Not authenticated') return false;
+            return failureCount < 3;
         },
     });
 }
