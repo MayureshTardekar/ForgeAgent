@@ -10,8 +10,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
+import { useBots } from '@/hooks/useBots';
 import { supabase } from '@/integrations/supabase/client';
-import { LogOut, Menu, Search, Settings, User } from 'lucide-react';
+import { Bot, LogOut, Menu, Search, Settings, User } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { NotificationsDropdown } from './NotificationsDropdown';
@@ -23,7 +25,20 @@ interface DashboardHeaderProps {
 export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  
+  const { data: bots = [] } = useBots();
+  const [query, setQuery] = useState('');
+  const [showResults, setShowResults] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const filtered = query.trim().length > 0
+    ? bots.filter(b => b.name.toLowerCase().includes(query.toLowerCase())).slice(0, 5)
+    : [];
+
+  const handleSelect = (botId: string) => {
+    setQuery('');
+    setShowResults(false);
+    navigate(`/dashboard/bots/${botId}`);
+  };
 
   const handleSignOut = async () => {
     try {
@@ -55,9 +70,39 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
       <div data-tour="search" className="relative flex-1 max-w-md">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          placeholder="Search bots, documents..."
+          ref={inputRef}
+          placeholder="Search bots..."
           className="pl-10 bg-muted/50"
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); setShowResults(true); }}
+          onFocus={() => setShowResults(true)}
+          onBlur={() => setTimeout(() => setShowResults(false), 200)}
         />
+
+        {/* Search Results Dropdown */}
+        {showResults && query.trim().length > 0 && (
+          <div className="absolute top-full left-0 right-0 mt-1 rounded-md border bg-popover shadow-lg z-50">
+            {filtered.length > 0 ? (
+              filtered.map((bot) => (
+                <button
+                  key={bot.id}
+                  className="flex items-center gap-3 w-full px-3 py-2.5 text-sm hover:bg-accent text-left"
+                  onMouseDown={() => handleSelect(bot.id)}
+                >
+                  <Bot className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium truncate">{bot.name}</p>
+                    <p className="text-xs text-muted-foreground">{bot.template_type}</p>
+                  </div>
+                </button>
+              ))
+            ) : (
+              <div className="px-3 py-4 text-sm text-muted-foreground text-center">
+                No bots found for "{query}"
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-2 ml-auto">

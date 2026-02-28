@@ -114,7 +114,7 @@ export function useAnalytics() {
       documents.forEach((doc) => {
         const existing = docsByBot.get(doc.bot_id) ?? { total: 0, processed: 0 };
         existing.total++;
-        if (doc.status === 'processed') existing.processed++;
+        if (doc.status === 'ready') existing.processed++;
         docsByBot.set(doc.bot_id, existing);
       });
 

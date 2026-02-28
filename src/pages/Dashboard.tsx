@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/dashboard/EmptyState';
 import { StatsCard } from '@/components/dashboard/StatsCard';
 import { Button } from '@/components/ui/button';
 import { useBots, useCreateBot, useDeleteBot, useToggleBotActive, type Bot as BotType } from '@/hooks/useBots';
+import { useDashboardStats } from '@/hooks/useDashboardStats';
 import type { TemplateType } from '@/lib/templates';
 import { useDashboardTour } from '@/hooks/useDashboardTour';
 import { Bot, FileText, MessageSquare, Plus, Users } from 'lucide-react';
@@ -40,6 +41,7 @@ function calculateBotTrend(bots: BotType[]) {
 
 export default function Dashboard() {
   const { data: bots = [], isLoading } = useBots();
+  const { data: stats } = useDashboardStats();
   const createMutation = useCreateBot();
   const toggleMutation = useToggleBotActive();
   const deleteMutation = useDeleteBot();
@@ -115,22 +117,20 @@ export default function Dashboard() {
           trend={calculateBotTrend(bots)}
         />
         <StatsCard
-          title="Active Conversations"
-          value={0}
+          title="Conversations"
+          value={stats?.totalConversations ?? 0}
           icon={MessageSquare}
-          description="Coming soon"
         />
         <StatsCard
           title="Documents"
-          value={0}
+          value={stats?.totalDocuments ?? 0}
           icon={FileText}
           description="Across all bots"
         />
         <StatsCard
           title="Pending Handoffs"
-          value={0}
+          value={stats?.pendingHandoffs ?? 0}
           icon={Users}
-          description="Coming soon"
         />
       </div>
 

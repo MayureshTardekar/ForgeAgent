@@ -11,11 +11,12 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { WidgetThemePicker } from '@/components/bot/WidgetThemePicker';
 import type { WidgetTheme } from '@/components/chat/widget-themes';
 import type { Database } from '@/integrations/supabase/types';
-import { AlertTriangle, Bot, Upload } from 'lucide-react';
+import { AlertTriangle, Bot, Key, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 type BotRow = Database['public']['Tables']['bots']['Row'] & {
@@ -30,6 +31,7 @@ export interface BotConfigData {
   chat_provider: string;
   embedding_provider: string;
   widget_theme: string;
+  use_own_key: boolean;
 }
 
 interface BotConfigFormProps {
@@ -77,6 +79,9 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
   const [widgetTheme, setWidgetTheme] = useState<WidgetTheme>(
     ((bot.bot_configs as { widget_theme?: string | null } | null)?.widget_theme as WidgetTheme) ?? 'classic',
   );
+  const [useOwnKey, setUseOwnKey] = useState(
+    (bot.bot_configs as { use_own_key?: boolean | null } | null)?.use_own_key ?? false,
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -106,6 +111,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
       chat_provider: chatProvider,
       embedding_provider: embeddingProvider,
       widget_theme: widgetTheme,
+      use_own_key: useOwnKey,
     });
   };
 
@@ -260,14 +266,36 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
               </Select>
             </div>
 
+            {/* BYOK Toggle */}
+            <div className="flex items-center justify-between rounded-md border p-3">
+              <div className="flex items-center gap-3">
+                <Key className="h-4 w-4 text-muted-foreground" />
+                <div>
+                  <Label htmlFor="use-own-key" className="text-sm font-medium cursor-pointer">
+                    Use Own API Key
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Use your personal API keys from{' '}
+                    <a href="/dashboard/settings" className="underline">Settings</a>
+                    {' '}instead of shared pool
+                  </p>
+                </div>
+              </div>
+              <Switch
+                id="use-own-key"
+                checked={useOwnKey}
+                onCheckedChange={setUseOwnKey}
+              />
+            </div>
+
             {/* Warning for paid providers */}
-            {needsOwnKey && (
+            {needsOwnKey && !useOwnKey && (
               <div className="flex items-start gap-2 rounded-md border border-yellow-300 bg-yellow-50 dark:bg-yellow-950/30 dark:border-yellow-700 p-3 text-sm">
                 <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-yellow-400 mt-0.5 shrink-0" />
                 <p className="text-yellow-800 dark:text-yellow-300">
-                  This provider requires your own API key.{' '}
+                  This provider requires your own API key. Enable "Use Own API Key" above and{' '}
                   <a href="/dashboard/settings" className="underline font-medium">
-                    Add it in Settings → API Keys
+                    add it in Settings → API Keys
                   </a>
                 </p>
               </div>
