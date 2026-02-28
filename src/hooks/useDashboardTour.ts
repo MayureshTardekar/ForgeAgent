@@ -75,5 +75,9 @@ export function useDashboardTour() {
         [user?.id],
     );
 
-    return { run, steps, handleCallback };
+    const restart = useCallback(() => {
+        setRun(true);
+    }, []);
+
+    return { run, steps, handleCallback, restart };
 }

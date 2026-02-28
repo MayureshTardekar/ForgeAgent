@@ -7,7 +7,7 @@ import { useBots, useCreateBot, useDeleteBot, useToggleBotActive, type Bot as Bo
 import { useDashboardStats } from '@/hooks/useDashboardStats';
 import type { TemplateType } from '@/lib/templates';
 import { useDashboardTour } from '@/hooks/useDashboardTour';
-import { Bot, FileText, MessageSquare, Plus, Users } from 'lucide-react';
+import { Bot, FileText, HelpCircle, MessageSquare, Plus, Users } from 'lucide-react';
 import { useState } from 'react';
 import Joyride from 'react-joyride';
 import type { TooltipRenderProps } from 'react-joyride';
@@ -117,7 +117,7 @@ export default function Dashboard() {
   const toggleMutation = useToggleBotActive();
   const deleteMutation = useDeleteBot();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const { run: tourRun, steps: tourSteps, handleCallback: tourCallback } = useDashboardTour();
+  const { run: tourRun, steps: tourSteps, handleCallback: tourCallback, restart: restartTour } = useDashboardTour();
 
   const handleToggleActive = (botId: string, isActive: boolean) => {
     toggleMutation.mutate({ botId, isActive });
@@ -177,10 +177,15 @@ export default function Dashboard() {
             Manage your AI chatbots and monitor performance
           </p>
         </div>
-        <Button data-tour="create-bot" onClick={() => setCreateDialogOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          Create Bot
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="icon" onClick={restartTour} title="Replay tour">
+            <HelpCircle className="h-4 w-4" />
+          </Button>
+          <Button data-tour="create-bot" onClick={() => setCreateDialogOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Create Bot
+          </Button>
+        </div>
       </div>
 
       {/* Stats */}
