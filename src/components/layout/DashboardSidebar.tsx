@@ -45,7 +45,7 @@ export function DashboardSidebar({ collapsed, onToggle }: DashboardSidebarProps)
       </div>
 
       {/* Navigation */}
-      <nav className="flex flex-col gap-1 p-3">
+      <nav data-tour="sidebar-nav" className="flex flex-col gap-1 p-3">
         <NavLink to="/dashboard" icon={LayoutDashboard} collapsed={collapsed}>
           Overview
         </NavLink>
