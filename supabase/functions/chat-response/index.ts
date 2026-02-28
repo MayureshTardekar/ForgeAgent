@@ -71,26 +71,68 @@ serve(async (req) => {
             return errorResponse("Invalid conversation_id format", 400);
         }
 
-        // ── Resolve authenticated user ────────────────────────────
-        const {
-            data: { user },
-            error: authError,
-        } = await supabaseClient.auth.getUser();
+        // ── Phase 1: Parallel — auth + bot config + domain check ─
+        const origin = req.headers.get("Origin");
+
+        const [authResult, domainsResult, botConfigResult] = await Promise.all([
+            supabaseClient.auth.getUser(),
+            origin
+                ? supabaseClient.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id)
+                : Promise.resolve({ data: null, error: null }),
+            supabaseClient.from("bot_configs")
+                .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key")
+                .eq("bot_id", bot_id)
+                .single(),
+        ]);
+
+        // Early exit: auth
+        const { data: { user }, error: authError } = authResult;
         if (authError || !user) {
             return errorResponse("Unauthorized", 401);
         }
         const userId = user.id;
 
-        // ── Enforce daily usage limit ─────────────────────────────
-        const { data: planRow } = await supabaseAdmin
-            .from("user_plans")
-            .select("plan, daily_limit")
-            .eq("user_id", userId)
-            .single();
+        // Early exit: domain whitelist
+        if (origin) {
+            const { data: allowedDomains, error: domainError } = domainsResult;
+            if (!domainError && allowedDomains && allowedDomains.length > 0) {
+                const isAllowed = allowedDomains.some(
+                    (d: { domain: string }) =>
+                        d.domain === "*" ||
+                        origin === d.domain ||
+                        origin.endsWith(d.domain),
+                );
+                if (!isAllowed) {
+                    console.warn(`[chat-response] Blocked origin: ${origin} for bot ${bot_id}`);
+                    return errorResponse("Domain not allowed", 403);
+                }
+            }
+        }
 
+        const botConfig = botConfigResult.data;
+
+        // ── Phase 2: Parallel — plan check + BYOK keys ───────────
+        const byokProviders = botConfig?.use_own_key
+            ? [...new Set([botConfig.chat_provider ?? "gemini", botConfig.embedding_provider ?? "gemini"])]
+            : [];
+
+        const [planResult, userKeysResult] = await Promise.all([
+            supabaseAdmin.from("user_plans")
+                .select("plan, daily_limit")
+                .eq("user_id", userId)
+                .single(),
+            byokProviders.length > 0
+                ? supabaseAdmin.from("user_api_keys")
+                    .select("provider, encrypted_key")
+                    .eq("user_id", userId)
+                    .in("provider", byokProviders)
+                : Promise.resolve({ data: null }),
+        ]);
+
+        // Enforce daily usage limit
+        const planRow = planResult.data;
         const userPlan = planRow?.plan ?? "free";
-        const planLimit =
-            planRow?.daily_limit ?? PLAN_DAILY_LIMITS[userPlan] ?? 50;
+        const planLimit = planRow?.daily_limit ?? PLAN_DAILY_LIMITS[userPlan] ?? 50;
 
         if (planLimit !== Infinity) {
             const { count } = await supabaseAdmin
@@ -101,9 +143,7 @@ serve(async (req) => {
                 .gte("created_at", new Date(Date.now() - 86400000).toISOString());
 
             if ((count ?? 0) >= planLimit) {
-                console.warn(
-                    `[chat-response] User ${userId} hit daily limit (${planLimit})`,
-                );
+                console.warn(`[chat-response] User ${userId} hit daily limit (${planLimit})`);
                 return errorResponse(
                     `Daily limit reached (${planLimit} requests/day on ${userPlan} plan). Upgrade for more.`,
                     429,
@@ -111,104 +151,39 @@ serve(async (req) => {
             }
         }
 
-        // ── Domain whitelist check ────────────────────────────────
-        const origin = req.headers.get("Origin");
-        if (origin) {
-            const { data: allowedDomains, error: domainError } =
-                await supabaseClient
-                    .from("bot_allowed_domains")
-                    .select("domain")
-                    .eq("bot_id", bot_id);
-
-            if (!domainError && allowedDomains && allowedDomains.length > 0) {
-                const isAllowed = allowedDomains.some(
-                    (d: { domain: string }) =>
-                        d.domain === "*" ||
-                        origin === d.domain ||
-                        origin.endsWith(d.domain),
-                );
-                if (!isAllowed) {
-                    console.warn(
-                        `[chat-response] Blocked origin: ${origin} for bot ${bot_id}`,
-                    );
-                    return errorResponse("Domain not allowed", 403);
-                }
-            }
-        }
-
-        // ── Fetch bot config (includes BYOK settings) ────────────
-        const { data: botConfig } = await supabaseClient
-            .from("bot_configs")
-            .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key")
-            .eq("bot_id", bot_id)
-            .single();
-
-        // ── BYOK: resolve user's API key if enabled ──────────────
+        // Resolve BYOK keys
         let chatUserKey: UserKey | undefined;
         let embedUserKey: UserKey | undefined;
 
-        if (botConfig?.use_own_key) {
+        if (botConfig?.use_own_key && userKeysResult.data?.length) {
             const chatProvider = botConfig.chat_provider ?? "gemini";
             const embedProvider = botConfig.embedding_provider ?? "gemini";
-
-            // Fetch user's stored keys for the configured providers
-            const providers = [...new Set([chatProvider, embedProvider])];
-            const { data: userKeys } = await supabaseAdmin
-                .from("user_api_keys")
-                .select("provider, encrypted_key")
-                .eq("user_id", userId)
-                .in("provider", providers);
-
-            if (userKeys?.length) {
-                const keyMap = Object.fromEntries(
-                    userKeys.map((k: { provider: string; encrypted_key: string }) => [k.provider, k.encrypted_key]),
-                );
-                if (keyMap[chatProvider]) {
-                    chatUserKey = { provider: chatProvider, key: keyMap[chatProvider] };
-                    console.log(`[chat-response] BYOK: using user's ${chatProvider} key for chat`);
-                }
-                if (keyMap[embedProvider]) {
-                    embedUserKey = { provider: embedProvider, key: keyMap[embedProvider] };
-                    console.log(`[chat-response] BYOK: using user's ${embedProvider} key for embed`);
-                }
+            const keyMap = Object.fromEntries(
+                userKeysResult.data.map((k: { provider: string; encrypted_key: string }) => [k.provider, k.encrypted_key]),
+            );
+            if (keyMap[chatProvider]) {
+                chatUserKey = { provider: chatProvider, key: keyMap[chatProvider] };
             }
-
-            if (!chatUserKey) {
-                console.warn(`[chat-response] BYOK enabled but no ${chatProvider} key found, using platform keys`);
+            if (keyMap[embedProvider]) {
+                embedUserKey = { provider: embedProvider, key: keyMap[embedProvider] };
             }
         }
 
-        // ── Generate query embedding for RAG ─────────────────────
+        // ── Phase 3: AI calls (sequential — each depends on previous) ─
+        // 3a. Generate query embedding
         let queryEmbedding: number[];
-        let embedModel = "unknown";
         try {
             const embedResult = await embedWithFallback(query, embedUserKey);
             queryEmbedding = embedResult.embedding;
-            embedModel = embedResult.model;
-            console.log(
-                `[chat-response] Embedding via ${embedResult.provider}:${embedResult.model}, dim=${embedResult.embedding.length}`,
-            );
+            console.log(`[chat-response] Embedding via ${embedResult.provider}:${embedResult.model}`);
         } catch (err) {
             if (err instanceof ProviderError && err.status === 429) {
-                return errorResponse(
-                    "Rate limit exceeded. Please try again later.",
-                    429,
-                );
+                return errorResponse("Rate limit exceeded. Please try again later.", 429);
             }
             throw err;
         }
 
-        // ── Debug: check how many embeddings exist for this bot ──
-        const { count: embeddingCount } = await supabaseAdmin
-            .from("embeddings")
-            .select("*", { count: "exact", head: true })
-            .in("document_id",
-                (await supabaseAdmin.from("documents").select("id").eq("bot_id", bot_id)).data?.map((d: { id: string }) => d.id) ?? []
-            );
-
-        console.log(`[chat-response] Bot ${bot_id} has ${embeddingCount ?? 0} embeddings in DB`);
-
-        // ── RAG: vector similarity search ─────────────────────────
+        // 3b. Vector similarity search
         const { data: chunks, error: matchError } = await supabaseAdmin.rpc(
             "match_documents",
             {
@@ -223,12 +198,10 @@ serve(async (req) => {
             console.error("[chat-response] Vector search error:", matchError);
         }
 
-        console.log(`[chat-response] RAG: ${chunks?.length ?? 0} chunks found, model=${embedModel}, dim=${queryEmbedding.length}, matchError=${matchError?.message ?? "none"}`);
-
         const contextText =
             chunks?.map((c: { content: string }) => c.content).join("\n---\n") ?? "";
 
-        // ── Build messages ────────────────────────────────────────
+        // 3c. Build messages + generate response
         const systemPrompt = [
             "You are a helpful AI assistant.",
             `Personality: ${botConfig?.personality ?? "professional"}.`,
@@ -245,26 +218,17 @@ serve(async (req) => {
             { role: "user", content: query },
         ];
 
-        // ── Generate response with fallback chain ─────────────────
         let chatResult;
         try {
             chatResult = await chatWithFallback(messages, chatUserKey);
-            console.log(
-                `[chat-response] Chat via ${chatResult.provider}:${chatResult.model}`,
-            );
+            console.log(`[chat-response] Chat via ${chatResult.provider}:${chatResult.model}`);
         } catch (err) {
             if (err instanceof ProviderError) {
                 if (err.status === 429) {
-                    return errorResponse(
-                        "Rate limit exceeded. Please try again later.",
-                        429,
-                    );
+                    return errorResponse("Rate limit exceeded. Please try again later.", 429);
                 }
                 if (err.status === 503) {
-                    return errorResponse(
-                        "AI service temporarily unavailable. Please try again in a minute.",
-                        503,
-                    );
+                    return errorResponse("AI service temporarily unavailable. Please try again in a minute.", 503);
                 }
             }
             throw err;
@@ -272,16 +236,10 @@ serve(async (req) => {
 
         const answer = chatResult.text;
 
-        // ── Log usage ─────────────────────────────────────────────
-        await supabaseAdmin.from("usage_logs").insert({
-            user_id: userId,
-            bot_id: bot_id,
-            request_type: "chat",
-            provider_used: chatResult.provider,
-        });
-
-        // ── Persist conversation history ──────────────────────────
+        // ── Phase 4: Fire-and-forget writes (don't block response) ─
         let convId = conversation_id;
+
+        // Create conversation if needed (must await for convId)
         if (!convId) {
             const { data: conv } = await supabaseClient
                 .from("conversations")
@@ -291,27 +249,24 @@ serve(async (req) => {
             convId = conv?.id;
         }
 
-        if (convId) {
-            await supabaseClient.from("messages").insert([
-                { conversation_id: convId, role: "user", content: query },
-                { conversation_id: convId, role: "assistant", content: answer },
-            ]);
-        }
+        // Fire-and-forget: log usage + persist messages
+        Promise.all([
+            supabaseAdmin.from("usage_logs").insert({
+                user_id: userId,
+                bot_id: bot_id,
+                request_type: "chat",
+                provider_used: chatResult.provider,
+            }),
+            convId
+                ? supabaseClient.from("messages").insert([
+                    { conversation_id: convId, role: "user", content: query },
+                    { conversation_id: convId, role: "assistant", content: answer },
+                ])
+                : Promise.resolve(),
+        ]).catch((err) => console.error("[chat-response] Background write error:", err));
 
         return new Response(
-            JSON.stringify({
-                answer,
-                conversation_id: convId,
-                _debug: {
-                    embedModel,
-                    embedDim: queryEmbedding.length,
-                    embeddingsInDb: embeddingCount ?? 0,
-                    chunksFound: chunks?.length ?? 0,
-                    matchError: matchError?.message ?? null,
-                    chatProvider: chatResult.provider,
-                    chatModel: chatResult.model,
-                },
-            }),
+            JSON.stringify({ answer, conversation_id: convId }),
             {
                 headers: { ...corsHeaders, "Content-Type": "application/json" },
                 status: 200,

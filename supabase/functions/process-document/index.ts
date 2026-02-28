@@ -157,11 +157,9 @@ serve(async (req) => {
         console.log(`[process-document] Embedding ${chunks.length} chunks individually...`);
         let processed = 0;
         const insertErrors: string[] = [];
-        let embedDim = 0;
         for (let i = 0; i < chunks.length; i++) {
             const embedResult = await embedWithFallback(chunks[i]);
-            embedDim = embedResult.embedding.length;
-            console.log(`[process-document] Chunk ${i + 1}/${chunks.length} embedded via ${embedResult.provider}, dim=${embedDim}`);
+            console.log(`[process-document] Chunk ${i + 1}/${chunks.length} embedded via ${embedResult.provider}`);
 
             const { error } = await supabaseAdmin.from("embeddings").insert({
                 document_id,
@@ -195,8 +193,6 @@ serve(async (req) => {
             message: processed > 0 ? "Processing complete" : "Processing failed — no embeddings stored",
             chunks_total: chunks.length,
             chunks_processed: processed,
-            embed_dim: embedDim,
-            insert_errors: insertErrors.slice(0, 3),
         });
     } catch (error) {
         console.error("[process-document] Fatal error:", error);

@@ -89,11 +89,6 @@ export function ChatWidget({
 
       const data = await res.json();
 
-      // Debug: log RAG pipeline info
-      if (data._debug) {
-        console.log('[ChatWidget] RAG debug:', data._debug);
-      }
-
       if (data.conversation_id && !conversationId) {
         setConversationId(data.conversation_id);
       }
