@@ -10,6 +10,77 @@ import { useDashboardTour } from '@/hooks/useDashboardTour';
 import { Bot, FileText, MessageSquare, Plus, Users } from 'lucide-react';
 import { useState } from 'react';
 import Joyride from 'react-joyride';
+import type { TooltipRenderProps } from 'react-joyride';
+
+function TourTooltip({
+  continuous,
+  index,
+  step,
+  size,
+  backProps,
+  closeProps,
+  primaryProps,
+  skipProps,
+  isLastStep,
+}: TooltipRenderProps) {
+  return (
+    <div className="w-[300px] rounded-xl border border-border bg-card p-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+      {/* Progress dots */}
+      <div className="flex items-center gap-1.5 mb-3">
+        {Array.from({ length: size }, (_, i) => (
+          <div
+            key={i}
+            className={`h-1.5 rounded-full transition-all duration-300 ${
+              i <= index ? 'w-4 bg-primary' : 'w-1.5 bg-muted'
+            }`}
+          />
+        ))}
+      </div>
+
+      {/* Content */}
+      {step.title && (
+        <h3 className="text-sm font-semibold text-foreground mb-1">{step.title}</h3>
+      )}
+      <p className="text-xs text-muted-foreground leading-relaxed">{step.content}</p>
+
+      {/* Actions */}
+      <div className="flex items-center justify-between mt-4">
+        <button
+          {...skipProps}
+          className="text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+        >
+          Skip tour
+        </button>
+        <div className="flex items-center gap-2">
+          {index > 0 && (
+            <button
+              {...backProps}
+              className="rounded-lg px-3 py-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            >
+              Back
+            </button>
+          )}
+          {continuous && (
+            <button
+              {...primaryProps}
+              className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              {isLastStep ? 'Done' : 'Next'}
+            </button>
+          )}
+          {!continuous && (
+            <button
+              {...closeProps}
+              className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              Got it
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // Helper function to calculate bot creation trend
 function calculateBotTrend(bots: BotType[]) {
@@ -83,13 +154,17 @@ export default function Dashboard() {
         callback={tourCallback}
         continuous
         showSkipButton
-        showProgress
         scrollToFirstStep
         disableOverlayClose
+        tooltipComponent={TourTooltip}
+        floaterProps={{ disableAnimation: true }}
         styles={{
           options: {
-            primaryColor: 'hsl(262.1, 83.3%, 57.8%)',
             zIndex: 10000,
+            overlayColor: 'rgba(0, 0, 0, 0.4)',
+          },
+          spotlight: {
+            borderRadius: 12,
           },
         }}
       />
