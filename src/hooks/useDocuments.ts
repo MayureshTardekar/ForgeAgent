@@ -141,6 +141,43 @@ export function useUploadDocument() {
     });
 }
 
+// Scrape a URL and auto-train the bot
+export function useScrapeUrl() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async ({ botId, url }: { botId: string; url: string }) => {
+            const { data: { session } } = await supabase.auth.getSession();
+            const baseUrl = (supabase as any).supabaseUrl as string;
+            const apiKey = (supabase as any).supabaseKey as string;
+
+            const res = await fetch(`${baseUrl}/functions/v1/scrape-url`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${session?.access_token}`,
+                    'apikey': apiKey,
+                },
+                body: JSON.stringify({ bot_id: botId, url }),
+            });
+
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                throw new Error((body as any)?.error || `Failed to scrape URL (HTTP ${res.status})`);
+            }
+
+            return res.json();
+        },
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: ['documents', variables.botId] });
+            toast.success('URL scraped and processed!');
+        },
+        onError: (error: Error) => {
+            toast.error(`URL scraping failed: ${error.message}`);
+        },
+    });
+}
+
 // Delete a document
 export function useDeleteDocument() {
     const queryClient = useQueryClient();

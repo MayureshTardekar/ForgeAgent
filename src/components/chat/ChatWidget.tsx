@@ -67,7 +67,6 @@ export function ChatWidget({
     setIsTyping(true);
 
     try {
-      // Direct fetch bypasses supabase.functions.invoke issues
       const { data: { session } } = await supabase.auth.getSession();
       const baseUrl = (supabase as any).supabaseUrl as string;
       const apiKey = (supabase as any).supabaseKey as string;
@@ -79,7 +78,12 @@ export function ChatWidget({
           'Authorization': `Bearer ${session?.access_token}`,
           'apikey': apiKey,
         },
-        body: JSON.stringify({ bot_id: botId, query: content, conversation_id: conversationId }),
+        body: JSON.stringify({
+          bot_id: botId,
+          query: content,
+          conversation_id: conversationId,
+          stream: true,
+        }),
       });
 
       if (!res.ok) {
@@ -87,6 +91,58 @@ export function ChatWidget({
         throw new Error((body as any)?.error || res.statusText);
       }
 
+      const contentType = res.headers.get('Content-Type') || '';
+
+      // ── Streaming SSE response ──
+      if (contentType.includes('text/event-stream') && res.body) {
+        const assistantId = (Date.now() + 1).toString();
+        // Add empty assistant message that will be filled token-by-token
+        setMessages((prev) => [
+          ...prev,
+          { id: assistantId, role: 'assistant', content: '', timestamp: new Date().toISOString() },
+        ]);
+        setIsTyping(false);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          // Keep the last potentially incomplete line in the buffer
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            try {
+              const payload = JSON.parse(line.slice(6));
+
+              if (payload.token) {
+                setMessages((prev) =>
+                  prev.map((msg) =>
+                    msg.id === assistantId
+                      ? { ...msg, content: msg.content + payload.token }
+                      : msg,
+                  ),
+                );
+              }
+
+              if (payload.done && payload.conversation_id && !conversationId) {
+                setConversationId(payload.conversation_id);
+              }
+            } catch {
+              // skip malformed SSE lines
+            }
+          }
+        }
+        return; // streaming done
+      }
+
+      // ── Fallback: non-streaming JSON response ──
       const data = await res.json();
 
       if (data.conversation_id && !conversationId) {

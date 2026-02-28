@@ -9,9 +9,11 @@ import BotPreview from '@/pages/dashboard/BotPreview';
 import Bots from '@/pages/dashboard/Bots';
 import BotSettings from '@/pages/dashboard/BotSettings';
 import Documents from '@/pages/dashboard/Documents';
+import Conversations from '@/pages/dashboard/Conversations';
 import Handoffs from '@/pages/dashboard/Handoffs';
 import Settings from '@/pages/dashboard/Settings';
 import Index from '@/pages/Index';
+import Embed from '@/pages/Embed';
 import NotFound from '@/pages/NotFound';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
@@ -45,10 +47,12 @@ function App() {
                 <Route path="documents" element={<Documents />} />
                 
                 {/* Additional pages */}
+                <Route path="conversations" element={<Conversations />} />
                 <Route path="analytics" element={<Analytics />} />
                 <Route path="handoffs" element={<Handoffs />} />
                 <Route path="settings" element={<Settings />} />
               </Route>
+              <Route path="/embed/:botId" element={<Embed />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </BrowserRouter>

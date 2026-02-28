@@ -125,6 +125,82 @@ async function geminiChat(
     return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
 }
 
+// Streaming version — returns a ReadableStream of text chunks
+async function geminiChatStream(
+    messages: ChatMessage[],
+    apiKey: string,
+): Promise<{ stream: ReadableStream<string>; provider: string; model: string }> {
+    const systemMessage = messages.find((m) => m.role === "system");
+    const conversationMessages = messages.filter((m) => m.role !== "system");
+
+    const requestBody: Record<string, unknown> = {
+        contents: conversationMessages.map((m) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content }],
+        })),
+        generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 1024,
+        },
+    };
+
+    if (systemMessage) {
+        requestBody.systemInstruction = {
+            parts: [{ text: systemMessage.content }],
+        };
+    }
+
+    const url =
+        `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:streamGenerateContent?alt=sse&key=${apiKey}`;
+    const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+    });
+
+    if (!response.ok) {
+        const body = await response.text();
+        throw new ProviderError(
+            `Gemini stream failed: ${response.status} ${body}`,
+            "gemini",
+            response.status,
+        );
+    }
+
+    // Transform Gemini SSE into a stream of plain text chunks
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+
+    const stream = new ReadableStream<string>({
+        async pull(controller) {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) {
+                    controller.close();
+                    return;
+                }
+                const text = decoder.decode(value, { stream: true });
+                // Gemini SSE sends "data: {...}\n\n" lines
+                for (const line of text.split("\n")) {
+                    if (!line.startsWith("data: ")) continue;
+                    try {
+                        const json = JSON.parse(line.slice(6));
+                        const chunk = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+                        if (chunk) controller.enqueue(chunk);
+                    } catch {
+                        // skip malformed lines
+                    }
+                }
+            }
+        },
+        cancel() {
+            reader.cancel();
+        },
+    });
+
+    return { stream, provider: "gemini", model: GEMINI_CHAT_MODEL };
+}
+
 // ─── Dynamic Embed Model Discovery ──────────────────────────
 
 let _cachedEmbedModel: string | null = null;
@@ -392,6 +468,58 @@ export async function chatWithFallback(
         "none",
         503,
     );
+}
+
+// ─── Public API — chatStreamWithFallback ─────────────────────
+
+/**
+ * Streaming version of chatWithFallback.
+ * Only Gemini supports streaming; falls back to non-streaming for Groq.
+ */
+export async function chatStreamWithFallback(
+    messages: ChatMessage[],
+    userKey?: UserKey,
+): Promise<{ stream: ReadableStream<string>; provider: string; model: string }> {
+    const errors: string[] = [];
+
+    // BYOK Gemini streaming
+    if (userKey?.key && userKey.provider !== "groq") {
+        try {
+            return await geminiChatStream(messages, userKey.key);
+        } catch (err) {
+            errors.push(`BYOK: ${(err as ProviderError).message}`);
+        }
+    }
+
+    // Gemini pool streaming
+    try {
+        const geminiKeys = loadGeminiKeyPool();
+        const key = pickRoundRobinKey(geminiKeys);
+        return await geminiChatStream(messages, key);
+    } catch (err) {
+        const e = err as ProviderError;
+        errors.push(`Gemini: ${e.message}`);
+        if (e.status !== 429) throw err;
+    }
+
+    // Groq fallback — wrap non-streaming response as single-chunk stream
+    const groqKey = Deno.env.get("GROQ_KEY_1");
+    if (groqKey) {
+        try {
+            const result = await withRetry(() => groqChat(messages, groqKey), "Groq-stream-fallback");
+            const stream = new ReadableStream<string>({
+                start(controller) {
+                    controller.enqueue(result.text);
+                    controller.close();
+                },
+            });
+            return { stream, provider: result.provider, model: result.model };
+        } catch (err) {
+            errors.push(`Groq: ${(err as ProviderError).message}`);
+        }
+    }
+
+    throw new ProviderError(`All stream providers exhausted: ${errors.join(" | ")}`, "none", 503);
 }
 
 // ─── Public API — embedWithFallback ──────────────────────────

@@ -1,9 +1,10 @@
 import {
-  LayoutDashboard, 
-  Bot, 
-  BarChart3, 
-  FileText, 
-  Users, 
+  LayoutDashboard,
+  Bot,
+  BarChart3,
+  FileText,
+  MessageSquare,
+  Users,
   Settings,
   ChevronLeft,
   ChevronRight
@@ -51,6 +52,9 @@ export function DashboardSidebar({ collapsed, onToggle }: DashboardSidebarProps)
         </NavLink>
         <NavLink to="/dashboard/bots" icon={Bot} collapsed={collapsed}>
           My Bots
+        </NavLink>
+        <NavLink to="/dashboard/conversations" icon={MessageSquare} collapsed={collapsed}>
+          Conversations
         </NavLink>
         <NavLink to="/dashboard/analytics" icon={BarChart3} collapsed={collapsed}>
           Analytics
