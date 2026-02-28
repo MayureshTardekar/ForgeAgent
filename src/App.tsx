@@ -1,5 +1,6 @@
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { useThemePreset } from '@/hooks/useThemePreset';
 import Auth from '@/pages/Auth';
 import Dashboard from '@/pages/Dashboard';
 import Analytics from '@/pages/dashboard/Analytics';
@@ -19,10 +20,17 @@ import { Toaster } from 'sonner';
 
 const queryClient = new QueryClient();
 
+// Keeps the saved theme preset applied globally across all pages
+function ThemePresetApplier({ children }: { children: React.ReactNode }) {
+  useThemePreset();
+  return <>{children}</>;
+}
+
 function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+        <ThemePresetApplier>
         <QueryClientProvider client={queryClient}>
           <BrowserRouter>
             <Routes>
@@ -46,6 +54,7 @@ function App() {
           </BrowserRouter>
           <Toaster position="top-right" richColors />
         </QueryClientProvider>
+        </ThemePresetApplier>
       </ThemeProvider>
     </ErrorBoundary>
   );
