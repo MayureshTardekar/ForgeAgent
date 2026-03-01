@@ -3,7 +3,8 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { useAnalytics } from '@/hooks/useAnalytics';
-import { BarChart3, FileText, Loader2, MessageSquare, TrendingUp, Users, Zap } from 'lucide-react';
+import { useKnowledgeGaps } from '@/hooks/useKnowledgeGaps';
+import { AlertTriangle, BarChart3, FileText, HelpCircle, Loader2, MessageSquare, TrendingUp, Users, Zap } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -34,6 +35,7 @@ const CHART_STYLE = {
 
 export default function Analytics() {
   const { data, isLoading } = useAnalytics();
+  const { data: gapData } = useKnowledgeGaps();
 
   if (isLoading) {
     return (
@@ -290,6 +292,64 @@ export default function Analytics() {
           ) : (
             <div className="flex items-center justify-center h-32 text-muted-foreground">
               No bot activity yet. Create a bot and start conversations to see analytics.
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Knowledge Gaps */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <HelpCircle className="h-4 w-4 text-orange-500" />
+            Knowledge Gaps
+          </CardTitle>
+          <CardDescription>
+            Questions your bots couldn't answer — add docs to fill these gaps
+          </CardDescription>
+          {gapData && gapData.stats.total > 0 && (
+            <div className="flex gap-3 mt-2">
+              <Badge variant="destructive" className="text-xs">
+                <AlertTriangle className="h-3 w-3 mr-1" />
+                {gapData.stats.unanswered} unanswered
+              </Badge>
+              <Badge variant="secondary" className="text-xs">
+                {gapData.stats.low} low confidence
+              </Badge>
+            </div>
+          )}
+        </CardHeader>
+        <CardContent>
+          {gapData && gapData.gaps.length > 0 ? (
+            <div className="space-y-3 max-h-[400px] overflow-y-auto">
+              {gapData.gaps.map((gap) => (
+                <div
+                  key={gap.id}
+                  className="flex items-start justify-between p-3 rounded-lg border bg-muted/30"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium truncate">{gap.content}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <Badge
+                        variant={gap.confidence === 'unanswered' ? 'destructive' : 'secondary'}
+                        className="text-[10px] h-4"
+                      >
+                        {gap.confidence}
+                      </Badge>
+                      <span className="text-xs text-muted-foreground">{gap.bot_name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {new Date(gap.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center h-32 text-muted-foreground">
+              <HelpCircle className="h-8 w-8 mb-2 opacity-30" />
+              <p className="text-sm">No knowledge gaps detected yet.</p>
+              <p className="text-xs mt-1">Gaps appear when your bot can't answer a question.</p>
             </div>
           )}
         </CardContent>
