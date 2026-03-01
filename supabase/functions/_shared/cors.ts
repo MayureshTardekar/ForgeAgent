@@ -19,7 +19,7 @@ export function getCorsHeaders(request?: Request): Record<string, string> {
   };
 }
 
-// Static export for backward compatibility
+/** @deprecated Use getCorsHeaders(req) instead for proper origin validation */
 export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',

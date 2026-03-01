@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
-import { corsHeaders } from "../_shared/cors.ts"
+import { getCorsHeaders } from "../_shared/cors.ts"
 import { sanitizeError, errorResponse } from "../_shared/error-handler.ts"
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -9,8 +9,10 @@ const ALLOWED_TEMPLATES = ["customer_support", "knowledge_base", "sales", "onboa
 const ALLOWED_PERSONALITIES = ["professional", "friendly", "casual", "formal"];
 
 serve(async (req) => {
+    const cors = getCorsHeaders(req);
+
     if (req.method === 'OPTIONS') {
-        return new Response('ok', { headers: corsHeaders })
+        return new Response('ok', { headers: cors })
     }
 
     try {
@@ -22,26 +24,26 @@ serve(async (req) => {
 
         const { data: { user } } = await supabaseClient.auth.getUser()
         if (!user) {
-            return errorResponse("Authentication required", 401, corsHeaders)
+            return errorResponse("Authentication required", 401, cors)
         }
 
         const { name, template_type, personality } = await req.json()
 
         // Input validation
         if (!name || typeof name !== "string" || name.trim().length === 0) {
-            return errorResponse("Bot name is required", 400, corsHeaders)
+            return errorResponse("Bot name is required", 400, cors)
         }
         if (name.length > MAX_NAME_LENGTH) {
-            return errorResponse(`Bot name too long (max ${MAX_NAME_LENGTH} characters)`, 400, corsHeaders)
+            return errorResponse(`Bot name too long (max ${MAX_NAME_LENGTH} characters)`, 400, cors)
         }
         if (!template_type || typeof template_type !== "string") {
-            return errorResponse("Template type is required", 400, corsHeaders)
+            return errorResponse("Template type is required", 400, cors)
         }
         if (!ALLOWED_TEMPLATES.includes(template_type)) {
-            return errorResponse("Invalid template type", 400, corsHeaders)
+            return errorResponse("Invalid template type", 400, cors)
         }
         if (personality && !ALLOWED_PERSONALITIES.includes(personality)) {
-            return errorResponse("Invalid personality type", 400, corsHeaders)
+            return errorResponse("Invalid personality type", 400, cors)
         }
 
         const sanitizedName = name.trim();
@@ -72,11 +74,11 @@ serve(async (req) => {
 
         return new Response(
             JSON.stringify(bot),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+            { headers: { ...cors, 'Content-Type': 'application/json' }, status: 200 }
         )
 
     } catch (error) {
         const { message, status } = sanitizeError(error, "create-bot")
-        return errorResponse(message, status, corsHeaders)
+        return errorResponse(message, status, cors)
     }
 })

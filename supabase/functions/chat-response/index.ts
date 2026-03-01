@@ -220,16 +220,34 @@ serve(async (req) => {
             }
         }
 
-        // Resolve BYOK keys
+        // Resolve BYOK keys (decrypt from DB)
         let chatUserKey: UserKey | undefined;
         let embedUserKey: UserKey | undefined;
 
         if (botConfig?.use_own_key && userKeysResult.data?.length) {
             const chatProvider = botConfig.chat_provider ?? "gemini";
             const embedProvider = botConfig.embedding_provider ?? "gemini";
-            const keyMap = Object.fromEntries(
-                userKeysResult.data.map((k: { provider: string; encrypted_key: string }) => [k.provider, k.encrypted_key]),
-            );
+
+            const keyMap: Record<string, string> = {};
+            for (const k of userKeysResult.data as { provider: string; encrypted_key: string }[]) {
+                try {
+                    const { data: decrypted, error: decryptErr } = await supabaseAdmin.rpc(
+                        'decrypt_api_key',
+                        { encrypted_key_val: k.encrypted_key }
+                    );
+                    if (!decryptErr && decrypted) {
+                        keyMap[k.provider] = decrypted;
+                    } else {
+                        console.warn(`[chat-response] Failed to decrypt key for ${k.provider}:`, decryptErr?.message);
+                        // Fallback: use raw value (may be unencrypted legacy key)
+                        keyMap[k.provider] = k.encrypted_key;
+                    }
+                } catch {
+                    // Decryption not available — use raw value
+                    keyMap[k.provider] = k.encrypted_key;
+                }
+            }
+
             if (keyMap[chatProvider]) {
                 chatUserKey = { provider: chatProvider, key: keyMap[chatProvider] };
             }

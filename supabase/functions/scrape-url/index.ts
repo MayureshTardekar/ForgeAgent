@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0";
 import { embedWithFallback } from "../_shared/ai-providers.ts";
-import { corsHeaders } from "../_shared/cors.ts";
+import { getCorsHeaders } from "../_shared/cors.ts";
 
 // ─── Constants ───────────────────────────────────────────────
 
@@ -15,9 +15,11 @@ const FETCH_TIMEOUT_MS = 15_000;
 
 // ─── Helpers ─────────────────────────────────────────────────
 
+// corsJson is set per-request below after cors is computed
+let _cors: Record<string, string> = {};
 function corsJson(body: Record<string, unknown>, status = 200) {
     return new Response(JSON.stringify(body), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ..._cors, "Content-Type": "application/json" },
         status,
     });
 }
@@ -71,8 +73,10 @@ function htmlToText(html: string): string {
 // ─── Handler ─────────────────────────────────────────────────
 
 serve(async (req) => {
+    _cors = getCorsHeaders(req);
+
     if (req.method === "OPTIONS") {
-        return new Response("ok", { headers: corsHeaders });
+        return new Response("ok", { headers: _cors });
     }
 
     let document_id: string | undefined;
@@ -99,6 +103,19 @@ serve(async (req) => {
         if (!bot_id || !UUID_REGEX.test(bot_id)) {
             return corsJson({ error: "Invalid bot_id" }, 400);
         }
+
+        // Verify bot belongs to authenticated user
+        const { data: botOwner, error: botOwnerError } = await supabaseClient
+            .from('bots')
+            .select('id')
+            .eq('id', bot_id)
+            .eq('user_id', user.id)
+            .single();
+
+        if (botOwnerError || !botOwner) {
+            return corsJson({ error: "Bot not found or access denied" }, 403);
+        }
+
         if (!url || typeof url !== "string") {
             return corsJson({ error: "URL is required" }, 400);
         }

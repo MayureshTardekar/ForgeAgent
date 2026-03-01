@@ -81,9 +81,11 @@ export function useUploadDocument() {
                 throw new Error(`Document limit reached. Maximum ${MAX_DOCS_PER_BOT} documents per bot.`);
             }
 
-            // Upload file to storage
+            // Upload file to storage (path: {user_id}/{bot_id}/{uuid}.{ext})
+            const { data: { user: currentUser } } = await supabase.auth.getUser();
+            if (!currentUser) throw new Error('Not authenticated');
             const fileExt = file.name.split('.').pop();
-            const filePath = `${botId}/${crypto.randomUUID()}.${fileExt}`;
+            const filePath = `${currentUser.id}/${botId}/${crypto.randomUUID()}.${fileExt}`;
 
             const { error: uploadError } = await supabase.storage
                 .from('bot-documents')

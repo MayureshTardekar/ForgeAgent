@@ -1,13 +1,15 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
-import { corsHeaders } from "../_shared/cors.ts"
+import { getCorsHeaders } from "../_shared/cors.ts"
 import { sanitizeError, errorResponse } from "../_shared/error-handler.ts"
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 serve(async (req) => {
+    const cors = getCorsHeaders(req);
+
     if (req.method === 'OPTIONS') {
-        return new Response('ok', { headers: corsHeaders })
+        return new Response('ok', { headers: cors })
     }
 
     try {
@@ -19,13 +21,13 @@ serve(async (req) => {
 
         const { data: { user } } = await supabaseClient.auth.getUser()
         if (!user) {
-            return errorResponse("Authentication required", 401, corsHeaders)
+            return errorResponse("Authentication required", 401, cors)
         }
 
         const { id } = await req.json()
 
         if (!id || !UUID_REGEX.test(id)) {
-            return errorResponse("Invalid bot ID format", 400, corsHeaders)
+            return errorResponse("Invalid bot ID format", 400, cors)
         }
 
         const { error } = await supabaseClient
@@ -38,11 +40,11 @@ serve(async (req) => {
 
         return new Response(
             JSON.stringify({ message: 'Bot deleted' }),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+            { headers: { ...cors, 'Content-Type': 'application/json' }, status: 200 }
         )
 
     } catch (error) {
         const { message, status } = sanitizeError(error, "delete-bot")
-        return errorResponse(message, status, corsHeaders)
+        return errorResponse(message, status, cors)
     }
 })

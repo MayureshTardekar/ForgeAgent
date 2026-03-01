@@ -7,7 +7,7 @@ import {
     getGeminiKeyByIndex,
     ProviderError,
 } from "../_shared/ai-providers.ts";
-import { corsHeaders } from "../_shared/cors.ts";
+import { getCorsHeaders } from "../_shared/cors.ts";
 
 // ─── Constants ───────────────────────────────────────────────
 
@@ -19,9 +19,10 @@ const MAX_CHUNKS = 50;
 
 // ─── Helpers ─────────────────────────────────────────────────
 
+let _cors: Record<string, string> = {};
 function corsJson(body: Record<string, unknown>, status = 200) {
     return new Response(JSON.stringify(body), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ..._cors, "Content-Type": "application/json" },
         status,
     });
 }
@@ -47,21 +48,33 @@ function chunkText(
 // ─── Handler ─────────────────────────────────────────────────
 
 serve(async (req) => {
+    _cors = getCorsHeaders(req);
+
     // CORS preflight
     if (req.method === "OPTIONS") {
-        return new Response("ok", { headers: corsHeaders });
+        return new Response("ok", { headers: _cors });
     }
 
     // EVERYTHING inside one try/catch so CORS headers are always returned
     let document_id: string | undefined;
 
     try {
-        // Use admin client for all DB/storage ops (bypasses RLS)
-        // Auth is already validated by the caller (useDocuments.ts)
-        const supabaseAdmin = createClient(
-            Deno.env.get("SUPABASE_URL") ?? "",
-            Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-        );
+        const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+        const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+
+        // Admin client for DB/storage ops (bypasses RLS)
+        const supabaseAdmin = createClient(supabaseUrl, serviceKey);
+
+        // Auth client to validate caller
+        const supabaseClient = createClient(supabaseUrl, anonKey, {
+            global: { headers: { Authorization: req.headers.get("Authorization")! } },
+        });
+
+        const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
+        if (authError || !user) {
+            return corsJson({ error: "Unauthorized" }, 401);
+        }
 
         ({ document_id } = await req.json());
 
@@ -69,14 +82,19 @@ serve(async (req) => {
             return corsJson({ error: "Invalid document ID" }, 400);
         }
 
+        // Fetch document and verify ownership: document → bot → user
         const { data: doc, error: docError } = await supabaseAdmin
             .from("documents")
-            .select("*")
+            .select("*, bots!inner(user_id)")
             .eq("id", document_id)
             .single();
 
         if (docError || !doc) {
             return corsJson({ error: "Document not found" }, 404);
+        }
+
+        if ((doc as any).bots?.user_id !== user.id) {
+            return corsJson({ error: "Access denied" }, 403);
         }
 
         await supabaseAdmin
