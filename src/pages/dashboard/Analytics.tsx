@@ -1,17 +1,32 @@
 import { StatsCard } from '@/components/dashboard/StatsCard';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { useAnalytics } from '@/hooks/useAnalytics';
+import { exportAnalyticsCSV, useAnalytics, type DateRange } from '@/hooks/useAnalytics';
 import { useKnowledgeGaps } from '@/hooks/useKnowledgeGaps';
-import { AlertTriangle, BarChart3, FileText, HelpCircle, Loader2, MessageSquare, TrendingUp, Users, Zap } from 'lucide-react';
 import {
+  AlertTriangle,
+  BarChart3,
+  Calendar,
+  Download,
+  FileText,
+  HelpCircle,
+  Loader2,
+  MessageSquare,
+  SmilePlus,
+  TrendingUp,
+  Users,
+  Zap,
+} from 'lucide-react';
+import { useState } from 'react';
+import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
-  Line,
-  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -21,20 +36,30 @@ import {
 } from 'recharts';
 
 const PROVIDER_COLORS: Record<string, string> = {
-  gemini: 'hsl(var(--primary))',
-  groq: 'hsl(var(--chart-2, 160 60% 45%))',
-  openai: 'hsl(var(--chart-3, 30 80% 55%))',
-  claude: 'hsl(var(--chart-4, 280 65% 60%))',
+  gemini: '#6366f1',
+  groq: '#22c55e',
+  openai: '#f59e0b',
+  claude: '#a855f7',
 };
 
 const CHART_STYLE = {
   backgroundColor: 'hsl(var(--background))',
   border: '1px solid hsl(var(--border))',
   borderRadius: '8px',
+  padding: '8px 12px',
+  fontSize: '13px',
 };
 
+const DATE_OPTIONS: { label: string; value: DateRange }[] = [
+  { label: '7 days', value: 7 },
+  { label: '30 days', value: 30 },
+  { label: '90 days', value: 90 },
+  { label: 'All time', value: 0 },
+];
+
 export default function Analytics() {
-  const { data, isLoading } = useAnalytics();
+  const [dateRange, setDateRange] = useState<DateRange>(7);
+  const { data, isLoading } = useAnalytics(dateRange);
   const { data: gapData } = useKnowledgeGaps();
 
   if (isLoading) {
@@ -50,79 +75,127 @@ export default function Analytics() {
     totalMessages: 0,
     avgMessagesPerConversation: 0,
     pendingHandoffs: 0,
+    satisfactionRate: 0,
     conversationsByDay: [],
+    messagesByDay: [],
     messagesByBot: [],
     topBots: [],
     providerBreakdown: [],
     documentStats: [],
+    hourlyActivity: [],
   };
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold">Analytics</h1>
-        <p className="text-muted-foreground">
-          Monitor your chatbot performance, usage, and documents
-        </p>
+    <div className="space-y-6">
+      {/* Header with date range + export */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">Analytics</h1>
+          <p className="text-muted-foreground">
+            Monitor your chatbot performance and usage
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {/* Date Range Selector */}
+          <div className="flex items-center bg-muted rounded-lg p-1 gap-0.5">
+            <Calendar className="h-3.5 w-3.5 text-muted-foreground ml-2 mr-1" />
+            {DATE_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                onClick={() => setDateRange(opt.value)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
+                  dateRange === opt.value
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {/* Export CSV */}
+          {data && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => exportAnalyticsCSV(data)}
+            >
+              <Download className="h-3.5 w-3.5 mr-1.5" />
+              Export
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Stats Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatsCard
-          title="Total Conversations"
-          value={stats.totalConversations}
+          title="Conversations"
+          value={stats.totalConversations.toLocaleString()}
           icon={MessageSquare}
-          description="All time"
+          description={dateRange > 0 ? `Last ${dateRange} days` : 'All time'}
         />
         <StatsCard
-          title="Total Messages"
-          value={stats.totalMessages}
+          title="Messages"
+          value={stats.totalMessages.toLocaleString()}
           icon={BarChart3}
           description="Across all bots"
         />
         <StatsCard
-          title="Avg Messages/Chat"
+          title="Avg/Chat"
           value={stats.avgMessagesPerConversation}
           icon={TrendingUp}
-          description="Per conversation"
+          description="Messages per chat"
         />
         <StatsCard
-          title="Pending Handoffs"
+          title="Satisfaction"
+          value={`${stats.satisfactionRate}%`}
+          icon={SmilePlus}
+          description="High confidence answers"
+        />
+        <StatsCard
+          title="Handoffs"
           value={stats.pendingHandoffs}
           icon={Users}
           description="Awaiting response"
         />
       </div>
 
-      {/* Charts Row 1 */}
+      {/* Charts Row 1: Conversations + Messages trends */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Conversations Over Time */}
+        {/* Conversations Area Chart */}
         <Card>
-          <CardHeader>
-            <CardTitle>Conversations Over Time</CardTitle>
-            <CardDescription>Last 7 days activity</CardDescription>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Conversations Over Time</CardTitle>
+            <CardDescription>Daily new conversations</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-[300px]">
-              {stats.conversationsByDay.length > 0 ? (
+            <div className="h-[280px]">
+              {stats.conversationsByDay.some((d) => d.count > 0) ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={stats.conversationsByDay}>
+                  <AreaChart data={stats.conversationsByDay}>
+                    <defs>
+                      <linearGradient id="convGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                    <XAxis dataKey="date" className="text-xs fill-muted-foreground" />
-                    <YAxis className="text-xs fill-muted-foreground" />
+                    <XAxis dataKey="date" className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} />
+                    <YAxis className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} />
                     <Tooltip contentStyle={CHART_STYLE} />
-                    <Line
+                    <Area
                       type="monotone"
                       dataKey="count"
-                      stroke="hsl(var(--primary))"
+                      stroke="#6366f1"
                       strokeWidth={2}
-                      dot={{ fill: 'hsl(var(--primary))' }}
+                      fill="url(#convGradient)"
+                      name="Conversations"
                     />
-                  </LineChart>
+                  </AreaChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="flex items-center justify-center h-full text-muted-foreground">
+                <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
                   No conversation data yet
                 </div>
               )}
@@ -130,31 +203,39 @@ export default function Analytics() {
           </CardContent>
         </Card>
 
-        {/* Messages by Bot */}
+        {/* Messages Area Chart */}
         <Card>
-          <CardHeader>
-            <CardTitle>Messages by Bot</CardTitle>
-            <CardDescription>Top 5 most active bots</CardDescription>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Messages Over Time</CardTitle>
+            <CardDescription>Daily message volume</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-[300px]">
-              {stats.messagesByBot.length > 0 ? (
+            <div className="h-[280px]">
+              {stats.messagesByDay.some((d) => d.count > 0) ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={stats.messagesByBot} layout="vertical">
+                  <AreaChart data={stats.messagesByDay}>
+                    <defs>
+                      <linearGradient id="msgGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#22c55e" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                    <XAxis type="number" className="text-xs fill-muted-foreground" />
-                    <YAxis
-                      dataKey="botName"
-                      type="category"
-                      width={100}
-                      className="text-xs fill-muted-foreground"
-                    />
+                    <XAxis dataKey="date" className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} />
+                    <YAxis className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} />
                     <Tooltip contentStyle={CHART_STYLE} />
-                    <Bar dataKey="messages" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
-                  </BarChart>
+                    <Area
+                      type="monotone"
+                      dataKey="count"
+                      stroke="#22c55e"
+                      strokeWidth={2}
+                      fill="url(#msgGradient)"
+                      name="Messages"
+                    />
+                  </AreaChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="flex items-center justify-center h-full text-muted-foreground">
+                <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
                   No message data yet
                 </div>
               )}
@@ -163,22 +244,108 @@ export default function Analytics() {
         </Card>
       </div>
 
-      {/* Charts Row 2: Provider Breakdown + Document Stats */}
+      {/* Charts Row 2: Messages by Bot + Hourly Activity */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Messages by Bot */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Messages by Bot</CardTitle>
+            <CardDescription>Top 5 most active bots</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[280px]">
+              {stats.messagesByBot.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={stats.messagesByBot} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                    <XAxis type="number" className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} />
+                    <YAxis
+                      dataKey="botName"
+                      type="category"
+                      width={100}
+                      className="text-xs fill-muted-foreground"
+                      tick={{ fontSize: 11 }}
+                    />
+                    <Tooltip contentStyle={CHART_STYLE} />
+                    <Bar dataKey="messages" radius={[0, 6, 6, 0]}>
+                      {stats.messagesByBot.map((_, index) => (
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={['#6366f1', '#8b5cf6', '#a78bfa', '#c4b5fd', '#ddd6fe'][index] || '#6366f1'}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+                  No message data yet
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Hourly Activity */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Peak Hours</CardTitle>
+            <CardDescription>Message activity by hour of day</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[280px]">
+              {stats.hourlyActivity.some((h) => h.count > 0) ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={stats.hourlyActivity}>
+                    <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                    <XAxis
+                      dataKey="hour"
+                      className="text-xs fill-muted-foreground"
+                      tick={{ fontSize: 10 }}
+                      interval={2}
+                    />
+                    <YAxis className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} />
+                    <Tooltip contentStyle={CHART_STYLE} />
+                    <Bar dataKey="count" name="Messages" radius={[4, 4, 0, 0]}>
+                      {stats.hourlyActivity.map((entry, index) => {
+                        const maxCount = Math.max(...stats.hourlyActivity.map((h) => h.count));
+                        const intensity = maxCount > 0 ? entry.count / maxCount : 0;
+                        return (
+                          <Cell
+                            key={`hour-${index}`}
+                            fill={`rgba(99, 102, 241, ${0.15 + intensity * 0.85})`}
+                          />
+                        );
+                      })}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+                  No activity data yet
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts Row 3: Provider Breakdown + Document Stats */}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Provider Breakdown */}
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
               <Zap className="h-4 w-4 text-primary" />
               AI Provider Usage
             </CardTitle>
-            <CardDescription>Requests by provider (all time)</CardDescription>
+            <CardDescription>Requests by provider</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[280px]">
               {stats.providerBreakdown.length > 0 ? (
                 <div className="flex items-center gap-6 h-full">
-                  <ResponsiveContainer width="50%" height="100%">
+                  <ResponsiveContainer width="55%" height="100%">
                     <PieChart>
                       <Pie
                         data={stats.providerBreakdown}
@@ -187,13 +354,14 @@ export default function Analytics() {
                         cx="50%"
                         cy="50%"
                         outerRadius={90}
-                        innerRadius={50}
-                        paddingAngle={2}
+                        innerRadius={55}
+                        paddingAngle={3}
+                        strokeWidth={0}
                       >
                         {stats.providerBreakdown.map((entry) => (
                           <Cell
                             key={entry.provider}
-                            fill={PROVIDER_COLORS[entry.provider] ?? 'hsl(var(--muted-foreground))'}
+                            fill={PROVIDER_COLORS[entry.provider] ?? '#94a3b8'}
                           />
                         ))}
                       </Pie>
@@ -201,25 +369,29 @@ export default function Analytics() {
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="space-y-3 flex-1">
-                    {stats.providerBreakdown.map((entry) => (
-                      <div key={entry.provider} className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="h-3 w-3 rounded-full"
-                            style={{
-                              backgroundColor:
-                                PROVIDER_COLORS[entry.provider] ?? 'hsl(var(--muted-foreground))',
-                            }}
-                          />
-                          <span className="text-sm font-medium capitalize">{entry.provider}</span>
+                    {stats.providerBreakdown.map((entry) => {
+                      const total = stats.providerBreakdown.reduce((s, e) => s + e.count, 0);
+                      const pct = total > 0 ? Math.round((entry.count / total) * 100) : 0;
+                      return (
+                        <div key={entry.provider} className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 rounded-full"
+                                style={{ backgroundColor: PROVIDER_COLORS[entry.provider] ?? '#94a3b8' }}
+                              />
+                              <span className="text-sm font-medium capitalize">{entry.provider}</span>
+                            </div>
+                            <span className="text-xs text-muted-foreground">{entry.count} ({pct}%)</span>
+                          </div>
+                          <Progress value={pct} className="h-1.5" />
                         </div>
-                        <span className="text-sm text-muted-foreground">{entry.count}</span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-center h-full text-muted-foreground">
+                <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
                   No provider usage data yet
                 </div>
               )}
@@ -229,8 +401,8 @@ export default function Analytics() {
 
         {/* Document Stats */}
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
               <FileText className="h-4 w-4 text-primary" />
               Knowledge Base Status
             </CardTitle>
@@ -245,11 +417,9 @@ export default function Analytics() {
                     <div key={bot.botName} className="space-y-2">
                       <div className="flex items-center justify-between text-sm">
                         <span className="font-medium">{bot.botName}</span>
-                        <div className="flex items-center gap-2">
-                          <Badge variant="secondary" className="text-xs">
-                            {bot.processed}/{bot.totalDocs} processed
-                          </Badge>
-                        </div>
+                        <Badge variant="secondary" className="text-xs">
+                          {bot.processed}/{bot.totalDocs} processed
+                        </Badge>
                       </div>
                       <Progress value={pct} className="h-2" />
                     </div>
@@ -257,7 +427,7 @@ export default function Analytics() {
                 })}
               </div>
             ) : (
-              <div className="flex items-center justify-center h-32 text-muted-foreground">
+              <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
                 No documents uploaded yet
               </div>
             )}
@@ -265,32 +435,41 @@ export default function Analytics() {
         </Card>
       </div>
 
-      {/* Top Bots Table */}
+      {/* Top Bots */}
       <Card>
-        <CardHeader>
-          <CardTitle>Top Performing Bots</CardTitle>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Top Performing Bots</CardTitle>
           <CardDescription>Ranked by number of conversations</CardDescription>
         </CardHeader>
         <CardContent>
           {stats.topBots.length > 0 ? (
-            <div className="space-y-4">
-              {stats.topBots.map((bot, index) => (
-                <div
-                  key={bot.name}
-                  className="flex items-center justify-between p-4 rounded-lg bg-muted/50"
-                >
-                  <div className="flex items-center gap-4">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-sm">
+            <div className="space-y-3">
+              {stats.topBots.map((bot, index) => {
+                const maxConv = stats.topBots[0]?.conversations || 1;
+                const pct = (bot.conversations / maxConv) * 100;
+                return (
+                  <div key={bot.name} className="flex items-center gap-4">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-xs shrink-0">
                       {index + 1}
                     </span>
-                    <span className="font-medium">{bot.name}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-sm font-medium truncate">{bot.name}</span>
+                        <span className="text-xs text-muted-foreground ml-2">{bot.conversations} chats</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-primary transition-all duration-500"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <span className="text-muted-foreground">{bot.conversations} conversations</span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
-            <div className="flex items-center justify-center h-32 text-muted-foreground">
+            <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
               No bot activity yet. Create a bot and start conversations to see analytics.
             </div>
           )}
@@ -299,8 +478,8 @@ export default function Analytics() {
 
       {/* Knowledge Gaps */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+        <CardHeader className="pb-2">
+          <CardTitle className="flex items-center gap-2 text-base">
             <HelpCircle className="h-4 w-4 text-orange-500" />
             Knowledge Gaps
           </CardTitle>

@@ -1,12 +1,17 @@
 import { themeConfigs, type WidgetThemeConfig } from '@/components/chat/widget-themes';
 import { supabase } from '@/integrations/supabase/client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { useParams } from 'react-router-dom';
 
 interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  error?: boolean;
+  /** The original query text — stored on error messages so retry knows what to resend */
+  retryQuery?: string;
 }
 
 interface BotConfig {
@@ -16,16 +21,46 @@ interface BotConfig {
   primaryColor: string;
 }
 
+// ─── Error messages per HTTP status ──────────────────────────
+
+function errorMessageForStatus(status: number, serverMsg?: string): string {
+  switch (status) {
+    case 429:
+      return serverMsg || 'You\'re sending messages too fast. Please wait a moment.';
+    case 503:
+      return 'AI service is temporarily unavailable. Please try again in a few seconds.';
+    case 403:
+      return 'This domain is not authorized to use this bot.';
+    case 404:
+      return 'Bot not found. Please check the configuration.';
+    default:
+      return serverMsg || 'Something went wrong. Please try again.';
+  }
+}
+
 export default function Embed() {
   const { botId } = useParams<{ botId: string }>();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(() => {
+    // Restore conversation from sessionStorage
+    if (botId) {
+      return sessionStorage.getItem(`fa_conv_${botId}`) || null;
+    }
+    return null;
+  });
   const [botConfig, setBotConfig] = useState<BotConfig | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Fetch bot config on mount
+  // Persist conversationId to sessionStorage
+  useEffect(() => {
+    if (conversationId && botId) {
+      sessionStorage.setItem(`fa_conv_${botId}`, conversationId);
+    }
+  }, [conversationId, botId]);
+
+  // Fetch bot config + conversation history on mount
   useEffect(() => {
     if (!botId) return;
 
@@ -51,6 +86,28 @@ export default function Embed() {
         : themeConfigs.classic;
 
       setBotConfig({ name, welcome_message: welcome, theme, primaryColor });
+
+      // Load conversation history if we have a conversationId
+      const savedConvId = sessionStorage.getItem(`fa_conv_${botId}`);
+      if (savedConvId) {
+        const { data: history } = await supabase
+          .from('messages')
+          .select('id, role, content')
+          .eq('conversation_id', savedConvId)
+          .order('created_at', { ascending: true });
+
+        if (history && history.length > 0) {
+          const restored: Message[] = history.map((m: any) => ({
+            id: m.id,
+            role: m.role === 'user' ? 'user' : 'assistant',
+            content: m.content,
+          }));
+          setMessages(restored);
+          return;
+        }
+      }
+
+      // No history — show welcome message
       setMessages([{ id: 'welcome', role: 'assistant', content: welcome }]);
     };
 
@@ -64,12 +121,12 @@ export default function Embed() {
     }
   }, [messages, isTyping]);
 
-  const handleSend = async () => {
-    const text = input.trim();
+  const sendMessage = useCallback(async (text: string) => {
     if (!text || isTyping || !botId) return;
 
     setInput('');
-    setMessages((prev) => [...prev, { id: Date.now().toString(), role: 'user', content: text }]);
+    const userMsgId = Date.now().toString();
+    setMessages((prev) => [...prev, { id: userMsgId, role: 'user', content: text }]);
     setIsTyping(true);
 
     try {
@@ -94,7 +151,13 @@ export default function Embed() {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error((body as any)?.error || res.statusText);
+        const errorMsg = errorMessageForStatus(res.status, (body as any)?.error);
+        setMessages((prev) => [
+          ...prev,
+          { id: (Date.now() + 1).toString(), role: 'assistant', content: errorMsg, error: true, retryQuery: text },
+        ]);
+        setIsTyping(false);
+        return;
       }
 
       const contentType = res.headers.get('Content-Type') || '';
@@ -132,7 +195,7 @@ export default function Embed() {
               if (payload.done && payload.conversation_id && !conversationId) {
                 setConversationId(payload.conversation_id);
               }
-            } catch { /* skip */ }
+            } catch { /* skip malformed SSE lines */ }
           }
         }
         return;
@@ -148,11 +211,25 @@ export default function Embed() {
     } catch {
       setMessages((prev) => [
         ...prev,
-        { id: (Date.now() + 1).toString(), role: 'assistant', content: 'Sorry, I encountered an issue. Please try again.' },
+        { id: (Date.now() + 1).toString(), role: 'assistant', content: 'Network error. Check your connection and try again.', error: true, retryQuery: text },
       ]);
     } finally {
       setIsTyping(false);
     }
+  }, [botId, conversationId, isTyping]);
+
+  const handleSend = () => sendMessage(input.trim());
+
+  const handleRetry = (retryQuery: string, errorMsgId: string) => {
+    // Remove the error message and the user message before it
+    setMessages((prev) => {
+      const errorIdx = prev.findIndex((m) => m.id === errorMsgId);
+      if (errorIdx < 0) return prev;
+      // Remove error msg and the user msg right before it
+      const filtered = prev.filter((_, i) => i !== errorIdx && i !== errorIdx - 1);
+      return filtered;
+    });
+    sendMessage(retryQuery);
   };
 
   if (!botConfig) {
@@ -207,15 +284,48 @@ export default function Embed() {
                 maxWidth: '80%',
                 padding: '10px 14px',
                 borderRadius: msg.role === 'user' ? `${bubbleRadius} ${bubbleRadius} 4px ${bubbleRadius}` : `${bubbleRadius} ${bubbleRadius} ${bubbleRadius} 4px`,
-                background: msg.role === 'user' ? (t['--wt-user-bubble'] || botConfig.primaryColor) : (t['--wt-bot-bubble'] || '#f1f1f4'),
-                color: msg.role === 'user' ? (t['--wt-user-text'] || '#fff') : (t['--wt-bot-text'] || '#1a1a2e'),
+                background: msg.error
+                  ? 'hsl(0 84% 95%)'
+                  : msg.role === 'user'
+                    ? (t['--wt-user-bubble'] || botConfig.primaryColor)
+                    : (t['--wt-bot-bubble'] || '#f1f1f4'),
+                color: msg.error
+                  ? 'hsl(0 72% 30%)'
+                  : msg.role === 'user'
+                    ? (t['--wt-user-text'] || '#fff')
+                    : (t['--wt-bot-text'] || '#1a1a2e'),
                 fontSize: 14,
                 lineHeight: 1.5,
-                whiteSpace: 'pre-wrap',
                 wordBreak: 'break-word',
+                border: msg.error ? '1px solid hsl(0 72% 80%)' : undefined,
               }}
             >
-              {msg.content}
+              {msg.role === 'assistant' && !msg.error ? (
+                <div className="embed-markdown">
+                  <Markdown remarkPlugins={[remarkGfm]}>{msg.content}</Markdown>
+                </div>
+              ) : (
+                <span style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</span>
+              )}
+              {msg.error && msg.retryQuery && (
+                <button
+                  onClick={() => handleRetry(msg.retryQuery!, msg.id)}
+                  style={{
+                    display: 'block',
+                    marginTop: 8,
+                    padding: '4px 12px',
+                    borderRadius: 6,
+                    border: '1px solid hsl(0 72% 60%)',
+                    background: 'transparent',
+                    color: 'hsl(0 72% 40%)',
+                    fontSize: 12,
+                    cursor: 'pointer',
+                    fontWeight: 500,
+                  }}
+                >
+                  Retry
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -228,6 +338,61 @@ export default function Embed() {
           </div>
         )}
       </div>
+
+      {/* Markdown styles for embed (inline stylesheet since no Tailwind in iframe) */}
+      <style>{`
+        .embed-markdown p { margin: 0 0 8px 0; }
+        .embed-markdown p:last-child { margin-bottom: 0; }
+        .embed-markdown strong { font-weight: 700; }
+        .embed-markdown em { font-style: italic; }
+        .embed-markdown ul, .embed-markdown ol { margin: 4px 0 8px 0; padding-left: 20px; }
+        .embed-markdown li { margin: 2px 0; }
+        .embed-markdown code {
+          background: rgba(0,0,0,0.08);
+          padding: 1px 5px;
+          border-radius: 4px;
+          font-family: 'Fira Code', 'Courier New', monospace;
+          font-size: 13px;
+        }
+        .embed-markdown pre {
+          background: rgba(0,0,0,0.06);
+          padding: 10px 12px;
+          border-radius: 8px;
+          overflow-x: auto;
+          margin: 6px 0;
+        }
+        .embed-markdown pre code {
+          background: transparent;
+          padding: 0;
+        }
+        .embed-markdown a {
+          color: #6366f1;
+          text-decoration: underline;
+        }
+        .embed-markdown blockquote {
+          border-left: 3px solid rgba(0,0,0,0.2);
+          margin: 6px 0;
+          padding: 2px 12px;
+          opacity: 0.85;
+        }
+        .embed-markdown table {
+          border-collapse: collapse;
+          margin: 6px 0;
+          font-size: 13px;
+        }
+        .embed-markdown th, .embed-markdown td {
+          border: 1px solid rgba(0,0,0,0.15);
+          padding: 4px 8px;
+        }
+        .embed-markdown th { font-weight: 600; }
+        .embed-markdown h1, .embed-markdown h2, .embed-markdown h3 {
+          font-weight: 700;
+          margin: 8px 0 4px 0;
+        }
+        .embed-markdown h1 { font-size: 1.3em; }
+        .embed-markdown h2 { font-size: 1.15em; }
+        .embed-markdown h3 { font-size: 1.05em; }
+      `}</style>
 
       {/* Input */}
       <div style={{ padding: '12px 16px', borderTop: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`, display: 'flex', gap: 8, background: t['--wt-body-bg'] || '#fff' }}>
