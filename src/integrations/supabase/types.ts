@@ -505,6 +505,19 @@ export type Database = {
       match_documents:
         | {
             Args: {
+              bot_id_param: string
+              match_count: number
+              match_threshold: number
+              query_embedding: string
+            }
+            Returns: {
+              content: string
+              id: string
+              similarity: number
+            }[]
+          }
+        | {
+            Args: {
               match_count: number
               match_threshold: number
               query_embedding: string
