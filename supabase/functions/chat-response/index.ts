@@ -4,11 +4,14 @@ import {
     chatWithFallback,
     chatStreamWithFallback,
     embedWithFallback,
+    geminiChatWithTools,
+    geminiChatWithFunctionResponse,
     ProviderError,
     type ChatMessage,
+    type ToolDefinition,
     type UserKey,
 } from "../_shared/ai-providers.ts";
-import { corsHeaders } from "../_shared/cors.ts";
+import { corsHeaders, getCorsHeaders } from "../_shared/cors.ts";
 
 // ─── Plan Limits ─────────────────────────────────────────────
 
@@ -26,20 +29,20 @@ const MAX_QUERY_LENGTH = 5000;
 const RAG_MATCH_THRESHOLD = 0.5;
 const RAG_MATCH_COUNT = 3;
 
-// ─── Helper ──────────────────────────────────────────────────
-
-function errorResponse(message: string, status: number): Response {
-    return new Response(JSON.stringify({ error: message }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status,
-    });
-}
-
 // ─── Handler ─────────────────────────────────────────────────
 
 serve(async (req) => {
+    const cors = getCorsHeaders(req);
+
+    function errorResponse(message: string, status: number): Response {
+        return new Response(JSON.stringify({ error: message }), {
+            headers: { ...cors, "Content-Type": "application/json" },
+            status,
+        });
+    }
+
     if (req.method === "OPTIONS") {
-        return new Response("ok", { headers: corsHeaders });
+        return new Response("ok", { headers: cors });
     }
 
     try {
@@ -241,17 +244,40 @@ serve(async (req) => {
         const contextText =
             chunks?.map((c: { content: string }) => c.content).join("\n---\n") ?? "";
 
-        // 3c. Build messages + generate response
+        // 3c. Load bot actions (for tool calling)
+        const { data: botActions } = await supabaseAdmin
+            .from("bot_actions")
+            .select("name, description, api_url, method, headers, params_schema")
+            .eq("bot_id", bot_id)
+            .eq("is_active", true);
+
+        const tools: ToolDefinition[] = (botActions ?? []).map((a: any) => ({
+            name: a.name,
+            description: a.description,
+            parameters: a.params_schema ?? { type: "object", properties: {} },
+        }));
+
+        // Action lookup map for execution
+        const actionMap = new Map(
+            (botActions ?? []).map((a: any) => [a.name, a]),
+        );
+
+        // 3d. Build messages + generate response
         const systemPrompt = [
             "You are a helpful AI assistant.",
             `Personality: ${botConfig?.personality ?? "professional"}.`,
             "",
+            "IMPORTANT: Detect the language of the user's message and ALWAYS respond in that same language.",
+            "",
             "Use the following context to answer the user's question.",
-            "If the answer is not in the context, politely say you don't know based on the available documents.",
+            "If the answer is not in the context, say exactly: \"I don't have information about that in my knowledge base.\"",
+            tools.length > 0
+                ? "You also have access to actions/tools you can call to help the user. Use them when appropriate."
+                : "",
             "",
             "Context:",
             contextText || "No documents available yet.",
-        ].join("\n");
+        ].filter(Boolean).join("\n");
 
         const messages: ChatMessage[] = [
             { role: "system", content: systemPrompt },
@@ -259,7 +285,6 @@ serve(async (req) => {
         ];
 
         // ── Resolve conversation ID early (needed for both paths) ─
-        // Widget uses admin client since visitor isn't authenticated
         const dbClient = isWidget ? supabaseAdmin : supabaseClient;
         let convId = conversation_id;
         if (!convId) {
@@ -271,8 +296,115 @@ serve(async (req) => {
             convId = conv?.id;
         }
 
-        // ── STREAMING PATH ──────────────────────────────────────
-        if (wantStream) {
+        // ── Helper: detect confidence level from answer ──
+        function detectConfidence(text: string): "high" | "low" | "unanswered" {
+            const lowerText = text.toLowerCase();
+            if (
+                lowerText.includes("i don't have information") ||
+                lowerText.includes("i don't know") ||
+                lowerText.includes("not in my knowledge") ||
+                lowerText.includes("no information about that")
+            ) {
+                return "unanswered";
+            }
+            if (
+                lowerText.includes("i'm not sure") ||
+                lowerText.includes("might be") ||
+                lowerText.includes("i think")
+            ) {
+                return "low";
+            }
+            return "high";
+        }
+
+        // ── Helper: execute a bot action's API call ──
+        async function executeAction(
+            actionName: string,
+            args: Record<string, unknown>,
+        ): Promise<unknown> {
+            const action = actionMap.get(actionName);
+            if (!action) return { error: `Action ${actionName} not found` };
+
+            try {
+                let url: string = action.api_url;
+                // Replace URL placeholders with args
+                for (const [key, val] of Object.entries(args)) {
+                    url = url.replace(`{${key}}`, encodeURIComponent(String(val)));
+                }
+
+                const headers: Record<string, string> = {
+                    "Content-Type": "application/json",
+                    ...(action.headers ?? {}),
+                };
+
+                const fetchOpts: RequestInit = {
+                    method: action.method,
+                    headers,
+                };
+
+                if (action.method !== "GET" && Object.keys(args).length > 0) {
+                    fetchOpts.body = JSON.stringify(args);
+                }
+
+                const res = await fetch(url, fetchOpts);
+                const body = await res.text();
+
+                try {
+                    return JSON.parse(body);
+                } catch {
+                    return { result: body.slice(0, 2000) };
+                }
+            } catch (err) {
+                console.error(`[chat-response] Action ${actionName} failed:`, err);
+                return { error: `Failed to execute action: ${(err as Error).message}` };
+            }
+        }
+
+        // ── AI Call with optional tool calling ──
+        let answer: string;
+        let providerUsed: string;
+
+        if (tools.length > 0) {
+            // Use function calling path
+            const geminiKeys = [
+                Deno.env.get("GEMINI_KEY_1"),
+                Deno.env.get("GEMINI_KEY_2"),
+                Deno.env.get("GEMINI_KEY_3"),
+            ].filter(Boolean) as string[];
+            const apiKey = chatUserKey?.key ?? geminiKeys[0];
+
+            try {
+                const result = await geminiChatWithTools(messages, tools, apiKey);
+
+                if (result.functionCall) {
+                    // Execute the action
+                    console.log(`[chat-response] Gemini wants to call: ${result.functionCall.name}(${JSON.stringify(result.functionCall.args)})`);
+                    const actionResult = await executeAction(result.functionCall.name, result.functionCall.args);
+                    console.log(`[chat-response] Action result:`, JSON.stringify(actionResult).slice(0, 200));
+
+                    // Send function response back to Gemini for final answer
+                    const finalResult = await geminiChatWithFunctionResponse(
+                        messages,
+                        tools,
+                        result.functionCall.name,
+                        actionResult,
+                        apiKey,
+                    );
+                    answer = finalResult.text;
+                    providerUsed = finalResult.provider;
+                } else {
+                    answer = result.text;
+                    providerUsed = result.provider;
+                }
+            } catch (err) {
+                if (err instanceof ProviderError) {
+                    if (err.status === 429) return errorResponse("Rate limit exceeded. Please try again later.", 429);
+                    if (err.status === 503) return errorResponse("AI service temporarily unavailable.", 503);
+                }
+                throw err;
+            }
+        } else if (wantStream) {
+            // ── STREAMING PATH (no tools) ──
             let streamResult;
             try {
                 streamResult = await chatStreamWithFallback(messages, chatUserKey);
@@ -280,15 +412,13 @@ serve(async (req) => {
             } catch (err) {
                 if (err instanceof ProviderError) {
                     if (err.status === 429) return errorResponse("Rate limit exceeded. Please try again later.", 429);
-                    if (err.status === 503) return errorResponse("AI service temporarily unavailable. Please try again in a minute.", 503);
+                    if (err.status === 503) return errorResponse("AI service temporarily unavailable.", 503);
                 }
                 throw err;
             }
 
-            const providerUsed = streamResult.provider;
+            const streamProvider = streamResult.provider;
             const aiReader = streamResult.stream.getReader();
-
-            // Transform AI text stream → SSE events, accumulate full answer
             const encoder = new TextEncoder();
             let fullAnswer = "";
 
@@ -297,27 +427,23 @@ serve(async (req) => {
                     while (true) {
                         const { done, value } = await aiReader.read();
                         if (done) {
-                            // Send conversation_id as final event
                             controller.enqueue(
                                 encoder.encode(`data: ${JSON.stringify({ done: true, conversation_id: convId })}\n\n`),
                             );
                             controller.close();
 
-                            // Fire-and-forget: persist messages + log usage
+                            const confidence = detectConfidence(fullAnswer);
                             Promise.all([
                                 supabaseAdmin.from("usage_logs").insert({
-                                    user_id: userId,
-                                    bot_id: bot_id,
-                                    request_type: "chat",
-                                    provider_used: providerUsed,
+                                    user_id: userId, bot_id, request_type: "chat", provider_used: streamProvider,
                                 }),
                                 convId
                                     ? dbClient.from("messages").insert([
                                         { conversation_id: convId, role: "user", content: query },
-                                        { conversation_id: convId, role: "assistant", content: fullAnswer },
+                                        { conversation_id: convId, role: "assistant", content: fullAnswer, confidence },
                                     ])
                                     : Promise.resolve(),
-                            ]).catch((err) => console.error("[chat-response] Background write error:", err));
+                            ]).catch((e) => console.error("[chat-response] Background write error:", e));
 
                             return;
                         }
@@ -327,53 +453,40 @@ serve(async (req) => {
                         );
                     }
                 },
-                cancel() {
-                    aiReader.cancel();
-                },
+                cancel() { aiReader.cancel(); },
             });
 
             return new Response(sseStream, {
-                headers: {
-                    ...corsHeaders,
-                    "Content-Type": "text/event-stream",
-                    "Cache-Control": "no-cache",
-                    "Connection": "keep-alive",
-                },
+                headers: { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive" },
                 status: 200,
             });
-        }
-
-        // ── NON-STREAMING PATH (existing behavior) ───────────────
-        let chatResult;
-        try {
-            chatResult = await chatWithFallback(messages, chatUserKey);
-            console.log(`[chat-response] Chat via ${chatResult.provider}:${chatResult.model}`);
-        } catch (err) {
-            if (err instanceof ProviderError) {
-                if (err.status === 429) {
-                    return errorResponse("Rate limit exceeded. Please try again later.", 429);
+        } else {
+            // ── NON-STREAMING PATH (no tools) ──
+            let chatResult;
+            try {
+                chatResult = await chatWithFallback(messages, chatUserKey);
+                console.log(`[chat-response] Chat via ${chatResult.provider}:${chatResult.model}`);
+            } catch (err) {
+                if (err instanceof ProviderError) {
+                    if (err.status === 429) return errorResponse("Rate limit exceeded. Please try again later.", 429);
+                    if (err.status === 503) return errorResponse("AI service temporarily unavailable.", 503);
                 }
-                if (err.status === 503) {
-                    return errorResponse("AI service temporarily unavailable. Please try again in a minute.", 503);
-                }
+                throw err;
             }
-            throw err;
+            answer = chatResult.text;
+            providerUsed = chatResult.provider;
         }
 
-        const answer = chatResult.text;
-
-        // Fire-and-forget: log usage + persist messages
+        // ── Phase 4: Fire-and-forget writes ──
+        const confidence = detectConfidence(answer);
         Promise.all([
             supabaseAdmin.from("usage_logs").insert({
-                user_id: userId,
-                bot_id: bot_id,
-                request_type: "chat",
-                provider_used: chatResult.provider,
+                user_id: userId, bot_id, request_type: "chat", provider_used: providerUsed,
             }),
             convId
                 ? dbClient.from("messages").insert([
                     { conversation_id: convId, role: "user", content: query },
-                    { conversation_id: convId, role: "assistant", content: answer },
+                    { conversation_id: convId, role: "assistant", content: answer, confidence },
                 ])
                 : Promise.resolve(),
         ]).catch((err) => console.error("[chat-response] Background write error:", err));
@@ -381,7 +494,7 @@ serve(async (req) => {
         return new Response(
             JSON.stringify({ answer, conversation_id: convId }),
             {
-                headers: { ...corsHeaders, "Content-Type": "application/json" },
+                headers: { ...cors, "Content-Type": "application/json" },
                 status: 200,
             },
         );

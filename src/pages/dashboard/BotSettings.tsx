@@ -1,3 +1,4 @@
+import { ActionsManager } from '@/components/bot/ActionsManager';
 import { BotConfigForm, type BotConfigData } from '@/components/bot/BotConfigForm';
 import { BotInfoCard } from '@/components/bot/BotInfoCard';
 import { DomainWhitelist } from '@/components/bot/DomainWhitelist';
@@ -97,6 +98,7 @@ export default function BotSettings() {
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="configuration">Configuration</TabsTrigger>
+          <TabsTrigger value="actions">Actions</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
         </TabsList>
 
@@ -109,12 +111,16 @@ export default function BotSettings() {
 
         <TabsContent value="configuration">
           <div className="grid gap-6 lg:grid-cols-2">
-            <BotConfigForm 
-              bot={bot} 
+            <BotConfigForm
+              bot={bot}
               onSave={handleSaveConfig}
               isSaving={updateBotConfig.isPending}
             />
           </div>
+        </TabsContent>
+
+        <TabsContent value="actions">
+          <ActionsManager botId={bot.id} />
         </TabsContent>
 
         <TabsContent value="security">

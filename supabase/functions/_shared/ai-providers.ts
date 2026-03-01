@@ -19,6 +19,17 @@ export interface ChatResult {
     model: string;
 }
 
+export interface ToolDefinition {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>; // JSON Schema
+}
+
+export interface FunctionCallResult {
+    name: string;
+    args: Record<string, unknown>;
+}
+
 export interface EmbedResult {
     embedding: number[];
     provider: string;
@@ -121,6 +132,161 @@ async function geminiChat(
     const data = await response.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) throw new ProviderError("Gemini returned empty response", "gemini", 500);
+
+    return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
+}
+
+/**
+ * Gemini chat with function calling support.
+ * If Gemini returns a functionCall, returns it for the caller to execute.
+ * If Gemini returns text, returns it as a normal ChatResult.
+ */
+export async function geminiChatWithTools(
+    messages: ChatMessage[],
+    tools: ToolDefinition[],
+    apiKey: string,
+): Promise<ChatResult & { functionCall?: FunctionCallResult }> {
+    const systemMessage = messages.find((m) => m.role === "system");
+    const conversationMessages = messages.filter((m) => m.role !== "system");
+
+    const requestBody: Record<string, unknown> = {
+        contents: conversationMessages.map((m) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content }],
+        })),
+        generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 1024,
+        },
+        tools: [{
+            function_declarations: tools.map((t) => ({
+                name: t.name,
+                description: t.description,
+                parameters: t.parameters,
+            })),
+        }],
+    };
+
+    if (systemMessage) {
+        requestBody.systemInstruction = {
+            parts: [{ text: systemMessage.content }],
+        };
+    }
+
+    const url = `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
+    const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+    });
+
+    if (!response.ok) {
+        const body = await response.text();
+        throw new ProviderError(
+            `Gemini tool call failed: ${response.status} ${body}`,
+            "gemini",
+            response.status,
+        );
+    }
+
+    const data = await response.json();
+    const parts = data?.candidates?.[0]?.content?.parts;
+
+    if (!parts?.length) {
+        throw new ProviderError("Gemini returned empty response", "gemini", 500);
+    }
+
+    // Check if Gemini wants to call a function
+    const fnCallPart = parts.find((p: any) => p.functionCall);
+    if (fnCallPart?.functionCall) {
+        return {
+            text: "",
+            provider: "gemini",
+            model: GEMINI_CHAT_MODEL,
+            functionCall: {
+                name: fnCallPart.functionCall.name,
+                args: fnCallPart.functionCall.args ?? {},
+            },
+        };
+    }
+
+    // Normal text response
+    const text = parts.find((p: any) => p.text)?.text ?? "";
+    return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
+}
+
+/**
+ * Send a function response back to Gemini and get the final answer.
+ */
+export async function geminiChatWithFunctionResponse(
+    messages: ChatMessage[],
+    tools: ToolDefinition[],
+    functionName: string,
+    functionResponse: unknown,
+    apiKey: string,
+): Promise<ChatResult> {
+    const systemMessage = messages.find((m) => m.role === "system");
+    const conversationMessages = messages.filter((m) => m.role !== "system");
+
+    const contents = [
+        ...conversationMessages.map((m) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content }],
+        })),
+        // Gemini's function call (model's turn)
+        {
+            role: "model",
+            parts: [{ functionCall: { name: functionName, args: {} } }],
+        },
+        // Our function response
+        {
+            role: "function",
+            parts: [{
+                functionResponse: {
+                    name: functionName,
+                    response: functionResponse,
+                },
+            }],
+        },
+    ];
+
+    const requestBody: Record<string, unknown> = {
+        contents,
+        generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
+        tools: [{
+            function_declarations: tools.map((t) => ({
+                name: t.name,
+                description: t.description,
+                parameters: t.parameters,
+            })),
+        }],
+    };
+
+    if (systemMessage) {
+        requestBody.systemInstruction = {
+            parts: [{ text: systemMessage.content }],
+        };
+    }
+
+    const url = `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
+    const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+    });
+
+    if (!response.ok) {
+        const body = await response.text();
+        throw new ProviderError(
+            `Gemini function response failed: ${response.status} ${body}`,
+            "gemini",
+            response.status,
+        );
+    }
+
+    const data = await response.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new ProviderError("Gemini returned empty after function call", "gemini", 500);
 
     return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
 }
