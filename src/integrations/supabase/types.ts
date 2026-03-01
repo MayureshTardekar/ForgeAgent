@@ -14,6 +14,53 @@ export type Database = {
   }
   public: {
     Tables: {
+      bot_actions: {
+        Row: {
+          api_url: string
+          bot_id: string
+          created_at: string | null
+          description: string
+          headers: Json | null
+          id: string
+          is_active: boolean | null
+          method: string
+          name: string
+          params_schema: Json
+        }
+        Insert: {
+          api_url: string
+          bot_id: string
+          created_at?: string | null
+          description: string
+          headers?: Json | null
+          id?: string
+          is_active?: boolean | null
+          method?: string
+          name: string
+          params_schema?: Json
+        }
+        Update: {
+          api_url?: string
+          bot_id?: string
+          created_at?: string | null
+          description?: string
+          headers?: Json | null
+          id?: string
+          is_active?: boolean | null
+          method?: string
+          name?: string
+          params_schema?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_actions_bot_id_fkey"
+            columns: ["bot_id"]
+            isOneToOne: false
+            referencedRelation: "bots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bot_allowed_domains: {
         Row: {
           bot_id: string
@@ -241,6 +288,7 @@ export type Database = {
       }
       messages: {
         Row: {
+          confidence: string | null
           content: string
           conversation_id: string
           created_at: string | null
@@ -248,6 +296,7 @@ export type Database = {
           role: string
         }
         Insert: {
+          confidence?: string | null
           content: string
           conversation_id: string
           created_at?: string | null
@@ -255,6 +304,7 @@ export type Database = {
           role: string
         }
         Update: {
+          confidence?: string | null
           content?: string
           conversation_id?: string
           created_at?: string | null
@@ -278,6 +328,7 @@ export type Database = {
           email: string | null
           full_name: string | null
           id: string
+          notification_prefs: Json | null
         }
         Insert: {
           avatar_url?: string | null
@@ -285,6 +336,7 @@ export type Database = {
           email?: string | null
           full_name?: string | null
           id: string
+          notification_prefs?: Json | null
         }
         Update: {
           avatar_url?: string | null
@@ -292,6 +344,7 @@ export type Database = {
           email?: string | null
           full_name?: string | null
           id?: string
+          notification_prefs?: Json | null
         }
         Relationships: []
       }
@@ -402,6 +455,36 @@ export type Database = {
           created_at?: string | null
           id?: string
           role?: string | null
+        }
+        Relationships: []
+      }
+      webhooks: {
+        Row: {
+          created_at: string | null
+          events: string[]
+          id: string
+          is_active: boolean | null
+          secret: string | null
+          url: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          events?: string[]
+          id?: string
+          is_active?: boolean | null
+          secret?: string | null
+          url: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          events?: string[]
+          id?: string
+          is_active?: boolean | null
+          secret?: string | null
+          url?: string
+          user_id?: string
         }
         Relationships: []
       }
