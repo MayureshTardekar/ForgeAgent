@@ -3,6 +3,7 @@ import { AppearanceCard } from '@/components/settings/AppearanceCard';
 import { DangerZoneCard } from '@/components/settings/DangerZoneCard';
 import { NotificationsCard } from '@/components/settings/NotificationsCard';
 import { ProfileCard } from '@/components/settings/ProfileCard';
+import { WebhooksCard } from '@/components/settings/WebhooksCard';
 import { Button } from '@/components/ui/button';
 import { useProfile } from '@/hooks/useProfile';
 import { Loader2 } from 'lucide-react';
@@ -44,6 +45,7 @@ export default function Settings() {
           isSaving={updateProfile.isPending}
         />
         <NotificationsCard />
+        <WebhooksCard />
         <AppearanceCard />
         <DangerZoneCard />
       </div>

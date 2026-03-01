@@ -1,3 +1,4 @@
+import { themeConfigs, type WidgetThemeConfig } from '@/components/chat/widget-themes';
 import { supabase } from '@/integrations/supabase/client';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -11,6 +12,8 @@ interface Message {
 interface BotConfig {
   name: string;
   welcome_message: string;
+  theme: WidgetThemeConfig;
+  primaryColor: string;
 }
 
 export default function Embed() {
@@ -35,14 +38,19 @@ export default function Embed() {
 
       const { data: config } = await supabase
         .from('bot_configs')
-        .select('welcome_message')
+        .select('welcome_message, widget_theme, primary_color')
         .eq('bot_id', botId)
         .single();
 
       const name = bot?.name || 'AI Assistant';
       const welcome = config?.welcome_message || 'Hello! How can I help you today?';
+      const themeId = (config as any)?.widget_theme || 'classic';
+      const primaryColor = config?.primary_color || '#6366f1';
+      const theme = (themeId in themeConfigs)
+        ? themeConfigs[themeId as keyof typeof themeConfigs]
+        : themeConfigs.classic;
 
-      setBotConfig({ name, welcome_message: welcome });
+      setBotConfig({ name, welcome_message: welcome, theme, primaryColor });
       setMessages([{ id: 'welcome', role: 'assistant', content: welcome }]);
     };
 
@@ -156,10 +164,15 @@ export default function Embed() {
     );
   }
 
+  const t = botConfig.theme.vars;
+  const fontFamily = botConfig.theme.fontFamily || '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const radius = t['--wt-radius'] || '0.75rem';
+  const bubbleRadius = t['--wt-bubble-radius'] || '1rem';
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', background: '#fff' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily, background: t['--wt-body-bg'] || '#fff' }}>
       {/* Header */}
-      <div style={{ padding: '14px 16px', background: '#6366f1', color: '#fff', display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ padding: '14px 16px', background: t['--wt-header-bg'] || botConfig.primaryColor, color: t['--wt-header-text'] || '#fff', display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14 }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
@@ -171,7 +184,7 @@ export default function Embed() {
         </div>
         <button
           onClick={() => window.parent.postMessage('forgeagent:close', '*')}
-          style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 4 }}
+          style={{ background: 'none', border: 'none', color: t['--wt-header-text'] || '#fff', cursor: 'pointer', padding: 4 }}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -180,7 +193,7 @@ export default function Embed() {
       </div>
 
       {/* Messages */}
-      <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12, background: t['--wt-body-bg'] || '#fff', color: t['--wt-body-text'] || '#1a1a2e' }}>
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -193,9 +206,9 @@ export default function Embed() {
               style={{
                 maxWidth: '80%',
                 padding: '10px 14px',
-                borderRadius: msg.role === 'user' ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
-                background: msg.role === 'user' ? '#6366f1' : '#f1f1f4',
-                color: msg.role === 'user' ? '#fff' : '#1a1a2e',
+                borderRadius: msg.role === 'user' ? `${bubbleRadius} ${bubbleRadius} 4px ${bubbleRadius}` : `${bubbleRadius} ${bubbleRadius} ${bubbleRadius} 4px`,
+                background: msg.role === 'user' ? (t['--wt-user-bubble'] || botConfig.primaryColor) : (t['--wt-bot-bubble'] || '#f1f1f4'),
+                color: msg.role === 'user' ? (t['--wt-user-text'] || '#fff') : (t['--wt-bot-text'] || '#1a1a2e'),
                 fontSize: 14,
                 lineHeight: 1.5,
                 whiteSpace: 'pre-wrap',
@@ -207,17 +220,17 @@ export default function Embed() {
           </div>
         ))}
         {isTyping && (
-          <div style={{ display: 'flex', gap: 4, padding: '10px 14px', background: '#f1f1f4', borderRadius: 16, width: 'fit-content' }}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#999', animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0s' }} />
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#999', animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0.2s' }} />
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#999', animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0.4s' }} />
+          <div style={{ display: 'flex', gap: 4, padding: '10px 14px', background: t['--wt-bot-bubble'] || '#f1f1f4', borderRadius: bubbleRadius, width: 'fit-content' }}>
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: t['--wt-body-text'] || '#999', opacity: 0.5, animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0s' }} />
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: t['--wt-body-text'] || '#999', opacity: 0.5, animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0.2s' }} />
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: t['--wt-body-text'] || '#999', opacity: 0.5, animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0.4s' }} />
             <style>{`@keyframes bounce { 0%,80%,100% { transform:scale(0) } 40% { transform:scale(1) } }`}</style>
           </div>
         )}
       </div>
 
       {/* Input */}
-      <div style={{ padding: '12px 16px', borderTop: '1px solid #e5e7eb', display: 'flex', gap: 8 }}>
+      <div style={{ padding: '12px 16px', borderTop: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`, display: 'flex', gap: 8, background: t['--wt-body-bg'] || '#fff' }}>
         <input
           type="text"
           value={input}
@@ -228,11 +241,12 @@ export default function Embed() {
           style={{
             flex: 1,
             padding: '10px 14px',
-            borderRadius: 24,
-            border: '1px solid #e5e7eb',
+            borderRadius: radius,
+            border: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`,
             outline: 'none',
             fontSize: 14,
-            background: '#fafafa',
+            background: t['--wt-input-bg'] || '#fafafa',
+            color: t['--wt-body-text'] || '#1a1a2e',
           }}
         />
         <button
@@ -243,8 +257,8 @@ export default function Embed() {
             height: 40,
             borderRadius: '50%',
             border: 'none',
-            background: input.trim() ? '#6366f1' : '#d1d5db',
-            color: '#fff',
+            background: input.trim() ? (t['--wt-user-bubble'] || botConfig.primaryColor) : '#d1d5db',
+            color: t['--wt-user-text'] || '#fff',
             cursor: input.trim() ? 'pointer' : 'default',
             display: 'flex',
             alignItems: 'center',

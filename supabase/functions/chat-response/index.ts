@@ -21,6 +21,13 @@ const PLAN_DAILY_LIMITS: Record<string, number> = {
     premium: Infinity,
 };
 
+// Per-minute burst limits (prevents abuse / runaway loops)
+const PLAN_BURST_LIMITS: Record<string, number> = {
+    free: 10,
+    pro: 30,
+    premium: 60,
+};
+
 // ─── Constants ───────────────────────────────────────────────
 
 const UUID_REGEX =
@@ -189,6 +196,25 @@ serve(async (req) => {
                 console.warn(`[chat-response] User ${userId} hit daily limit (${planLimit})`);
                 return errorResponse(
                     `Daily limit reached (${planLimit} requests/day on ${userPlan} plan). Upgrade for more.`,
+                    429,
+                );
+            }
+        }
+
+        // Enforce per-minute burst limit
+        const burstLimit = PLAN_BURST_LIMITS[userPlan] ?? 10;
+        {
+            const { count: burstCount } = await supabaseAdmin
+                .from("usage_logs")
+                .select("*", { count: "exact", head: true })
+                .eq("user_id", userId)
+                .eq("request_type", "chat")
+                .gte("created_at", new Date(Date.now() - 60000).toISOString());
+
+            if ((burstCount ?? 0) >= burstLimit) {
+                console.warn(`[chat-response] User ${userId} hit burst limit (${burstLimit}/min)`);
+                return errorResponse(
+                    "Too many requests. Please wait a moment before sending another message.",
                     429,
                 );
             }
@@ -433,6 +459,7 @@ serve(async (req) => {
                             controller.close();
 
                             const confidence = detectConfidence(fullAnswer);
+                            const isNewConv = !conversation_id && !!convId;
                             Promise.all([
                                 supabaseAdmin.from("usage_logs").insert({
                                     user_id: userId, bot_id, request_type: "chat", provider_used: streamProvider,
@@ -444,6 +471,14 @@ serve(async (req) => {
                                     ])
                                     : Promise.resolve(),
                             ]).catch((e) => console.error("[chat-response] Background write error:", e));
+
+                            // Fire webhooks for streaming path
+                            fireWebhooks(supabaseAdmin, userId, bot_id, {
+                                isNewConversation: isNewConv,
+                                confidence,
+                                query,
+                                conversationId: convId,
+                            }).catch((e) => console.error("[chat-response] Webhook error:", e));
 
                             return;
                         }
@@ -479,6 +514,8 @@ serve(async (req) => {
 
         // ── Phase 4: Fire-and-forget writes ──
         const confidence = detectConfidence(answer);
+        const isNewConversation = !conversation_id && !!convId;
+
         Promise.all([
             supabaseAdmin.from("usage_logs").insert({
                 user_id: userId, bot_id, request_type: "chat", provider_used: providerUsed,
@@ -490,6 +527,14 @@ serve(async (req) => {
                 ])
                 : Promise.resolve(),
         ]).catch((err) => console.error("[chat-response] Background write error:", err));
+
+        // ── Webhook firing (fire-and-forget) ──
+        fireWebhooks(supabaseAdmin, userId, bot_id, {
+            isNewConversation,
+            confidence,
+            query,
+            conversationId: convId,
+        }).catch((err) => console.error("[chat-response] Webhook error:", err));
 
         return new Response(
             JSON.stringify({ answer, conversation_id: convId }),
@@ -503,3 +548,67 @@ serve(async (req) => {
         return errorResponse("An unexpected error occurred. Please try again.", 500);
     }
 });
+
+// ─── Webhook Helper ─────────────────────────────────────────
+
+async function fireWebhooks(
+    supabaseAdmin: any,
+    userId: string,
+    botId: string,
+    ctx: {
+        isNewConversation: boolean;
+        confidence: string;
+        query: string;
+        conversationId: string | null;
+    },
+) {
+    // Determine which events fired
+    const firedEvents: string[] = [];
+    if (ctx.isNewConversation) firedEvents.push("conversation.created");
+    if (ctx.confidence === "unanswered") firedEvents.push("message.unanswered");
+
+    if (firedEvents.length === 0) return;
+
+    // Fetch active webhooks for this user that subscribe to any fired event
+    const { data: webhooks } = await supabaseAdmin
+        .from("webhooks")
+        .select("url, events, secret")
+        .eq("user_id", userId)
+        .eq("is_active", true);
+
+    if (!webhooks || webhooks.length === 0) return;
+
+    const payload = {
+        event: firedEvents,
+        bot_id: botId,
+        conversation_id: ctx.conversationId,
+        query: ctx.query,
+        confidence: ctx.confidence,
+        timestamp: new Date().toISOString(),
+    };
+
+    for (const wh of webhooks) {
+        // Check if webhook subscribes to any of the fired events
+        const match = (wh.events as string[]).some((e: string) => firedEvents.includes(e));
+        if (!match) continue;
+
+        try {
+            const headers: Record<string, string> = {
+                "Content-Type": "application/json",
+            };
+            if (wh.secret) {
+                headers["X-Webhook-Secret"] = wh.secret;
+            }
+
+            fetch(wh.url, {
+                method: "POST",
+                headers,
+                body: JSON.stringify(payload),
+            }).catch((err: Error) =>
+                console.error(`[webhook] Failed to deliver to ${wh.url}:`, err.message),
+            );
+        } catch (err) {
+            console.error(`[webhook] Error preparing webhook for ${wh.url}:`, err);
+        }
+    }
+}
