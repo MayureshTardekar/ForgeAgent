@@ -10,7 +10,6 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   error?: boolean;
-  /** The original query text — stored on error messages so retry knows what to resend */
   retryQuery?: string;
 }
 
@@ -43,8 +42,8 @@ export default function Embed() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [handoffPending, setHandoffPending] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(() => {
-    // Restore conversation from sessionStorage
     if (botId) {
       return sessionStorage.getItem(`fa_conv_${botId}`) || null;
     }
@@ -52,6 +51,8 @@ export default function Embed() {
   });
   const [botConfig, setBotConfig] = useState<BotConfig | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Track message IDs we've already rendered (to deduplicate realtime events)
+  const renderedIdsRef = useRef<Set<string>>(new Set());
 
   // Persist conversationId to sessionStorage
   useEffect(() => {
@@ -87,7 +88,6 @@ export default function Embed() {
 
       setBotConfig({ name, welcome_message: welcome, theme, primaryColor });
 
-      // Load conversation history if we have a conversationId
       const savedConvId = sessionStorage.getItem(`fa_conv_${botId}`);
       if (savedConvId) {
         const { data: history } = await supabase
@@ -102,17 +102,62 @@ export default function Embed() {
             role: m.role === 'user' ? 'user' : 'assistant',
             content: m.content,
           }));
+          restored.forEach((m) => renderedIdsRef.current.add(m.id));
           setMessages(restored);
+
+          // Check if handoff is already pending for this conversation
+          const { data: handoff } = await supabase
+            .from('human_handoffs')
+            .select('id')
+            .eq('conversation_id', savedConvId)
+            .in('status', ['pending', 'in_progress'])
+            .limit(1);
+          if (handoff && handoff.length > 0) setHandoffPending(true);
+
           return;
         }
       }
 
-      // No history — show welcome message
       setMessages([{ id: 'welcome', role: 'assistant', content: welcome }]);
     };
 
     fetchConfig();
   }, [botId]);
+
+  // Supabase Realtime: listen for agent replies
+  useEffect(() => {
+    if (!conversationId) return;
+
+    const channel = supabase
+      .channel(`widget-realtime-${conversationId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          const newId = payload.new.id as string;
+          // Only add if we haven't already rendered this message
+          if (renderedIdsRef.current.has(newId)) return;
+          renderedIdsRef.current.add(newId);
+
+          const newMsg: Message = {
+            id: newId,
+            role: payload.new.role === 'user' ? 'user' : 'assistant',
+            content: payload.new.content,
+          };
+          setMessages((prev) => [...prev, newMsg]);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [conversationId]);
 
   // Auto-scroll on new messages
   useEffect(() => {
@@ -126,6 +171,7 @@ export default function Embed() {
 
     setInput('');
     const userMsgId = Date.now().toString();
+    renderedIdsRef.current.add(userMsgId);
     setMessages((prev) => [...prev, { id: userMsgId, role: 'user', content: text }]);
     setIsTyping(true);
 
@@ -164,6 +210,7 @@ export default function Embed() {
 
       if (contentType.includes('text/event-stream') && res.body) {
         const assistantId = (Date.now() + 1).toString();
+        renderedIdsRef.current.add(assistantId);
         setMessages((prev) => [...prev, { id: assistantId, role: 'assistant', content: '' }]);
         setIsTyping(false);
 
@@ -192,8 +239,13 @@ export default function Embed() {
                   ),
                 );
               }
-              if (payload.done && payload.conversation_id && !conversationId) {
-                setConversationId(payload.conversation_id);
+              if (payload.done) {
+                if (payload.conversation_id && !conversationId) {
+                  setConversationId(payload.conversation_id);
+                }
+                if (payload.handoff_requested) {
+                  setHandoffPending(true);
+                }
               }
             } catch { /* skip malformed SSE lines */ }
           }
@@ -204,6 +256,7 @@ export default function Embed() {
       // Fallback: non-streaming
       const data = await res.json();
       if (data.conversation_id && !conversationId) setConversationId(data.conversation_id);
+      if (data.handoff_requested) setHandoffPending(true);
       setMessages((prev) => [
         ...prev,
         { id: (Date.now() + 1).toString(), role: 'assistant', content: data.answer || 'Sorry, something went wrong.' },
@@ -221,15 +274,17 @@ export default function Embed() {
   const handleSend = () => sendMessage(input.trim());
 
   const handleRetry = (retryQuery: string, errorMsgId: string) => {
-    // Remove the error message and the user message before it
     setMessages((prev) => {
       const errorIdx = prev.findIndex((m) => m.id === errorMsgId);
       if (errorIdx < 0) return prev;
-      // Remove error msg and the user msg right before it
       const filtered = prev.filter((_, i) => i !== errorIdx && i !== errorIdx - 1);
       return filtered;
     });
     sendMessage(retryQuery);
+  };
+
+  const handleRequestHuman = () => {
+    sendMessage('__REQUEST_HUMAN_HANDOFF__');
   };
 
   if (!botConfig) {
@@ -339,7 +394,7 @@ export default function Embed() {
         )}
       </div>
 
-      {/* Markdown styles for embed (inline stylesheet since no Tailwind in iframe) */}
+      {/* Markdown styles */}
       <style>{`
         .embed-markdown p { margin: 0 0 8px 0; }
         .embed-markdown p:last-child { margin-bottom: 0; }
@@ -361,79 +416,105 @@ export default function Embed() {
           overflow-x: auto;
           margin: 6px 0;
         }
-        .embed-markdown pre code {
-          background: transparent;
-          padding: 0;
-        }
-        .embed-markdown a {
-          color: #6366f1;
-          text-decoration: underline;
-        }
+        .embed-markdown pre code { background: transparent; padding: 0; }
+        .embed-markdown a { color: #6366f1; text-decoration: underline; }
         .embed-markdown blockquote {
           border-left: 3px solid rgba(0,0,0,0.2);
           margin: 6px 0;
           padding: 2px 12px;
           opacity: 0.85;
         }
-        .embed-markdown table {
-          border-collapse: collapse;
-          margin: 6px 0;
-          font-size: 13px;
-        }
-        .embed-markdown th, .embed-markdown td {
-          border: 1px solid rgba(0,0,0,0.15);
-          padding: 4px 8px;
-        }
+        .embed-markdown table { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+        .embed-markdown th, .embed-markdown td { border: 1px solid rgba(0,0,0,0.15); padding: 4px 8px; }
         .embed-markdown th { font-weight: 600; }
-        .embed-markdown h1, .embed-markdown h2, .embed-markdown h3 {
-          font-weight: 700;
-          margin: 8px 0 4px 0;
-        }
+        .embed-markdown h1, .embed-markdown h2, .embed-markdown h3 { font-weight: 700; margin: 8px 0 4px 0; }
         .embed-markdown h1 { font-size: 1.3em; }
         .embed-markdown h2 { font-size: 1.15em; }
         .embed-markdown h3 { font-size: 1.05em; }
+        @keyframes pulse-dot { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
       `}</style>
 
-      {/* Input */}
-      <div style={{ padding: '12px 16px', borderTop: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`, display: 'flex', gap: 8, background: t['--wt-body-bg'] || '#fff' }}>
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          placeholder="Type a message..."
-          disabled={isTyping}
-          style={{
-            flex: 1,
-            padding: '10px 14px',
-            borderRadius: radius,
-            border: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`,
-            outline: 'none',
-            fontSize: 14,
-            background: t['--wt-input-bg'] || '#fafafa',
-            color: t['--wt-body-text'] || '#1a1a2e',
-          }}
-        />
-        <button
-          onClick={handleSend}
-          disabled={isTyping || !input.trim()}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: '50%',
-            border: 'none',
-            background: input.trim() ? (t['--wt-user-bubble'] || botConfig.primaryColor) : '#d1d5db',
-            color: t['--wt-user-text'] || '#fff',
-            cursor: input.trim() ? 'pointer' : 'default',
+      {/* Handoff banner + Talk to human + Input */}
+      <div style={{ borderTop: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`, background: t['--wt-body-bg'] || '#fff' }}>
+        {/* Handoff pending banner */}
+        {handoffPending && (
+          <div style={{
+            padding: '6px 16px',
+            background: 'hsl(210 100% 95%)',
+            color: 'hsl(210 80% 35%)',
+            fontSize: 12,
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-          </svg>
-        </button>
+            gap: 6,
+          }}>
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'hsl(120 60% 50%)', animation: 'pulse-dot 1.5s ease-in-out infinite' }} />
+            Waiting for a human agent...
+          </div>
+        )}
+
+        {/* Talk to human link */}
+        {!handoffPending && (
+          <div style={{ padding: '4px 16px 0', textAlign: 'center' }}>
+            <button
+              onClick={handleRequestHuman}
+              disabled={isTyping}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: t['--wt-body-text'] || '#888',
+                fontSize: 11,
+                cursor: 'pointer',
+                opacity: 0.6,
+                textDecoration: 'underline',
+                padding: 0,
+              }}
+            >
+              Talk to a human
+            </button>
+          </div>
+        )}
+
+        {/* Input */}
+        <div style={{ padding: '8px 16px 12px', display: 'flex', gap: 8 }}>
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+            placeholder="Type a message..."
+            disabled={isTyping}
+            style={{
+              flex: 1,
+              padding: '10px 14px',
+              borderRadius: radius,
+              border: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`,
+              outline: 'none',
+              fontSize: 14,
+              background: t['--wt-input-bg'] || '#fafafa',
+              color: t['--wt-body-text'] || '#1a1a2e',
+            }}
+          />
+          <button
+            onClick={handleSend}
+            disabled={isTyping || !input.trim()}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: '50%',
+              border: 'none',
+              background: input.trim() ? (t['--wt-user-bubble'] || botConfig.primaryColor) : '#d1d5db',
+              color: t['--wt-user-text'] || '#fff',
+              cursor: input.trim() ? 'pointer' : 'default',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   );

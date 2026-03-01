@@ -83,3 +83,44 @@ export function useHandoffs(statusFilter?: string) {
         updateStatus,
     };
 }
+
+// ─── Agent Reply Hook ────────────────────────────────────────
+
+export function useAgentReply() {
+    const queryClient = useQueryClient();
+
+    const sendReply = useMutation({
+        mutationFn: async ({ conversationId, message }: { conversationId: string; message: string }) => {
+            const baseUrl = (supabase as any).supabaseUrl as string;
+            const { data: { session } } = await supabase.auth.getSession();
+
+            if (!session) throw new Error('Not authenticated');
+
+            const res = await fetch(`${baseUrl}/functions/v1/agent-reply`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${session.access_token}`,
+                    'apikey': (supabase as any).supabaseKey as string,
+                },
+                body: JSON.stringify({ conversation_id: conversationId, message }),
+            });
+
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                throw new Error((body as any)?.error || `Failed (${res.status})`);
+            }
+
+            return res.json();
+        },
+        onSuccess: (_data, variables) => {
+            queryClient.invalidateQueries({ queryKey: ['conversation-messages', variables.conversationId] });
+            queryClient.invalidateQueries({ queryKey: ['handoffs'] });
+        },
+        onError: (error) => {
+            toast.error('Failed to send reply: ' + error.message);
+        },
+    });
+
+    return { sendReply };
+}

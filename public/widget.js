@@ -2,9 +2,28 @@
  * ForgeAgent Embeddable Chat Widget
  * Usage: <script src="https://forgeagent.in/widget.js" data-bot-id="YOUR_BOT_ID" async></script>
  *
+ * Required attributes:
+ *   data-bot-id="UUID"              — Your bot's unique ID
+ *
  * Optional attributes:
- *   data-position="bottom-left"   — Position the widget on the left (default: bottom-right)
- *   data-color="#6366f1"           — Custom bubble color
+ *   data-position="bottom-left"     — Widget position: "bottom-right" (default) or "bottom-left"
+ *   data-color="#6366f1"            — Floating button color (hex)
+ *   data-offset-x="20"             — Horizontal offset in px (default: 20)
+ *   data-offset-y="20"             — Vertical offset in px (default: 20)
+ *   data-size="56"                 — Floating button diameter in px (default: 56)
+ *   data-width="380"               — Chat window width in px (default: 380)
+ *   data-height="560"              — Chat window height in px (default: 560)
+ *   data-hide-button="true"        — Hide floating button (control via window.ForgeAgent JS API)
+ *
+ * JS API (available after script loads):
+ *   window.ForgeAgent.open()       — Open the chat window
+ *   window.ForgeAgent.close()      — Close the chat window
+ *   window.ForgeAgent.toggle()     — Toggle open/close
+ *   window.ForgeAgent.destroy()    — Remove widget from page entirely
+ *
+ * CSS overrides (target these IDs on your site):
+ *   #forgeagent-widget  — the floating button
+ *   #forgeagent-frame   — the chat iframe
  */
 (function () {
   var ORIGIN = (function () {
@@ -31,6 +50,12 @@
   var BOT_ID = scriptTag ? scriptTag.dataset.botId : null;
   var POSITION = (scriptTag && scriptTag.dataset.position) || 'bottom-right';
   var COLOR = (scriptTag && scriptTag.dataset.color) || '#6366f1';
+  var OFFSET_X = parseInt((scriptTag && scriptTag.dataset.offsetX) || '20', 10);
+  var OFFSET_Y = parseInt((scriptTag && scriptTag.dataset.offsetY) || '20', 10);
+  var BTN_SIZE = parseInt((scriptTag && scriptTag.dataset.size) || '56', 10);
+  var FRAME_W = parseInt((scriptTag && scriptTag.dataset.width) || '380', 10);
+  var FRAME_H = parseInt((scriptTag && scriptTag.dataset.height) || '560', 10);
+  var HIDE_BTN = (scriptTag && scriptTag.dataset.hideButton) === 'true';
 
   if (!BOT_ID) {
     console.error('[ForgeAgent] Missing data-bot-id attribute on widget script tag.');
@@ -38,72 +63,122 @@
   }
 
   // Prevent double-init
-  if (document.getElementById('forgeagent-widget')) return;
+  if (document.getElementById('forgeagent-widget') || document.getElementById('forgeagent-frame')) return;
 
   var isLeft = POSITION === 'bottom-left';
+  var posH = isLeft ? 'left' : 'right';
 
   // ── Floating button ──
   var btn = document.createElement('div');
   btn.id = 'forgeagent-widget';
+  btn.setAttribute('role', 'button');
+  btn.setAttribute('aria-label', 'Open chat');
   btn.style.cssText =
-    'position:fixed;bottom:20px;' + (isLeft ? 'left:20px;' : 'right:20px;') +
-    'z-index:2147483647;width:56px;height:56px;' +
-    'border-radius:50%;background:' + COLOR + ';cursor:pointer;display:flex;align-items:center;' +
-    'justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,0.25);transition:transform 0.2s;';
-  btn.innerHTML =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" ' +
+    'position:fixed !important;bottom:' + OFFSET_Y + 'px !important;' +
+    posH + ':' + OFFSET_X + 'px !important;' +
+    'z-index:2147483647 !important;width:' + BTN_SIZE + 'px !important;height:' + BTN_SIZE + 'px !important;' +
+    'border-radius:50% !important;background:' + COLOR + ' !important;cursor:pointer !important;' +
+    'display:' + (HIDE_BTN ? 'none' : 'flex') + ' !important;align-items:center !important;' +
+    'justify-content:center !important;box-shadow:0 4px 14px rgba(0,0,0,0.25) !important;' +
+    'transition:transform 0.2s !important;border:none !important;padding:0 !important;margin:0 !important;';
+
+  var iconSize = Math.round(BTN_SIZE * 0.43);
+  var chatIcon =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + iconSize + '" height="' + iconSize + '" viewBox="0 0 24 24" fill="none" ' +
     'stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  var closeIcon =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + iconSize + '" height="' + iconSize + '" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+  btn.innerHTML = chatIcon;
   btn.onmouseenter = function () { btn.style.transform = 'scale(1.1)'; };
   btn.onmouseleave = function () { btn.style.transform = 'scale(1)'; };
 
   // ── Chat iframe ──
   var frame = document.createElement('iframe');
   frame.id = 'forgeagent-frame';
+  frame.title = 'ForgeAgent Chat';
   frame.src = ORIGIN + '/embed/' + BOT_ID;
+
+  var frameBtnGap = BTN_SIZE + OFFSET_Y + 12; // button height + offset + gap
   frame.style.cssText =
-    'position:fixed;bottom:88px;' + (isLeft ? 'left:20px;' : 'right:20px;') +
-    'z-index:2147483646;width:380px;height:560px;' +
-    'border:none;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.2);display:none;' +
-    'background:#fff;';
+    'position:fixed !important;bottom:' + frameBtnGap + 'px !important;' +
+    posH + ':' + OFFSET_X + 'px !important;' +
+    'z-index:2147483646 !important;width:' + FRAME_W + 'px !important;height:' + FRAME_H + 'px !important;' +
+    'border:none !important;border-radius:16px !important;box-shadow:0 8px 32px rgba(0,0,0,0.2) !important;' +
+    'display:none !important;background:#fff !important;';
   frame.allow = 'clipboard-write';
 
   var isOpen = false;
 
-  var chatIcon =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" ' +
-    'stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
-  var closeIcon =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" ' +
-    'stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-    '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+  function openWidget() {
+    if (isOpen) return;
+    isOpen = true;
+    frame.style.setProperty('display', 'block', 'important');
+    btn.innerHTML = closeIcon;
+    btn.setAttribute('aria-label', 'Close chat');
+    if (!HIDE_BTN) btn.style.setProperty('display', 'flex', 'important');
+  }
 
-  btn.onclick = function () {
-    isOpen = !isOpen;
-    frame.style.display = isOpen ? 'block' : 'none';
-    btn.innerHTML = isOpen ? closeIcon : chatIcon;
-  };
+  function closeWidget() {
+    if (!isOpen) return;
+    isOpen = false;
+    frame.style.setProperty('display', 'none', 'important');
+    btn.innerHTML = chatIcon;
+    btn.setAttribute('aria-label', 'Open chat');
+    if (HIDE_BTN) btn.style.setProperty('display', 'none', 'important');
+  }
+
+  function toggleWidget() {
+    isOpen ? closeWidget() : openWidget();
+  }
+
+  function destroyWidget() {
+    if (btn.parentNode) btn.parentNode.removeChild(btn);
+    if (frame.parentNode) frame.parentNode.removeChild(frame);
+    window.ForgeAgent = undefined;
+  }
+
+  btn.onclick = toggleWidget;
 
   // Listen for close message from iframe
   window.addEventListener('message', function (e) {
     if (e.data === 'forgeagent:close') {
-      isOpen = false;
-      frame.style.display = 'none';
-      btn.innerHTML = chatIcon;
+      closeWidget();
     }
   });
 
   // Responsive: on mobile make iframe full screen
-  if (window.innerWidth < 500) {
-    frame.style.width = '100vw';
-    frame.style.height = '100vh';
-    frame.style.bottom = '0';
-    frame.style.left = '0';
-    frame.style.right = '0';
-    frame.style.borderRadius = '0';
+  function applyResponsive() {
+    if (window.innerWidth < 500) {
+      frame.style.setProperty('width', '100vw', 'important');
+      frame.style.setProperty('height', '100vh', 'important');
+      frame.style.setProperty('bottom', '0', 'important');
+      frame.style.setProperty('left', '0', 'important');
+      frame.style.setProperty('right', '0', 'important');
+      frame.style.setProperty('border-radius', '0', 'important');
+    } else {
+      frame.style.setProperty('width', FRAME_W + 'px', 'important');
+      frame.style.setProperty('height', FRAME_H + 'px', 'important');
+      frame.style.setProperty('bottom', frameBtnGap + 'px', 'important');
+      frame.style.setProperty(posH, OFFSET_X + 'px', 'important');
+      frame.style.setProperty('border-radius', '16px', 'important');
+    }
   }
+
+  applyResponsive();
+  window.addEventListener('resize', applyResponsive);
 
   document.body.appendChild(frame);
   document.body.appendChild(btn);
+
+  // ── Expose JS API ──
+  window.ForgeAgent = {
+    open: openWidget,
+    close: closeWidget,
+    toggle: toggleWidget,
+    destroy: destroyWidget,
+  };
 })();

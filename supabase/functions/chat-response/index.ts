@@ -331,6 +331,7 @@ serve(async (req) => {
         // ── Resolve conversation ID early (needed for both paths) ─
         const dbClient = isWidget ? supabaseAdmin : supabaseClient;
         let convId = conversation_id;
+        const isNewConv = !convId;
         if (!convId) {
             const { data: conv } = await dbClient
                 .from("conversations")
@@ -338,6 +339,72 @@ serve(async (req) => {
                 .select()
                 .single();
             convId = conv?.id;
+        }
+
+        // ── Human handoff: explicit request ─────────────────────
+        const HANDOFF_PHRASES = [
+            "__request_human_handoff__",
+            "talk to human", "talk to a human", "talk to agent",
+            "customer support", "real person", "human agent",
+            "agent se baat", "connect me to", "speak to someone",
+        ];
+
+        const queryLower = query.toLowerCase().trim();
+        const isHandoffRequest = HANDOFF_PHRASES.some((p) => queryLower.includes(p));
+
+        if (isHandoffRequest && convId) {
+            const handoffAnswer =
+                "I'm connecting you to a human agent. Someone will be with you shortly.";
+
+            // Create handoff + save messages in parallel
+            await Promise.all([
+                supabaseAdmin.from("human_handoffs").insert({
+                    conversation_id: convId,
+                    reason: query === "__REQUEST_HUMAN_HANDOFF__"
+                        ? "User requested human support"
+                        : `User asked: "${query.slice(0, 200)}"`,
+                    status: "pending",
+                }),
+                dbClient.from("messages").insert([
+                    { conversation_id: convId, role: "user", content: query },
+                    { conversation_id: convId, role: "assistant", content: handoffAnswer, confidence: "high" },
+                ]),
+                supabaseAdmin.from("usage_logs").insert({
+                    user_id: userId, bot_id, request_type: "chat", provider_used: "handoff",
+                }),
+            ]);
+
+            // Fire webhooks
+            fireWebhooks(supabaseAdmin, userId, bot_id, {
+                isNewConversation: isNewConv,
+                confidence: "high",
+                query,
+                conversationId: convId,
+            }).catch((e) => console.error("[chat-response] Webhook error:", e));
+
+            if (wantStream) {
+                const encoder = new TextEncoder();
+                const body = new ReadableStream({
+                    start(controller) {
+                        controller.enqueue(encoder.encode(
+                            `data: ${JSON.stringify({ token: handoffAnswer })}\n\n`
+                        ));
+                        controller.enqueue(encoder.encode(
+                            `data: ${JSON.stringify({ done: true, conversation_id: convId, handoff_requested: true })}\n\n`
+                        ));
+                        controller.close();
+                    },
+                });
+                return new Response(body, {
+                    headers: { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive" },
+                    status: 200,
+                });
+            }
+
+            return new Response(
+                JSON.stringify({ answer: handoffAnswer, conversation_id: convId, handoff_requested: true }),
+                { headers: { ...cors, "Content-Type": "application/json" }, status: 200 },
+            );
         }
 
         // ── Helper: detect confidence level from answer ──
@@ -359,6 +426,51 @@ serve(async (req) => {
                 return "low";
             }
             return "high";
+        }
+
+        // ── Helper: auto-handoff on consecutive unanswered ──
+        async function checkAutoHandoff(
+            confidence: string,
+            conversationId: string | null,
+        ): Promise<boolean> {
+            if (confidence !== "unanswered" || !conversationId) return false;
+            try {
+                // Check for existing pending/in_progress handoff on this conversation
+                const { data: existing } = await supabaseAdmin
+                    .from("human_handoffs")
+                    .select("id")
+                    .eq("conversation_id", conversationId)
+                    .in("status", ["pending", "in_progress"])
+                    .limit(1);
+
+                if (existing && existing.length > 0) return false; // Already has active handoff
+
+                // Check last 2 assistant messages for consecutive unanswered
+                const { data: recentMsgs } = await supabaseAdmin
+                    .from("messages")
+                    .select("confidence")
+                    .eq("conversation_id", conversationId)
+                    .eq("role", "assistant")
+                    .order("created_at", { ascending: false })
+                    .limit(2);
+
+                const consecutiveUnanswered = (recentMsgs ?? [])
+                    .filter((m: any) => m.confidence === "unanswered").length;
+
+                // Current message is unanswered + at least 1 previous unanswered = 2+ consecutive
+                if (consecutiveUnanswered >= 1) {
+                    await supabaseAdmin.from("human_handoffs").insert({
+                        conversation_id: conversationId,
+                        reason: "Bot unable to answer multiple queries consecutively",
+                        status: "pending",
+                    });
+                    console.log(`[chat-response] Auto-handoff created for conversation ${conversationId}`);
+                    return true;
+                }
+            } catch (err) {
+                console.error("[chat-response] Auto-handoff check failed:", err);
+            }
+            return false;
         }
 
         // ── Helper: execute a bot action's API call ──
@@ -471,32 +583,46 @@ serve(async (req) => {
                     while (true) {
                         const { done, value } = await aiReader.read();
                         if (done) {
+                            const confidence = detectConfidence(fullAnswer);
+
+                            // Save messages first (needed for auto-handoff check)
+                            if (convId) {
+                                await dbClient.from("messages").insert([
+                                    { conversation_id: convId, role: "user", content: query },
+                                    { conversation_id: convId, role: "assistant", content: fullAnswer, confidence },
+                                ]);
+                            }
+
+                            // Check for auto-handoff
+                            const handoffTriggered = await checkAutoHandoff(confidence, convId);
+                            if (handoffTriggered) {
+                                const note = "\n\n_I've notified a human agent who can help you further._";
+                                controller.enqueue(
+                                    encoder.encode(`data: ${JSON.stringify({ token: note })}\n\n`),
+                                );
+                                fullAnswer += note;
+                            }
+
                             controller.enqueue(
-                                encoder.encode(`data: ${JSON.stringify({ done: true, conversation_id: convId })}\n\n`),
+                                encoder.encode(`data: ${JSON.stringify({
+                                    done: true,
+                                    conversation_id: convId,
+                                    ...(handoffTriggered ? { handoff_requested: true } : {}),
+                                })}\n\n`),
                             );
                             controller.close();
 
-                            const confidence = detectConfidence(fullAnswer);
-                            const isNewConv = !conversation_id && !!convId;
-                            Promise.all([
-                                supabaseAdmin.from("usage_logs").insert({
-                                    user_id: userId, bot_id, request_type: "chat", provider_used: streamProvider,
-                                }),
-                                convId
-                                    ? dbClient.from("messages").insert([
-                                        { conversation_id: convId, role: "user", content: query },
-                                        { conversation_id: convId, role: "assistant", content: fullAnswer, confidence },
-                                    ])
-                                    : Promise.resolve(),
-                            ]).catch((e) => console.error("[chat-response] Background write error:", e));
+                            // Fire-and-forget: usage log + webhooks
+                            supabaseAdmin.from("usage_logs").insert({
+                                user_id: userId, bot_id, request_type: "chat", provider_used: streamProvider,
+                            }).catch((e: unknown) => console.error("[chat-response] Usage log error:", e));
 
-                            // Fire webhooks for streaming path
                             fireWebhooks(supabaseAdmin, userId, bot_id, {
                                 isNewConversation: isNewConv,
                                 confidence,
                                 query,
                                 conversationId: convId,
-                            }).catch((e) => console.error("[chat-response] Webhook error:", e));
+                            }).catch((e: unknown) => console.error("[chat-response] Webhook error:", e));
 
                             return;
                         }
@@ -530,32 +656,41 @@ serve(async (req) => {
             providerUsed = chatResult.provider;
         }
 
-        // ── Phase 4: Fire-and-forget writes ──
+        // ── Phase 4: Writes + auto-handoff ──
         const confidence = detectConfidence(answer);
-        const isNewConversation = !conversation_id && !!convId;
 
-        Promise.all([
-            supabaseAdmin.from("usage_logs").insert({
-                user_id: userId, bot_id, request_type: "chat", provider_used: providerUsed,
-            }),
-            convId
-                ? dbClient.from("messages").insert([
-                    { conversation_id: convId, role: "user", content: query },
-                    { conversation_id: convId, role: "assistant", content: answer, confidence },
-                ])
-                : Promise.resolve(),
-        ]).catch((err) => console.error("[chat-response] Background write error:", err));
+        // Save messages (must complete before handoff check)
+        if (convId) {
+            await dbClient.from("messages").insert([
+                { conversation_id: convId, role: "user", content: query },
+                { conversation_id: convId, role: "assistant", content: answer, confidence },
+            ]);
+        }
 
-        // ── Webhook firing (fire-and-forget) ──
+        // Check for auto-handoff on consecutive unanswered
+        const handoffTriggered = await checkAutoHandoff(confidence, convId);
+        if (handoffTriggered) {
+            answer += "\n\n_I've notified a human agent who can help you further._";
+        }
+
+        // Fire-and-forget: usage log + webhooks
+        supabaseAdmin.from("usage_logs").insert({
+            user_id: userId, bot_id, request_type: "chat", provider_used: providerUsed,
+        }).catch((err: unknown) => console.error("[chat-response] Usage log error:", err));
+
         fireWebhooks(supabaseAdmin, userId, bot_id, {
-            isNewConversation,
+            isNewConversation: isNewConv,
             confidence,
             query,
             conversationId: convId,
-        }).catch((err) => console.error("[chat-response] Webhook error:", err));
+        }).catch((err: unknown) => console.error("[chat-response] Webhook error:", err));
 
         return new Response(
-            JSON.stringify({ answer, conversation_id: convId }),
+            JSON.stringify({
+                answer,
+                conversation_id: convId,
+                ...(handoffTriggered ? { handoff_requested: true } : {}),
+            }),
             {
                 headers: { ...cors, "Content-Type": "application/json" },
                 status: 200,
