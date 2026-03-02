@@ -1,4 +1,7 @@
--- Update match_documents to return document filename for source citations
+-- Drop old function first (return type changed — Postgres requires DROP)
+DROP FUNCTION IF EXISTS public.match_documents(uuid, vector, float, int);
+
+-- Recreate with document_id + filename for source citations
 CREATE OR REPLACE FUNCTION public.match_documents(
   bot_id_param uuid,
   query_embedding vector(1536),
