@@ -307,20 +307,32 @@ serve(async (req) => {
         );
 
         // 3d. Build messages + generate response
+        const hasContext = contextText && contextText.trim().length > 0;
         const systemPrompt = [
             "You are a helpful AI assistant.",
             `Personality: ${botConfig?.personality ?? "professional"}.`,
             "",
             "IMPORTANT: Detect the language of the user's message and ALWAYS respond in that same language.",
             "",
-            "Use the following context to answer the user's question.",
-            "If the answer is not in the context, say exactly: \"I don't have information about that in my knowledge base.\"",
+            hasContext
+                ? [
+                    "Use the following context from the knowledge base to answer the user's question.",
+                    "If the answer IS in the context, answer from it directly.",
+                    "If the answer is NOT in the context, you may use your general knowledge to help,",
+                    "but clearly note: \"(This answer is from general knowledge, not from the uploaded documents.)\"",
+                    "Only say \"I don't have information about that\" if the question is completely nonsensical or unanswerable.",
+                  ].join("\n")
+                : [
+                    "No documents have been uploaded to this bot's knowledge base yet.",
+                    "Answer the user's question using your general knowledge.",
+                    "Keep responses helpful and concise.",
+                  ].join("\n"),
             tools.length > 0
                 ? "You also have access to actions/tools you can call to help the user. Use them when appropriate."
                 : "",
             "",
-            "Context:",
-            contextText || "No documents available yet.",
+            hasContext ? "Context:" : "",
+            hasContext ? contextText : "",
         ].filter(Boolean).join("\n");
 
         const messages: ChatMessage[] = [
