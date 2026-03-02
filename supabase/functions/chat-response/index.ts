@@ -33,8 +33,8 @@ const PLAN_BURST_LIMITS: Record<string, number> = {
 const UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_QUERY_LENGTH = 5000;
-const RAG_MATCH_THRESHOLD = 0.5;
-const RAG_MATCH_COUNT = 3;
+const RAG_MATCH_THRESHOLD = 0.3;
+const RAG_MATCH_COUNT = 5;
 
 // ─── Handler ─────────────────────────────────────────────────
 
@@ -286,7 +286,9 @@ serve(async (req) => {
         }
 
         const contextText =
-            chunks?.map((c: { content: string }) => c.content).join("\n---\n") ?? "";
+            chunks?.map((c: { content: string; filename?: string }) =>
+                `[Source: ${c.filename || "document"}]\n${c.content}`
+            ).join("\n---\n") ?? "";
 
         // 3c. Load bot actions (for tool calling)
         const { data: botActions } = await supabaseAdmin
@@ -317,7 +319,7 @@ serve(async (req) => {
             hasContext
                 ? [
                     "Use the following context from the knowledge base to answer the user's question.",
-                    "If the answer IS in the context, answer from it directly.",
+                    "If the answer IS in the context, answer from it directly and mention the source document name at the end.",
                     "If the answer is NOT in the context, you may use your general knowledge to help,",
                     "but clearly note: \"(This answer is from general knowledge, not from the uploaded documents.)\"",
                     "Only say \"I don't have information about that\" if the question is completely nonsensical or unanswerable.",
@@ -335,12 +337,7 @@ serve(async (req) => {
             hasContext ? contextText : "",
         ].filter(Boolean).join("\n");
 
-        const messages: ChatMessage[] = [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: query },
-        ];
-
-        // ── Resolve conversation ID early (needed for both paths) ─
+        // ── Resolve conversation ID early (needed for memory + both paths) ─
         const dbClient = isWidget ? supabaseAdmin : supabaseClient;
         let convId = conversation_id;
         const isNewConv = !convId;
@@ -352,6 +349,30 @@ serve(async (req) => {
                 .single();
             convId = conv?.id;
         }
+
+        // ── Fetch conversation history for multi-turn memory ─
+        let conversationHistory: ChatMessage[] = [];
+        if (convId && !isNewConv) {
+            const { data: prevMessages } = await supabaseAdmin
+                .from("messages")
+                .select("role, content")
+                .eq("conversation_id", convId)
+                .order("created_at", { ascending: true })
+                .limit(10);
+
+            if (prevMessages && prevMessages.length > 0) {
+                conversationHistory = prevMessages.map((m: { role: string; content: string }) => ({
+                    role: m.role as "user" | "assistant",
+                    content: m.content,
+                }));
+            }
+        }
+
+        const messages: ChatMessage[] = [
+            { role: "system", content: systemPrompt },
+            ...conversationHistory,
+            { role: "user", content: query },
+        ];
 
         // ── Human handoff: explicit request ─────────────────────
         const HANDOFF_PHRASES = [

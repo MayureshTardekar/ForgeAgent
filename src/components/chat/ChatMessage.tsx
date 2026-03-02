@@ -1,6 +1,7 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { Bot, User } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
 
 interface ChatMessageProps {
   role: 'user' | 'assistant';
@@ -32,7 +33,9 @@ export function ChatMessage({ role, content, timestamp, themed }: ChatMessagePro
         )}
         style={{ borderRadius: 'var(--wt-bubble-radius, 1rem)' }}
       >
-        <p className="text-sm whitespace-pre-wrap leading-relaxed">{content}</p>
+        <div className="text-sm leading-relaxed prose prose-sm dark:prose-invert max-w-none [&>p]:m-0 [&>ul]:my-1 [&>ol]:my-1 [&>pre]:my-1 [&>pre]:rounded [&>pre]:bg-black/10 [&>pre]:p-2">
+          <ReactMarkdown>{content}</ReactMarkdown>
+        </div>
         
         {timestamp && (
           <span className="text-[10px] mt-1 block opacity-70">
