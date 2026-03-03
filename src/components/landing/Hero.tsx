@@ -29,7 +29,7 @@ function AnimatedCounter({ value, label }: { value: string; label: string }) {
       >
         {value}
       </motion.div>
-      <div className="text-sm text-muted-foreground mt-1">{label}</div>
+      <div className="text-xs sm:text-sm text-muted-foreground mt-1">{label}</div>
     </div>
   );
 }
@@ -146,7 +146,7 @@ export function Hero() {
 
         {/* Stats Row */}
         <div className="mt-20 flex justify-center">
-          <div className="grid grid-cols-3 gap-8 sm:gap-16 text-center">
+          <div className="grid grid-cols-3 gap-4 sm:gap-16 text-center">
             <AnimatedCounter value="8+" label="Bot Templates" />
             <AnimatedCounter value="RAG" label="Powered AI" />
             <AnimatedCounter value="1-Click" label="Embed Widget" />

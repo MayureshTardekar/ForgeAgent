@@ -146,7 +146,7 @@ export function Footer() {
             </p>
 
             {/* Newsletter */}
-            <form onSubmit={handleSubscribe} className="flex gap-2">
+            <form onSubmit={handleSubscribe} className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
                 <input
                   type="email"

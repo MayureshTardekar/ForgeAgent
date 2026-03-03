@@ -40,7 +40,7 @@ function MobileAgentShowcase() {
         >
           8 specialized agent types, each built for a specific job.
         </motion.p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
           {AGENTS.map((agent, i) => (
             <motion.div
               key={agent.type}
