@@ -19,6 +19,7 @@ import type { Database } from '@/integrations/supabase/types';
 import { supabase } from '@/integrations/supabase/client';
 import { AlertTriangle, Bot, Key, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 type BotRow = Database['public']['Tables']['bots']['Row'] & {
   bot_configs: Database['public']['Tables']['bot_configs']['Row'] | null;
@@ -124,8 +125,11 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
         .getPublicUrl(path);
 
       setAvatarUrl(publicUrl);
-    } catch (err) {
+      toast.success('Avatar uploaded!');
+    } catch (err: any) {
       console.error('Avatar upload failed:', err);
+      toast.error(`Avatar upload failed: ${err?.message ?? 'Check Supabase Storage policies'}`);
+      setAvatarPreview(savedAvatarUrl); // revert preview to last saved
     } finally {
       setIsUploadingAvatar(false);
     }
