@@ -74,8 +74,9 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
   const [primaryColor, setPrimaryColor] = useState(
     bot.bot_configs?.primary_color ?? '#6366f1',
   );
-  const [avatarUrl, setAvatarUrl] = useState('');
-  const [avatarPreview, setAvatarPreview] = useState('');
+  const savedAvatarUrl = (bot.bot_configs as { avatar_url?: string | null } | null)?.avatar_url ?? '';
+  const [avatarUrl, setAvatarUrl] = useState(savedAvatarUrl);
+  const [avatarPreview, setAvatarPreview] = useState(savedAvatarUrl);
   const [chatProvider, setChatProvider] = useState(
     (bot.bot_configs as { chat_provider?: string | null } | null)?.chat_provider ?? 'gemini',
   );

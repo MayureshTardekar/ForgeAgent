@@ -168,6 +168,7 @@ export function useUpdateBotConfig() {
                 widget_theme?: string;
                 suggested_messages?: string[];
                 instructions?: string;
+                avatar_url?: string;
             }
         }) => {
             const { error } = await supabase
