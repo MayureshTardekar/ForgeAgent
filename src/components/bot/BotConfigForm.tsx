@@ -16,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { WidgetThemePicker } from '@/components/bot/WidgetThemePicker';
 import type { WidgetTheme } from '@/components/chat/widget-themes';
 import type { Database } from '@/integrations/supabase/types';
-import { AlertTriangle, Bot, Key, Upload } from 'lucide-react';
+import { AlertTriangle, Bot, Key, Plus, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 type BotRow = Database['public']['Tables']['bots']['Row'] & {
@@ -32,6 +32,7 @@ export interface BotConfigData {
   embedding_provider: string;
   widget_theme: string;
   use_own_key: boolean;
+  suggested_messages: string[];
 }
 
 interface BotConfigFormProps {
@@ -82,6 +83,9 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
   const [useOwnKey, setUseOwnKey] = useState(
     (bot.bot_configs as { use_own_key?: boolean | null } | null)?.use_own_key ?? false,
   );
+  const [suggestedMessages, setSuggestedMessages] = useState<string[]>(
+    (bot.bot_configs as { suggested_messages?: string[] | null } | null)?.suggested_messages ?? [],
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -112,6 +116,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
       embedding_provider: embeddingProvider,
       widget_theme: widgetTheme,
       use_own_key: useOwnKey,
+      suggested_messages: suggestedMessages.filter(m => m.trim().length > 0),
     });
   };
 
@@ -173,6 +178,56 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
               value={welcomeMessage}
               onChange={(e) => setWelcomeMessage(e.target.value)}
             />
+          </div>
+
+          {/* Suggested Messages */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label>Suggested Messages</Label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Quick-click questions shown when chat opens (max 4)
+                </p>
+              </div>
+              {suggestedMessages.length < 4 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSuggestedMessages([...suggestedMessages, ''])}
+                >
+                  <Plus className="h-3 w-3 mr-1" />
+                  Add
+                </Button>
+              )}
+            </div>
+            {suggestedMessages.length === 0 && (
+              <p className="text-xs text-muted-foreground italic">
+                No suggestions yet. Add up to 4 preset questions.
+              </p>
+            )}
+            {suggestedMessages.map((msg, i) => (
+              <div key={i} className="flex gap-2">
+                <Input
+                  placeholder={`e.g. "What are your pricing plans?"`}
+                  value={msg}
+                  onChange={(e) => {
+                    const updated = [...suggestedMessages];
+                    updated[i] = e.target.value;
+                    setSuggestedMessages(updated);
+                  }}
+                  maxLength={80}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setSuggestedMessages(suggestedMessages.filter((_, j) => j !== i))}
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+              </div>
+            ))}
           </div>
 
           {/* Personality */}

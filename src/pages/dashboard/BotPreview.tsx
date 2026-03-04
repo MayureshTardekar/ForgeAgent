@@ -84,6 +84,7 @@ export default function BotPreview() {
             welcomeMessage={bot.bot_configs?.welcome_message || undefined}
             primaryColor={bot.bot_configs?.primary_color || undefined}
             theme={bot.bot_configs?.widget_theme || undefined}
+            suggestedMessages={(bot.bot_configs as any)?.suggested_messages ?? []}
           />
         </div>
       </div>

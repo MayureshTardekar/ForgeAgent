@@ -21,6 +21,7 @@ interface ChatWidgetProps {
   welcomeMessage?: string;
   primaryColor?: string;
   theme?: WidgetTheme | string | null;
+  suggestedMessages?: string[];
 }
 
 export function ChatWidget({
@@ -29,11 +30,15 @@ export function ChatWidget({
   welcomeMessage = 'Hello! How can I help you today?',
   primaryColor,
   theme,
+  suggestedMessages = [],
 }: ChatWidgetProps) {
+  const storageKey = `forgeagent_conv_${botId}`;
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isTyping, setIsTyping] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(
+    () => localStorage.getItem(storageKey)
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,6 +59,13 @@ export function ChatWidget({
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, isTyping]);
+
+  // Persist conversation ID to localStorage
+  useEffect(() => {
+    if (conversationId) {
+      localStorage.setItem(storageKey, conversationId);
+    }
+  }, [conversationId, storageKey]);
 
   const handleSend = async (content: string) => {
     const userMessage: Message = {
@@ -214,6 +226,21 @@ export function ChatWidget({
           </div>
         )}
       </div>
+
+      {/* Quick reply pills — only show before user sends first message */}
+      {messages.length === 1 && suggestedMessages.length > 0 && !isTyping && (
+        <div className="flex flex-wrap gap-2 px-4 pb-3">
+          {suggestedMessages.map((msg) => (
+            <button
+              key={msg}
+              onClick={() => handleSend(msg)}
+              className="text-xs px-3 py-1.5 rounded-full border border-primary/40 text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+            >
+              {msg}
+            </button>
+          ))}
+        </div>
+      )}
 
       <ChatInput onSend={handleSend} disabled={isTyping} themed={!!theme} />
     </ThemedChatWidget>

@@ -1,6 +1,6 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
-import { Bot, User } from 'lucide-react';
+import { Bot, User, UserCheck } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 
 interface ChatMessageProps {
@@ -12,6 +12,16 @@ interface ChatMessageProps {
 
 export function ChatMessage({ role, content, timestamp, themed }: ChatMessageProps) {
   const isUser = role === 'user';
+
+  // Handoff notification — show as banner instead of chat bubble
+  if (!isUser && content.includes("notified a human agent")) {
+    return (
+      <div className="flex items-center gap-2 mx-2 mb-4 px-3 py-2 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400">
+        <UserCheck className="h-4 w-4 shrink-0" />
+        <p className="text-xs font-medium">A human agent has been notified and will join shortly.</p>
+      </div>
+    );
+  }
 
   return (
     <div className={cn('flex w-full gap-2 mb-4', isUser ? 'justify-end' : 'justify-start')}>
