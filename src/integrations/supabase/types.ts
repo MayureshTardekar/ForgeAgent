@@ -97,6 +97,7 @@ export type Database = {
           embedding_provider: string | null
           personality: string | null
           primary_color: string | null
+          suggested_messages: string[] | null
           use_own_key: boolean
           welcome_message: string | null
           widget_theme: string
@@ -107,6 +108,7 @@ export type Database = {
           embedding_provider?: string | null
           personality?: string | null
           primary_color?: string | null
+          suggested_messages?: string[] | null
           use_own_key?: boolean
           welcome_message?: string | null
           widget_theme?: string
@@ -117,6 +119,7 @@ export type Database = {
           embedding_provider?: string | null
           personality?: string | null
           primary_color?: string | null
+          suggested_messages?: string[] | null
           use_own_key?: boolean
           welcome_message?: string | null
           widget_theme?: string
@@ -512,6 +515,8 @@ export type Database = {
             }
             Returns: {
               content: string
+              document_id: string
+              filename: string
               id: string
               similarity: number
             }[]
