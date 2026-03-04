@@ -45,7 +45,7 @@ export default function Embed() {
   const [handoffPending, setHandoffPending] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(() => {
     if (botId) {
-      return sessionStorage.getItem(`fa_conv_${botId}`) || null;
+      return localStorage.getItem(`fa_conv_${botId}`) || null;
     }
     return null;
   });
@@ -54,10 +54,10 @@ export default function Embed() {
   // Track message IDs we've already rendered (to deduplicate realtime events)
   const renderedIdsRef = useRef<Set<string>>(new Set());
 
-  // Persist conversationId to sessionStorage
+  // Persist conversationId to localStorage
   useEffect(() => {
     if (conversationId && botId) {
-      sessionStorage.setItem(`fa_conv_${botId}`, conversationId);
+      localStorage.setItem(`fa_conv_${botId}`, conversationId);
     }
   }, [conversationId, botId]);
 
@@ -88,7 +88,7 @@ export default function Embed() {
 
       setBotConfig({ name, welcome_message: welcome, theme, primaryColor });
 
-      const savedConvId = sessionStorage.getItem(`fa_conv_${botId}`);
+      const savedConvId = localStorage.getItem(`fa_conv_${botId}`);
       if (savedConvId) {
         const { data: history } = await supabase
           .from('messages')
