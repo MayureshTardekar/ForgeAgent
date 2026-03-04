@@ -18,6 +18,7 @@ interface BotConfig {
   welcome_message: string;
   theme: WidgetThemeConfig;
   primaryColor: string;
+  avatarUrl?: string;
 }
 
 // ─── Error messages per HTTP status ──────────────────────────
@@ -74,7 +75,7 @@ export default function Embed() {
 
       const { data: config } = await supabase
         .from('bot_configs')
-        .select('welcome_message, widget_theme, primary_color')
+        .select('welcome_message, widget_theme, primary_color, avatar_url')
         .eq('bot_id', botId)
         .single();
 
@@ -82,11 +83,12 @@ export default function Embed() {
       const welcome = config?.welcome_message || 'Hello! How can I help you today?';
       const themeId = (config as any)?.widget_theme || 'classic';
       const primaryColor = config?.primary_color || '#6366f1';
+      const avatarUrl = (config as any)?.avatar_url || '';
       const theme = (themeId in themeConfigs)
         ? themeConfigs[themeId as keyof typeof themeConfigs]
         : themeConfigs.classic;
 
-      setBotConfig({ name, welcome_message: welcome, theme, primaryColor });
+      setBotConfig({ name, welcome_message: welcome, theme, primaryColor, avatarUrl });
 
       const savedConvId = localStorage.getItem(`fa_conv_${botId}`);
       if (savedConvId) {
@@ -305,10 +307,13 @@ export default function Embed() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily, background: t['--wt-body-bg'] || '#fff' }}>
       {/* Header */}
       <div style={{ padding: '14px 16px', background: t['--wt-header-bg'] || botConfig.primaryColor, color: t['--wt-header-text'] || '#fff', display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14 }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
-          </svg>
+        <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, overflow: 'hidden', flexShrink: 0 }}>
+          {botConfig.avatarUrl
+            ? <img src={botConfig.avatarUrl} alt="Bot" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
+              </svg>
+          }
         </div>
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 600, fontSize: 14 }}>{botConfig.name}</div>
