@@ -167,6 +167,7 @@ export function useUpdateBotConfig() {
                 use_own_key?: boolean;
                 widget_theme?: string;
                 suggested_messages?: string[];
+                instructions?: string;
             }
         }) => {
             const { error } = await supabase

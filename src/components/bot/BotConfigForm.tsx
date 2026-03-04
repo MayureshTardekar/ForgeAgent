@@ -16,7 +16,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { WidgetThemePicker } from '@/components/bot/WidgetThemePicker';
 import type { WidgetTheme } from '@/components/chat/widget-themes';
 import type { Database } from '@/integrations/supabase/types';
-import { AlertTriangle, Bot, Key, Plus, Trash2, Upload } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { AlertTriangle, Bot, Key, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 type BotRow = Database['public']['Tables']['bots']['Row'] & {
@@ -25,6 +26,7 @@ type BotRow = Database['public']['Tables']['bots']['Row'] & {
 
 export interface BotConfigData {
   welcome_message: string;
+  instructions: string;
   personality: string;
   primary_color: string;
   avatar_url?: string;
@@ -63,6 +65,9 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
   const [welcomeMessage, setWelcomeMessage] = useState(
     bot.bot_configs?.welcome_message ?? '',
   );
+  const [instructions, setInstructions] = useState(
+    (bot.bot_configs as { instructions?: string | null } | null)?.instructions ?? '',
+  );
   const [personality, setPersonality] = useState(
     bot.bot_configs?.personality ?? 'professional',
   );
@@ -87,21 +92,41 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
     (bot.bot_configs as { suggested_messages?: string[] | null } | null)?.suggested_messages ?? [],
   );
 
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const needsOwnKey =
     PAID_PROVIDERS.includes(chatProvider) || PAID_PROVIDERS.includes(embeddingProvider);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const result = reader.result as string;
-        setAvatarPreview(result);
-        setAvatarUrl(result);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+
+    // Show local preview immediately
+    const reader = new FileReader();
+    reader.onloadend = () => setAvatarPreview(reader.result as string);
+    reader.readAsDataURL(file);
+
+    // Upload to Supabase Storage
+    setIsUploadingAvatar(true);
+    try {
+      const ext = file.name.split('.').pop();
+      const path = `${bot.id}/${Date.now()}.${ext}`;
+      const { error } = await supabase.storage
+        .from('avatars')
+        .upload(path, file, { upsert: true });
+
+      if (error) throw error;
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('avatars')
+        .getPublicUrl(path);
+
+      setAvatarUrl(publicUrl);
+    } catch (err) {
+      console.error('Avatar upload failed:', err);
+    } finally {
+      setIsUploadingAvatar(false);
     }
   };
 
@@ -109,6 +134,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
     e.preventDefault();
     onSave?.({
       welcome_message: welcomeMessage,
+      instructions,
       personality,
       primary_color: primaryColor,
       avatar_url: avatarUrl || undefined,
@@ -155,9 +181,12 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
                   variant="outline"
                   size="sm"
                   onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploadingAvatar}
                 >
-                  <Upload className="mr-2 h-4 w-4" />
-                  Upload Avatar
+                  {isUploadingAvatar
+                    ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Uploading...</>
+                    : <><Upload className="mr-2 h-4 w-4" />Upload Avatar</>
+                  }
                 </Button>
                 <span className="text-xs text-muted-foreground">Recommended: 64×64px</span>
               </div>
@@ -177,6 +206,21 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
               placeholder="Hello! How can I help you today?"
               value={welcomeMessage}
               onChange={(e) => setWelcomeMessage(e.target.value)}
+            />
+          </div>
+
+          {/* Bot Instructions */}
+          <div className="space-y-2">
+            <Label htmlFor="instructions">Bot Instructions</Label>
+            <p className="text-xs text-muted-foreground">
+              Define your bot's purpose and scope. E.g. "Only answer questions about Git. For unrelated topics, redirect users back to Git."
+            </p>
+            <Textarea
+              id="instructions"
+              placeholder="e.g. You are a Git guide. Only answer questions about Git, GitHub, and version control. For anything else, politely redirect."
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              rows={3}
             />
           </div>
 

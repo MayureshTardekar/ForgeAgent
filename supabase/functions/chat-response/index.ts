@@ -96,7 +96,7 @@ serve(async (req) => {
                     ? supabaseAdmin.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id)
                     : Promise.resolve({ data: null, error: null }),
                 supabaseAdmin.from("bot_configs")
-                    .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key")
+                    .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions")
                     .eq("bot_id", bot_id)
                     .single(),
             ]);
@@ -131,7 +131,7 @@ serve(async (req) => {
                     ? supabaseClient.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id)
                     : Promise.resolve({ data: null, error: null }),
                 supabaseClient.from("bot_configs")
-                    .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key")
+                    .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions")
                     .eq("bot_id", bot_id)
                     .single(),
             ]);
@@ -309,20 +309,33 @@ serve(async (req) => {
         );
 
         // 3d. Build messages + generate response
-        const hasContext = contextText && contextText.trim().length > 0;
+        const hasContext = (chunks?.length ?? 0) > 0;
+        // hasKnowledgeBase = true if the vector search ran successfully (even with 0 results)
+        // meaning docs exist but this query didn't match any of them
+        const hasKnowledgeBase = Array.isArray(chunks) && !matchError;
+        const isOffTopic = hasKnowledgeBase && !hasContext;
+
         const systemPrompt = [
             "You are a helpful AI assistant.",
             `Personality: ${botConfig?.personality ?? "professional"}.`,
+            botConfig?.instructions ? `\nInstructions: ${botConfig.instructions}` : "",
             "",
             "IMPORTANT: Detect the language of the user's message and ALWAYS respond in that same language.",
             "",
             hasContext
                 ? [
-                    "Use the following context from the knowledge base to answer the user's question.",
-                    "If the answer IS in the context, answer from it directly and mention the source document name at the end.",
-                    "If the answer is NOT in the context, you may use your general knowledge to help,",
-                    "but clearly note: \"(This answer is from general knowledge, not from the uploaded documents.)\"",
-                    "Only say \"I don't have information about that\" if the question is completely nonsensical or unanswerable.",
+                    "You have knowledge base context provided below.",
+                    "For casual conversation (greetings, thanks, small talk) — respond briefly and naturally.",
+                    "For factual questions — answer ONLY from the provided context. Do NOT use general knowledge.",
+                    "If the context does not contain the answer, say: \"I don't have information on that in my knowledge base.\"",
+                    "When answering from context, mention the source document name at the end of your response.",
+                  ].join("\n")
+                : isOffTopic
+                ? [
+                    "Your knowledge base has documents, but none matched this query.",
+                    "If the user is making casual conversation (greetings, thanks, small talk), respond briefly and warmly.",
+                    "If the user is asking an off-topic question unrelated to your knowledge base, politely let them know your focus area and invite them to ask about relevant topics.",
+                    "Do NOT answer unrelated factual questions using general knowledge.",
                   ].join("\n")
                 : [
                     "No documents have been uploaded to this bot's knowledge base yet.",
