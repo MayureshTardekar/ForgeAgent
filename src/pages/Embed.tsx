@@ -19,6 +19,9 @@ interface BotConfig {
   theme: WidgetThemeConfig;
   primaryColor: string;
   avatarUrl?: string;
+  quickReplies: string[];
+  ctaButtonLabel?: string;
+  ctaButtonUrl?: string;
 }
 
 // ─── Error messages per HTTP status ──────────────────────────
@@ -51,6 +54,7 @@ export default function Embed() {
     return null;
   });
   const [botConfig, setBotConfig] = useState<BotConfig | null>(null);
+  const [quickRepliesVisible, setQuickRepliesVisible] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Track message IDs we've already rendered (to deduplicate realtime events)
   const renderedIdsRef = useRef<Set<string>>(new Set());
@@ -75,7 +79,7 @@ export default function Embed() {
 
       const { data: config } = await supabase
         .from('bot_configs')
-        .select('welcome_message, widget_theme, primary_color, avatar_url')
+        .select('welcome_message, widget_theme, primary_color, avatar_url, quick_replies, cta_button_label, cta_button_url')
         .eq('bot_id', botId)
         .single();
 
@@ -84,11 +88,16 @@ export default function Embed() {
       const themeId = (config as any)?.widget_theme || 'classic';
       const primaryColor = config?.primary_color || '#6366f1';
       const avatarUrl = (config as any)?.avatar_url || '';
+      const quickReplies: string[] = Array.isArray((config as any)?.quick_replies)
+        ? (config as any).quick_replies as string[]
+        : [];
+      const ctaButtonLabel: string | undefined = (config as any)?.cta_button_label || undefined;
+      const ctaButtonUrl: string | undefined = (config as any)?.cta_button_url || undefined;
       const theme = (themeId in themeConfigs)
         ? themeConfigs[themeId as keyof typeof themeConfigs]
         : themeConfigs.classic;
 
-      setBotConfig({ name, welcome_message: welcome, theme, primaryColor, avatarUrl });
+      setBotConfig({ name, welcome_message: welcome, theme, primaryColor, avatarUrl, quickReplies, ctaButtonLabel, ctaButtonUrl });
 
       const savedConvId = localStorage.getItem(`fa_conv_${botId}`);
       if (savedConvId) {
@@ -172,6 +181,7 @@ export default function Embed() {
     if (!text || isTyping || !botId) return;
 
     setInput('');
+    setQuickRepliesVisible(false);
     const userMsgId = Date.now().toString();
     renderedIdsRef.current.add(userMsgId);
     setMessages((prev) => [...prev, { id: userMsgId, role: 'user', content: text }]);
@@ -302,6 +312,7 @@ export default function Embed() {
   const fontFamily = botConfig.theme.fontFamily || '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
   const radius = t['--wt-radius'] || '0.75rem';
   const bubbleRadius = t['--wt-bubble-radius'] || '1rem';
+  const lastBotMsgId = [...messages].reverse().find(m => m.role === 'assistant' && !m.error)?.id;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily, background: t['--wt-body-bg'] || '#fff' }}>
@@ -336,65 +347,182 @@ export default function Embed() {
             key={msg.id}
             style={{
               display: 'flex',
-              justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
+              flexDirection: 'column',
+              alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start',
             }}
           >
+            {/* Row: avatar + bubble */}
             <div
               style={{
-                maxWidth: '80%',
-                padding: '10px 14px',
-                borderRadius: msg.role === 'user' ? `${bubbleRadius} ${bubbleRadius} 4px ${bubbleRadius}` : `${bubbleRadius} ${bubbleRadius} ${bubbleRadius} 4px`,
-                background: msg.error
-                  ? 'hsl(0 84% 95%)'
-                  : msg.role === 'user'
-                    ? (t['--wt-user-bubble'] || botConfig.primaryColor)
-                    : (t['--wt-bot-bubble'] || '#f1f1f4'),
-                color: msg.error
-                  ? 'hsl(0 72% 30%)'
-                  : msg.role === 'user'
-                    ? (t['--wt-user-text'] || '#fff')
-                    : (t['--wt-bot-text'] || '#1a1a2e'),
-                fontSize: 14,
-                lineHeight: 1.5,
-                wordBreak: 'break-word',
-                border: msg.error ? '1px solid hsl(0 72% 80%)' : undefined,
+                display: 'flex',
+                alignItems: 'flex-end',
+                gap: 8,
+                width: '100%',
+                justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
               }}
             >
-              {msg.role === 'assistant' && !msg.error ? (
-                <div className="embed-markdown">
-                  <Markdown remarkPlugins={[remarkGfm]}>{msg.content}</Markdown>
+              {/* Bot avatar (left of bubble, assistant only) */}
+              {msg.role === 'assistant' && (
+                <div style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  background: t['--wt-bot-bubble'] || 'rgba(0,0,0,0.08)',
+                  border: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  overflow: 'hidden',
+                }}>
+                  {botConfig.avatarUrl
+                    ? <img src={botConfig.avatarUrl} alt="Bot" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={t['--wt-bot-text'] || '#999'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
+                      </svg>
+                  }
                 </div>
-              ) : (
-                <span style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</span>
               )}
-              {msg.error && msg.retryQuery && (
-                <button
-                  onClick={() => handleRetry(msg.retryQuery!, msg.id)}
-                  style={{
-                    display: 'block',
-                    marginTop: 8,
-                    padding: '4px 12px',
-                    borderRadius: 6,
-                    border: '1px solid hsl(0 72% 60%)',
-                    background: 'transparent',
-                    color: 'hsl(0 72% 40%)',
-                    fontSize: 12,
-                    cursor: 'pointer',
-                    fontWeight: 500,
-                  }}
-                >
-                  Retry
-                </button>
-              )}
+
+              {/* Bubble */}
+              <div
+                style={{
+                  maxWidth: '75%',
+                  padding: '10px 14px',
+                  borderRadius: msg.role === 'user' ? `${bubbleRadius} ${bubbleRadius} 4px ${bubbleRadius}` : `${bubbleRadius} ${bubbleRadius} ${bubbleRadius} 4px`,
+                  background: msg.error
+                    ? 'hsl(0 84% 95%)'
+                    : msg.role === 'user'
+                      ? (t['--wt-user-bubble'] || botConfig.primaryColor)
+                      : (t['--wt-bot-bubble'] || '#f1f1f4'),
+                  color: msg.error
+                    ? 'hsl(0 72% 30%)'
+                    : msg.role === 'user'
+                      ? (t['--wt-user-text'] || '#fff')
+                      : (t['--wt-bot-text'] || '#1a1a2e'),
+                  fontSize: 14,
+                  lineHeight: 1.5,
+                  wordBreak: 'break-word',
+                  border: msg.error ? '1px solid hsl(0 72% 80%)' : undefined,
+                }}
+              >
+                {msg.role === 'assistant' && !msg.error ? (
+                  <div className="embed-markdown">
+                    <Markdown remarkPlugins={[remarkGfm]}>{msg.content}</Markdown>
+                  </div>
+                ) : (
+                  <span style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</span>
+                )}
+
+                {/* CTA button — welcome message only */}
+                {msg.id === 'welcome' && botConfig.ctaButtonLabel && botConfig.ctaButtonUrl && (
+                  <a
+                    href={botConfig.ctaButtonUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-block',
+                      marginTop: 10,
+                      padding: '7px 16px',
+                      borderRadius: bubbleRadius,
+                      background: t['--wt-body-text'] || '#1a1a2e',
+                      color: t['--wt-body-bg'] || '#ffffff',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      textDecoration: 'none',
+                      letterSpacing: '0.01em',
+                    }}
+                  >
+                    {botConfig.ctaButtonLabel}
+                  </a>
+                )}
+
+                {/* Retry button */}
+                {msg.error && msg.retryQuery && (
+                  <button
+                    onClick={() => handleRetry(msg.retryQuery!, msg.id)}
+                    style={{
+                      display: 'block',
+                      marginTop: 8,
+                      padding: '4px 12px',
+                      borderRadius: 6,
+                      border: '1px solid hsl(0 72% 60%)',
+                      background: 'transparent',
+                      color: 'hsl(0 72% 40%)',
+                      fontSize: 12,
+                      cursor: 'pointer',
+                      fontWeight: 500,
+                    }}
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* Quick reply pills — below last bot message only */}
+            {msg.id === lastBotMsgId && quickRepliesVisible && botConfig.quickReplies.length > 0 && !isTyping && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, paddingLeft: 36 }}>
+                {botConfig.quickReplies.map((reply, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => sendMessage(reply)}
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: 999,
+                      border: `1.5px solid ${t['--wt-user-bubble'] || botConfig.primaryColor}`,
+                      background: 'transparent',
+                      color: t['--wt-user-bubble'] || botConfig.primaryColor,
+                      fontSize: 12,
+                      fontWeight: 500,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      fontFamily,
+                      lineHeight: 1.4,
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = t['--wt-user-bubble'] || botConfig.primaryColor;
+                      e.currentTarget.style.color = t['--wt-user-text'] || '#fff';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = 'transparent';
+                      e.currentTarget.style.color = t['--wt-user-bubble'] || botConfig.primaryColor;
+                    }}
+                  >
+                    {reply}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ))}
         {isTyping && (
-          <div style={{ display: 'flex', gap: 4, padding: '10px 14px', background: t['--wt-bot-bubble'] || '#f1f1f4', borderRadius: bubbleRadius, width: 'fit-content' }}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: t['--wt-body-text'] || '#999', opacity: 0.5, animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0s' }} />
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: t['--wt-body-text'] || '#999', opacity: 0.5, animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0.2s' }} />
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: t['--wt-body-text'] || '#999', opacity: 0.5, animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0.4s' }} />
-            <style>{`@keyframes bounce { 0%,80%,100% { transform:scale(0) } 40% { transform:scale(1) } }`}</style>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
+            <div style={{
+              width: 28,
+              height: 28,
+              borderRadius: '50%',
+              background: t['--wt-bot-bubble'] || 'rgba(0,0,0,0.08)',
+              border: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              overflow: 'hidden',
+            }}>
+              {botConfig.avatarUrl
+                ? <img src={botConfig.avatarUrl} alt="Bot" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={t['--wt-bot-text'] || '#999'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
+                  </svg>
+              }
+            </div>
+            <div style={{ display: 'flex', gap: 4, padding: '10px 14px', background: t['--wt-bot-bubble'] || '#f1f1f4', borderRadius: bubbleRadius, width: 'fit-content' }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: t['--wt-body-text'] || '#999', opacity: 0.5, animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0s' }} />
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: t['--wt-body-text'] || '#999', opacity: 0.5, animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0.2s' }} />
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: t['--wt-body-text'] || '#999', opacity: 0.5, animation: 'bounce 1.4s infinite ease-in-out', animationDelay: '0.4s' }} />
+              <style>{`@keyframes bounce { 0%,80%,100% { transform:scale(0) } 40% { transform:scale(1) } }`}</style>
+            </div>
           </div>
         )}
       </div>

@@ -169,6 +169,9 @@ export function useUpdateBotConfig() {
                 suggested_messages?: string[];
                 instructions?: string;
                 avatar_url?: string;
+                quick_replies?: string[];
+                cta_button_label?: string | null;
+                cta_button_url?: string | null;
             }
         }) => {
             const { error } = await supabase

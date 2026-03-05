@@ -101,6 +101,11 @@ export type Database = {
           use_own_key: boolean
           welcome_message: string | null
           widget_theme: string
+          avatar_url: string | null
+          instructions: string | null
+          quick_replies: Json | null
+          cta_button_label: string | null
+          cta_button_url: string | null
         }
         Insert: {
           bot_id: string
@@ -112,6 +117,11 @@ export type Database = {
           use_own_key?: boolean
           welcome_message?: string | null
           widget_theme?: string
+          avatar_url?: string | null
+          instructions?: string | null
+          quick_replies?: Json | null
+          cta_button_label?: string | null
+          cta_button_url?: string | null
         }
         Update: {
           bot_id?: string
@@ -123,6 +133,11 @@ export type Database = {
           use_own_key?: boolean
           welcome_message?: string | null
           widget_theme?: string
+          avatar_url?: string | null
+          instructions?: string | null
+          quick_replies?: Json | null
+          cta_button_label?: string | null
+          cta_button_url?: string | null
         }
         Relationships: [
           {

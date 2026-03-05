@@ -36,6 +36,9 @@ export interface BotConfigData {
   widget_theme: string;
   use_own_key: boolean;
   suggested_messages: string[];
+  quick_replies: string[];
+  cta_button_label: string | null;
+  cta_button_url: string | null;
 }
 
 interface BotConfigFormProps {
@@ -93,6 +96,18 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
   const [suggestedMessages, setSuggestedMessages] = useState<string[]>(
     (bot.bot_configs as { suggested_messages?: string[] | null } | null)?.suggested_messages ?? [],
   );
+  const [quickReplies, setQuickReplies] = useState<string[]>(
+    (() => {
+      const raw = (bot.bot_configs as { quick_replies?: unknown } | null)?.quick_replies;
+      return Array.isArray(raw) ? (raw as string[]) : [];
+    })(),
+  );
+  const [ctaButtonLabel, setCtaButtonLabel] = useState<string>(
+    (bot.bot_configs as { cta_button_label?: string | null } | null)?.cta_button_label ?? '',
+  );
+  const [ctaButtonUrl, setCtaButtonUrl] = useState<string>(
+    (bot.bot_configs as { cta_button_url?: string | null } | null)?.cta_button_url ?? '',
+  );
 
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -148,6 +163,9 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
       widget_theme: widgetTheme,
       use_own_key: useOwnKey,
       suggested_messages: suggestedMessages.filter(m => m.trim().length > 0),
+      quick_replies: quickReplies.filter(r => r.trim().length > 0),
+      cta_button_label: ctaButtonLabel.trim() || null,
+      cta_button_url: ctaButtonUrl.trim() || null,
     });
   };
 
@@ -277,6 +295,77 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
                 </Button>
               </div>
             ))}
+          </div>
+
+          {/* Quick Replies */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label>Quick Replies</Label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Pill buttons shown below the last bot message (max 5)
+                </p>
+              </div>
+              {quickReplies.length < 5 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setQuickReplies([...quickReplies, ''])}
+                >
+                  <Plus className="h-3 w-3 mr-1" />
+                  Add
+                </Button>
+              )}
+            </div>
+            {quickReplies.length === 0 && (
+              <p className="text-xs text-muted-foreground italic">
+                No quick replies yet. Add up to 5.
+              </p>
+            )}
+            {quickReplies.map((reply, i) => (
+              <div key={i} className="flex gap-2">
+                <Input
+                  placeholder={`e.g. "How does pricing work?"`}
+                  value={reply}
+                  onChange={(e) => {
+                    const updated = [...quickReplies];
+                    updated[i] = e.target.value;
+                    setQuickReplies(updated);
+                  }}
+                  maxLength={60}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setQuickReplies(quickReplies.filter((_, j) => j !== i))}
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+              </div>
+            ))}
+          </div>
+
+          {/* Welcome CTA Button */}
+          <div className="space-y-3">
+            <div>
+              <Label>Welcome Message CTA Button</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                A call-to-action button inside the welcome message. Leave blank to hide.
+              </p>
+            </div>
+            <Input
+              placeholder="Button label, e.g. See pricing"
+              value={ctaButtonLabel}
+              onChange={(e) => setCtaButtonLabel(e.target.value)}
+              maxLength={50}
+            />
+            <Input
+              placeholder="URL, e.g. https://yoursite.com/pricing"
+              value={ctaButtonUrl}
+              onChange={(e) => setCtaButtonUrl(e.target.value)}
+            />
           </div>
 
           {/* Personality */}
