@@ -33,7 +33,7 @@ const PLAN_BURST_LIMITS: Record<string, number> = {
 const UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_QUERY_LENGTH = 5000;
-const RAG_MATCH_THRESHOLD = 0.3;
+const RAG_MATCH_THRESHOLD = 0.45;
 const RAG_MATCH_COUNT = 5;
 
 // ─── Handler ─────────────────────────────────────────────────
@@ -314,11 +314,18 @@ serve(async (req) => {
         // meaning docs exist but this query didn't match any of them
         const hasKnowledgeBase = Array.isArray(chunks) && !matchError;
         const isOffTopic = hasKnowledgeBase && !hasContext;
+        const hasInstructions = !!botConfig?.instructions?.trim();
+
+        console.log(`[chat-response] RAG state: hasContext=${hasContext}, hasKnowledgeBase=${hasKnowledgeBase}, isOffTopic=${isOffTopic}, chunks=${chunks?.length ?? 0}, matchError=${!!matchError}`);
 
         const systemPrompt = [
             "You are a helpful AI assistant.",
             `Personality: ${botConfig?.personality ?? "professional"}.`,
-            botConfig?.instructions ? `\nInstructions: ${botConfig.instructions}` : "",
+            "",
+            // Instructions ALWAYS prominent when they exist
+            hasInstructions
+                ? `CRITICAL INSTRUCTIONS (you MUST follow these strictly at all times):\n${botConfig!.instructions}\nNEVER answer questions outside this scope.`
+                : "",
             "",
             "IMPORTANT: Detect the language of the user's message and ALWAYS respond in that same language.",
             "",
@@ -332,10 +339,19 @@ serve(async (req) => {
                   ].join("\n")
                 : isOffTopic
                 ? [
-                    "Your knowledge base has documents, but none matched this query.",
-                    "If the user is making casual conversation (greetings, thanks, small talk), respond briefly and warmly.",
-                    "If the user is asking an off-topic question unrelated to your knowledge base, politely let them know your focus area and invite them to ask about relevant topics.",
-                    "Do NOT answer unrelated factual questions using general knowledge.",
+                    "The user's question does NOT match any documents in your knowledge base.",
+                    "For casual conversation (greetings, thanks, small talk) — respond briefly and warmly.",
+                    "For ANY factual or knowledge question — do NOT answer it. NEVER use general knowledge.",
+                    "Instead, politely tell the user this question is outside your scope and redirect them to relevant topics.",
+                    hasInstructions
+                        ? `Remind the user of your focus area based on your instructions above.`
+                        : "",
+                  ].filter(Boolean).join("\n")
+                : hasInstructions
+                ? [
+                    "No documents have been uploaded yet, but you have specific instructions above.",
+                    "Follow your instructions strictly. Only discuss topics within your defined scope.",
+                    "For topics outside your scope, politely redirect the user.",
                   ].join("\n")
                 : [
                     "No documents have been uploaded to this bot's knowledge base yet.",
