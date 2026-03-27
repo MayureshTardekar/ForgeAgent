@@ -397,10 +397,17 @@ serve(async (req) => {
             }
         }
 
+        // For off-topic queries: wrap the user message with a hard constraint
+        // so the LLM cannot ignore it (Gemini Flash ignores system-level restrictions)
+        const shouldRestrict = (isOffTopic || (!hasContext && hasInstructions)) && !matchError;
+        const effectiveQuery = shouldRestrict
+            ? `User asked: "${query}"\n\n[SYSTEM OVERRIDE: This question has ZERO matching documents in the knowledge base. You are FORBIDDEN from answering this question. Do NOT provide any factual information. Simply say this is outside your area of expertise${hasInstructions ? " and remind them of your focus area" : ""}. Keep it to 1-2 sentences.]`
+            : query;
+
         const messages: ChatMessage[] = [
             { role: "system", content: systemPrompt },
             ...conversationHistory,
-            { role: "user", content: query },
+            { role: "user", content: effectiveQuery },
         ];
 
         // ── Human handoff: explicit request ─────────────────────
