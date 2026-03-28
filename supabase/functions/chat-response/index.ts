@@ -322,7 +322,7 @@ serve(async (req) => {
 
         console.log(`[chat-response] RAG state: hasContext=${hasContext}, hasKnowledgeBase=${hasKnowledgeBase}, isOffTopic=${isOffTopic}, isSpecialized=${isSpecialized}, chunks=${chunks?.length ?? 0}, matchError=${!!matchError}`);
 
-        // ── Build the system prompt in clear, non-contradictory sections ─
+        // -- Build the system prompt in clear, non-contradictory sections --
         const promptParts: string[] = [
             "You are a helpful AI assistant.",
             `Personality: ${botConfig?.personality ?? "professional"}.`,
@@ -332,9 +332,9 @@ serve(async (req) => {
         if (hasInstructions) {
             promptParts.push(
                 "",
-                "=== YOUR INSTRUCTIONS (HIGHEST PRIORITY — ALWAYS FOLLOW) ===",
+                "=== YOUR INSTRUCTIONS (HIGHEST PRIORITY - ALWAYS FOLLOW) ===",
                 botConfig!.instructions,
-                "==================================================================",
+                "================================================================",
             );
         }
 
@@ -346,14 +346,14 @@ serve(async (req) => {
 
         // Section 3: Knowledge and scope rules
         if (hasContext) {
-            // Relevant documents were found — answer ONLY from them
+            // Relevant documents were found -- answer ONLY from them
             promptParts.push(
                 "",
                 "=== KNOWLEDGE BASE RULES ===",
                 "Relevant documents from the knowledge base are provided in the CONTEXT section below.",
-                "Rule 1: For factual/knowledge questions — answer STRICTLY and ONLY from the CONTEXT. Do NOT use any external or general knowledge.",
-                "Rule 2: If the answer is not found in the CONTEXT, say exactly: \"I don't have information on that in my knowledge base.\" — do NOT guess.",
-                "Rule 3: For casual messages (greetings, thanks, small talk) — respond briefly and naturally.",
+                "Rule 1: For factual/knowledge questions -- answer STRICTLY and ONLY from the CONTEXT. Do NOT use any external or general knowledge.",
+                "Rule 2: If the answer is not found in the CONTEXT, say exactly: \"I don't have information on that in my knowledge base.\" -- do NOT guess.",
+                "Rule 3: For casual messages (greetings, thanks, small talk) -- respond briefly and naturally.",
                 "Rule 4: After answering from context, cite the source document name at the end.",
                 "=========================",
                 "",
@@ -363,29 +363,35 @@ serve(async (req) => {
             );
         } else if (isOffTopic) {
             // Vector search ran but found NO matching documents
-            promptParts.push(
+            const offTopicRules: string[] = [
                 "",
                 "=== STRICT SCOPE RULES ===",
                 "The user's question did NOT match any documents in your knowledge base.",
-                "Rule 1: For ANY factual, technical, or informational question — you MUST NOT answer it. You have no information on this topic.",
+                "Rule 1: For ANY factual, technical, or informational question -- you MUST NOT answer it. You have no information on this topic.",
                 "Rule 2: NEVER use general world knowledge or training data to answer. Your knowledge is limited to your documents only.",
-                "Rule 3: For casual messages (greetings, thanks, small talk) — respond briefly and warmly.",
-                "Rule 4: For out-of-scope questions — politely say this topic is outside your knowledge base and suggest what topics you CAN help with.",
-                hasInstructions ? "Rule 5: Use your instructions above to describe your focus area to the user." : "",
+                "Rule 3: For casual messages (greetings, thanks, small talk) -- respond briefly and warmly.",
+                "Rule 4: For out-of-scope questions -- politely say this topic is outside your knowledge base and suggest what topics you CAN help with.",
                 "=========================",
-            );
+            ];
+            if (hasInstructions) {
+                offTopicRules.splice(-1, 0, "Rule 5: Use your instructions above to describe your focus area to the user.");
+            }
+            promptParts.push(...offTopicRules);
         } else if (isSpecialized) {
             // Specialized bot but no documents yet uploaded
-            promptParts.push(
+            const specializedRules: string[] = [
                 "",
                 "=== STRICT SCOPE RULES ===",
                 "No documents have been uploaded to your knowledge base yet.",
                 "Rule 1: Do NOT answer factual or knowledge questions using general LLM knowledge. You have no verified information source.",
-                "Rule 2: For casual messages (greetings, thanks, small talk) — respond briefly and naturally.",
-                "Rule 3: For any substantive question — politely inform the user that your knowledge base is empty and they should upload relevant documents first.",
-                hasInstructions ? "Rule 4: You may describe your focus area (from your instructions) but only answer questions once documents are uploaded." : "",
+                "Rule 2: For casual messages (greetings, thanks, small talk) -- respond briefly and naturally.",
+                "Rule 3: For any substantive question -- politely inform the user that your knowledge base is empty and they should upload relevant documents first.",
                 "=========================",
-            );
+            ];
+            if (hasInstructions) {
+                specializedRules.splice(-1, 0, "Rule 4: You may describe your focus area (from your instructions) but only answer questions once documents are uploaded.");
+            }
+            promptParts.push(...specializedRules);
         } else {
             // Truly general-purpose bot: no instructions, no documents
             promptParts.push(
@@ -402,7 +408,7 @@ serve(async (req) => {
             );
         }
 
-        const systemPrompt = promptParts.filter(Boolean).join("\n");
+        const systemPrompt = promptParts.filter((p) => p.trim().length > 0).join("\n");
 
         // ── Resolve conversation ID early (needed for memory + both paths) ─
         const dbClient = isWidget ? supabaseAdmin : supabaseClient;
@@ -443,7 +449,7 @@ serve(async (req) => {
             : "the knowledge base has no documents yet";
 
         const effectiveQuery = shouldRestrict
-            ? `User asked: "${query}"\n\n[ENFORCEMENT: ${restrictionReason}. You are STRICTLY FORBIDDEN from answering this question using general knowledge or training data. You MUST decline and redirect the user. Maximum 2 sentences. Do NOT explain what you know about the topic — just say it is outside your knowledge base.]`
+            ? `User asked: "${query}"\n\n[ENFORCEMENT: ${restrictionReason}. You are STRICTLY FORBIDDEN from answering this question using general knowledge or training data. You MUST decline and redirect the user. Maximum 2 sentences. Do NOT explain what you know about the topic -- just say it is outside your knowledge base.]`
             : query;
 
         const messages: ChatMessage[] = [
