@@ -6,6 +6,7 @@ import {
     geminiExtractPdfText,
     getGeminiKeyByIndex,
     ProviderError,
+    chatWithFallback,
 } from "../_shared/ai-providers.ts";
 import { getCorsHeaders } from "../_shared/cors.ts";
 
@@ -15,7 +16,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const CHUNK_SIZE = 2000;
 const CHUNK_OVERLAP = 200;
 const MIN_CHUNK_LENGTH = 10;
-const MAX_CHUNKS = 50;
+const MAX_CHUNKS = 150;
 
 // ─── Helpers ─────────────────────────────────────────────────
 
@@ -183,6 +184,25 @@ serve(async (req) => {
 
         if (chunks.length === 0) {
             throw new Error("No valid text could be extracted");
+        }
+
+        console.log(`[process-document] Generating document summary...`);
+        let docSummary = "";
+        try {
+            const summaryPrompt = `Generate a concise 2-sentence summary of the following document. This summary will be prepended to chunks of the document to provide context for AI search retrieval. Do not include any conversational filler, just the summary.\n\nDocument text:\n${textContent.slice(0, 15000)}`;
+            const result = await chatWithFallback([
+                { role: "user", content: summaryPrompt },
+            ]);
+            docSummary = result.text.trim();
+            console.log(`[process-document] Summary generated: ${docSummary}`);
+        } catch (err) {
+            console.warn(`[process-document] Failed to generate summary, continuing without it:`, err);
+        }
+
+        if (docSummary) {
+            for (let i = 0; i < chunks.length; i++) {
+                chunks[i] = `Document Summary: ${docSummary}\n\n---\n\n${chunks[i]}`;
+            }
         }
 
         // Embed each chunk individually using the same proven path as chat-response

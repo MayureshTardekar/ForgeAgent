@@ -8,10 +8,48 @@ const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
+/**
+ * Custom lock function to replace navigator.locks.
+ *
+ * navigator.locks is blocked by browser extensions that install an SES (Secure
+ * ECMAScript) lockdown (e.g. MetaMask), causing a SecurityError that freezes
+ * Supabase session initialization and results in an infinite loading screen.
+ *
+ * This in-memory mutex provides the same mutual-exclusion guarantee for
+ * single-tab use without touching any privileged browser API.
+ */
+function createInMemoryLock() {
+  const locks = new Map<string, Promise<void>>();
+
+  return async function lock<T>(
+    name: string,
+    _acquireTimeout: number,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    // Wait for any existing lock on this name to release, then acquire
+    const previous = locks.get(name) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => { release = resolve; });
+    locks.set(name, previous.then(() => current));
+
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+      // Clean up if no other waiters
+      if (locks.get(name) === current) {
+        locks.delete(name);
+      }
+    }
+  };
+}
+
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     storage: localStorage,
     persistSession: true,
     autoRefreshToken: true,
+    lock: createInMemoryLock(),
   }
-});
+});

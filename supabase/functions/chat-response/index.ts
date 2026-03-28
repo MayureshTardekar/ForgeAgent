@@ -33,8 +33,8 @@ const PLAN_BURST_LIMITS: Record<string, number> = {
 const UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_QUERY_LENGTH = 5000;
-const RAG_MATCH_THRESHOLD = 0.55;  // Raised: only retrieve genuinely relevant chunks
-const RAG_MATCH_COUNT = 5;
+const RAG_MATCH_THRESHOLD = 0.62;
+const RAG_MATCH_COUNT = 10;
 
 // ─── Handler ─────────────────────────────────────────────────
 
@@ -270,11 +270,12 @@ serve(async (req) => {
             throw err;
         }
 
-        // 3b. Vector similarity search
+        // 3b. Hybrid Vector + Keyword Search (RRF)
         const { data: chunks, error: matchError } = await supabaseAdmin.rpc(
-            "match_documents",
+            "match_documents_hybrid",
             {
                 bot_id_param: bot_id,
+                query_text: query,
                 query_embedding: queryEmbedding,
                 match_threshold: RAG_MATCH_THRESHOLD,
                 match_count: RAG_MATCH_COUNT,
@@ -286,8 +287,8 @@ serve(async (req) => {
         }
 
         const contextText =
-            chunks?.map((c: { content: string; filename?: string }) =>
-                `[Source: ${c.filename || "document"}]\n${c.content}`
+            chunks?.map((c: { content: string; filename?: string }, idx: number) =>
+                `[Chunk-${idx + 1}] [Source: ${c.filename || "document"}]\n${c.content}`
             ).join("\n---\n") ?? "";
 
         // 3c. Load bot actions (for tool calling)
@@ -354,7 +355,8 @@ serve(async (req) => {
                 "Rule 1: For factual/knowledge questions -- answer STRICTLY and ONLY from the CONTEXT. Do NOT use any external or general knowledge.",
                 "Rule 2: If the answer is not found in the CONTEXT, say exactly: \"I don't have information on that in my knowledge base.\" -- do NOT guess.",
                 "Rule 3: For casual messages (greetings, thanks, small talk) -- respond briefly and naturally.",
-                "Rule 4: After answering from context, cite the source document name at the end.",
+                "Rule 4: Cite the chunk ID(s) you used at the end of every factual sentence, e.g. '[Chunk-2]'. If you cannot cite a specific chunk, do NOT state the fact.",
+                "Rule 5: If NO chunk supports a claim, output exactly: \"I don't have information on that in my knowledge base.\" — do NOT guess or infer.",
                 "=========================",
                 "",
                 "=== CONTEXT ===",
@@ -647,7 +649,8 @@ serve(async (req) => {
             const apiKey = chatUserKey?.key ?? geminiKeys[0];
 
             try {
-                const result = await geminiChatWithTools(messages, tools, apiKey);
+                // Use low temperature (0.05) strictly when context is present to force grounded answers
+                const result = await geminiChatWithTools(messages, tools, apiKey, hasContext ? 0.05 : 0.7);
 
                 if (result.functionCall) {
                     // Execute the action
@@ -662,6 +665,7 @@ serve(async (req) => {
                         result.functionCall.name,
                         actionResult,
                         apiKey,
+                        hasContext ? 0.05 : 0.7,
                     );
                     answer = finalResult.text;
                     providerUsed = finalResult.provider;
@@ -680,7 +684,8 @@ serve(async (req) => {
             // ── STREAMING PATH (no tools) ──
             let streamResult;
             try {
-                streamResult = await chatStreamWithFallback(messages, chatUserKey);
+                // Low temperature for grounded context retrieval
+                streamResult = await chatStreamWithFallback(messages, chatUserKey, hasContext ? 0.05 : 0.7);
                 console.log(`[chat-response] Stream via ${streamResult.provider}:${streamResult.model}`);
             } catch (err) {
                 if (err instanceof ProviderError) {
@@ -760,7 +765,8 @@ serve(async (req) => {
             // ── NON-STREAMING PATH (no tools) ──
             let chatResult;
             try {
-                chatResult = await chatWithFallback(messages, chatUserKey);
+                // Low temperature for grounded context retrieval
+                chatResult = await chatWithFallback(messages, chatUserKey, hasContext ? 0.05 : 0.7);
                 console.log(`[chat-response] Chat via ${chatResult.provider}:${chatResult.model}`);
             } catch (err) {
                 if (err instanceof ProviderError) {
@@ -815,7 +821,17 @@ serve(async (req) => {
         );
     } catch (error) {
         console.error("[chat-response] Unhandled error:", error);
-        return errorResponse("An unexpected error occurred. Please try again.", 500);
+        const debugMessage = error instanceof Error ? error.message : "Unknown error";
+        return new Response(
+            JSON.stringify({
+                answer: `🛑 **Internal System Error**\n\nI encountered a crash while processing your message. Details:\n\`${debugMessage}\``,
+                conversation_id: null,
+            }),
+            {
+                headers: { ...cors, "Content-Type": "application/json" },
+                status: 200,
+            },
+        );
     }
 });
 

@@ -79,7 +79,17 @@ export function ChatWidget({
     setIsTyping(true);
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      // Safely fetch session — browser extensions (e.g. MetaMask SES lockdown)
+      // can throw a SecurityError when Supabase accesses navigator.locks/crypto.subtle
+      let sessionToken: string | undefined;
+      try {
+        const { data } = await supabase.auth.getSession();
+        sessionToken = data.session?.access_token;
+      } catch {
+        // SecurityError or similar — proceed with anon key
+        sessionToken = undefined;
+      }
+
       const baseUrl = (supabase as any).supabaseUrl as string;
       const apiKey = (supabase as any).supabaseKey as string;
 
@@ -87,7 +97,8 @@ export function ChatWidget({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token}`,
+          // Use session token when available; fall back to anon key
+          'Authorization': `Bearer ${sessionToken ?? apiKey}`,
           'apikey': apiKey,
         },
         body: JSON.stringify({

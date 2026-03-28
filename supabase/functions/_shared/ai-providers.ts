@@ -91,6 +91,7 @@ const GEMINI_CHAT_MODEL = "gemini-2.0-flash";
 async function geminiChat(
     messages: ChatMessage[],
     apiKey: string,
+    temperature: number = 0.7,
 ): Promise<ChatResult> {
     const systemMessage = messages.find((m) => m.role === "system");
     const conversationMessages = messages.filter((m) => m.role !== "system");
@@ -101,7 +102,7 @@ async function geminiChat(
             parts: [{ text: m.content }],
         })),
         generationConfig: {
-            temperature: 0.7,
+            temperature,
             maxOutputTokens: 1024,
         },
     };
@@ -145,6 +146,7 @@ export async function geminiChatWithTools(
     messages: ChatMessage[],
     tools: ToolDefinition[],
     apiKey: string,
+    temperature: number = 0.7,
 ): Promise<ChatResult & { functionCall?: FunctionCallResult }> {
     const systemMessage = messages.find((m) => m.role === "system");
     const conversationMessages = messages.filter((m) => m.role !== "system");
@@ -155,7 +157,7 @@ export async function geminiChatWithTools(
             parts: [{ text: m.content }],
         })),
         generationConfig: {
-            temperature: 0.7,
+            temperature,
             maxOutputTokens: 1024,
         },
         tools: [{
@@ -224,6 +226,7 @@ export async function geminiChatWithFunctionResponse(
     functionName: string,
     functionResponse: unknown,
     apiKey: string,
+    temperature: number = 0.7,
 ): Promise<ChatResult> {
     const systemMessage = messages.find((m) => m.role === "system");
     const conversationMessages = messages.filter((m) => m.role !== "system");
@@ -252,7 +255,7 @@ export async function geminiChatWithFunctionResponse(
 
     const requestBody: Record<string, unknown> = {
         contents,
-        generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
+        generationConfig: { temperature, maxOutputTokens: 1024 },
         tools: [{
             function_declarations: tools.map((t) => ({
                 name: t.name,
@@ -295,6 +298,7 @@ export async function geminiChatWithFunctionResponse(
 async function geminiChatStream(
     messages: ChatMessage[],
     apiKey: string,
+    temperature: number = 0.7,
 ): Promise<{ stream: ReadableStream<string>; provider: string; model: string }> {
     const systemMessage = messages.find((m) => m.role === "system");
     const conversationMessages = messages.filter((m) => m.role !== "system");
@@ -305,7 +309,7 @@ async function geminiChatStream(
             parts: [{ text: m.content }],
         })),
         generationConfig: {
-            temperature: 0.7,
+            temperature,
             maxOutputTokens: 1024,
         },
     };
@@ -494,6 +498,7 @@ const GROQ_CHAT_MODEL = "llama-3.3-70b-versatile";
 async function groqChat(
     messages: ChatMessage[],
     apiKey: string,
+    temperature: number = 0.7,
 ): Promise<ChatResult> {
     const response = await fetch(GROQ_CHAT_URL, {
         method: "POST",
@@ -504,7 +509,7 @@ async function groqChat(
         body: JSON.stringify({
             model: GROQ_CHAT_MODEL,
             messages: messages.map((m) => ({ role: m.role, content: m.content })),
-            temperature: 0.7,
+            temperature,
             max_tokens: 1024,
         }),
     });
@@ -572,6 +577,7 @@ export function getGeminiKeyByIndex(index: number): string {
 export async function chatWithFallback(
     messages: ChatMessage[],
     userKey?: UserKey,
+    temperature: number = 0.7,
 ): Promise<ChatResult> {
     const errors: string[] = [];
 
@@ -580,13 +586,13 @@ export async function chatWithFallback(
         try {
             if (userKey.provider === "groq") {
                 return await withRetry(
-                    () => groqChat(messages, userKey.key),
+                    () => groqChat(messages, userKey.key, temperature),
                     "BYOK-Groq",
                 );
             }
             // Default to Gemini for "gemini" or unknown providers
             return await withRetry(
-                () => geminiChat(messages, userKey.key),
+                () => geminiChat(messages, userKey.key, temperature),
                 "BYOK-Gemini",
             );
         } catch (err) {
@@ -601,7 +607,7 @@ export async function chatWithFallback(
         const geminiKeys = loadGeminiKeyPool();
         const key = pickRoundRobinKey(geminiKeys);
         return await withRetry(
-            () => geminiChat(messages, key),
+            () => geminiChat(messages, key, temperature),
             "Gemini",
         );
     } catch (err) {
@@ -617,7 +623,7 @@ export async function chatWithFallback(
     if (groqKey) {
         try {
             return await withRetry(
-                () => groqChat(messages, groqKey),
+                () => groqChat(messages, groqKey, temperature),
                 "Groq-fallback",
             );
         } catch (err) {
@@ -645,13 +651,14 @@ export async function chatWithFallback(
 export async function chatStreamWithFallback(
     messages: ChatMessage[],
     userKey?: UserKey,
+    temperature: number = 0.7,
 ): Promise<{ stream: ReadableStream<string>; provider: string; model: string }> {
     const errors: string[] = [];
 
     // BYOK Gemini streaming
     if (userKey?.key && userKey.provider !== "groq") {
         try {
-            return await geminiChatStream(messages, userKey.key);
+            return await geminiChatStream(messages, userKey.key, temperature);
         } catch (err) {
             errors.push(`BYOK: ${(err as ProviderError).message}`);
         }
@@ -661,7 +668,7 @@ export async function chatStreamWithFallback(
     try {
         const geminiKeys = loadGeminiKeyPool();
         const key = pickRoundRobinKey(geminiKeys);
-        return await geminiChatStream(messages, key);
+        return await geminiChatStream(messages, key, temperature);
     } catch (err) {
         const e = err as ProviderError;
         errors.push(`Gemini: ${e.message}`);
@@ -672,7 +679,7 @@ export async function chatStreamWithFallback(
     const groqKey = Deno.env.get("GROQ_KEY_1");
     if (groqKey) {
         try {
-            const result = await withRetry(() => groqChat(messages, groqKey), "Groq-stream-fallback");
+            const result = await withRetry(() => groqChat(messages, groqKey, temperature), "Groq-stream-fallback");
             const stream = new ReadableStream<string>({
                 start(controller) {
                     controller.enqueue(result.text);
