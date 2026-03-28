@@ -33,7 +33,7 @@ const PLAN_BURST_LIMITS: Record<string, number> = {
 const UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_QUERY_LENGTH = 5000;
-const RAG_MATCH_THRESHOLD = 0.45;
+const RAG_MATCH_THRESHOLD = 0.55;  // Raised: only retrieve genuinely relevant chunks
 const RAG_MATCH_COUNT = 5;
 
 // ─── Handler ─────────────────────────────────────────────────
@@ -310,61 +310,99 @@ serve(async (req) => {
 
         // 3d. Build messages + generate response
         const hasContext = (chunks?.length ?? 0) > 0;
-        // hasKnowledgeBase = true if the vector search ran successfully (even with 0 results)
+        // hasKnowledgeBase = true if the vector search ran successfully (even with 0 results),
         // meaning docs exist but this query didn't match any of them
         const hasKnowledgeBase = Array.isArray(chunks) && !matchError;
         const isOffTopic = hasKnowledgeBase && !hasContext;
         const hasInstructions = !!botConfig?.instructions?.trim();
 
-        console.log(`[chat-response] RAG state: hasContext=${hasContext}, hasKnowledgeBase=${hasKnowledgeBase}, isOffTopic=${isOffTopic}, chunks=${chunks?.length ?? 0}, matchError=${!!matchError}`);
+        // A bot is "specialized" if it has instructions OR has documents in its knowledge base.
+        // Specialized bots NEVER fall back to general LLM knowledge.
+        const isSpecialized = hasInstructions || hasKnowledgeBase;
 
-        const systemPrompt = [
+        console.log(`[chat-response] RAG state: hasContext=${hasContext}, hasKnowledgeBase=${hasKnowledgeBase}, isOffTopic=${isOffTopic}, isSpecialized=${isSpecialized}, chunks=${chunks?.length ?? 0}, matchError=${!!matchError}`);
+
+        // ── Build the system prompt in clear, non-contradictory sections ─
+        const promptParts: string[] = [
             "You are a helpful AI assistant.",
             `Personality: ${botConfig?.personality ?? "professional"}.`,
+        ];
+
+        // Section 1: Bot-specific instructions (highest priority)
+        if (hasInstructions) {
+            promptParts.push(
+                "",
+                "=== YOUR INSTRUCTIONS (HIGHEST PRIORITY — ALWAYS FOLLOW) ===",
+                botConfig!.instructions,
+                "==================================================================",
+            );
+        }
+
+        // Section 2: Language rule
+        promptParts.push(
             "",
-            // Instructions ALWAYS prominent when they exist
-            hasInstructions
-                ? `CRITICAL INSTRUCTIONS (you MUST follow these strictly at all times):\n${botConfig!.instructions}\nNEVER answer questions outside this scope.`
-                : "",
-            "",
-            "IMPORTANT: Detect the language of the user's message and ALWAYS respond in that same language.",
-            "",
-            hasContext
-                ? [
-                    "You have knowledge base context provided below.",
-                    "For casual conversation (greetings, thanks, small talk) — respond briefly and naturally.",
-                    "For factual questions — answer ONLY from the provided context. Do NOT use general knowledge.",
-                    "If the context does not contain the answer, say: \"I don't have information on that in my knowledge base.\"",
-                    "When answering from context, mention the source document name at the end of your response.",
-                  ].join("\n")
-                : isOffTopic
-                ? [
-                    "The user's question does NOT match any documents in your knowledge base.",
-                    "For casual conversation (greetings, thanks, small talk) — respond briefly and warmly.",
-                    "For ANY factual or knowledge question — do NOT answer it. NEVER use general knowledge.",
-                    "Instead, politely tell the user this question is outside your scope and redirect them to relevant topics.",
-                    hasInstructions
-                        ? `Remind the user of your focus area based on your instructions above.`
-                        : "",
-                  ].filter(Boolean).join("\n")
-                : hasInstructions
-                ? [
-                    "No documents have been uploaded yet, but you have specific instructions above.",
-                    "Follow your instructions strictly. Only discuss topics within your defined scope.",
-                    "For topics outside your scope, politely redirect the user.",
-                  ].join("\n")
-                : [
-                    "No documents have been uploaded to this bot's knowledge base yet.",
-                    "Answer the user's question using your general knowledge.",
-                    "Keep responses helpful and concise.",
-                  ].join("\n"),
-            tools.length > 0
-                ? "You also have access to actions/tools you can call to help the user. Use them when appropriate."
-                : "",
-            "",
-            hasContext ? "Context:" : "",
-            hasContext ? contextText : "",
-        ].filter(Boolean).join("\n");
+            "LANGUAGE RULE: Always detect and match the language of the user's message.",
+        );
+
+        // Section 3: Knowledge and scope rules
+        if (hasContext) {
+            // Relevant documents were found — answer ONLY from them
+            promptParts.push(
+                "",
+                "=== KNOWLEDGE BASE RULES ===",
+                "Relevant documents from the knowledge base are provided in the CONTEXT section below.",
+                "Rule 1: For factual/knowledge questions — answer STRICTLY and ONLY from the CONTEXT. Do NOT use any external or general knowledge.",
+                "Rule 2: If the answer is not found in the CONTEXT, say exactly: \"I don't have information on that in my knowledge base.\" — do NOT guess.",
+                "Rule 3: For casual messages (greetings, thanks, small talk) — respond briefly and naturally.",
+                "Rule 4: After answering from context, cite the source document name at the end.",
+                "=========================",
+                "",
+                "=== CONTEXT ===",
+                contextText,
+                "===============",
+            );
+        } else if (isOffTopic) {
+            // Vector search ran but found NO matching documents
+            promptParts.push(
+                "",
+                "=== STRICT SCOPE RULES ===",
+                "The user's question did NOT match any documents in your knowledge base.",
+                "Rule 1: For ANY factual, technical, or informational question — you MUST NOT answer it. You have no information on this topic.",
+                "Rule 2: NEVER use general world knowledge or training data to answer. Your knowledge is limited to your documents only.",
+                "Rule 3: For casual messages (greetings, thanks, small talk) — respond briefly and warmly.",
+                "Rule 4: For out-of-scope questions — politely say this topic is outside your knowledge base and suggest what topics you CAN help with.",
+                hasInstructions ? "Rule 5: Use your instructions above to describe your focus area to the user." : "",
+                "=========================",
+            );
+        } else if (isSpecialized) {
+            // Specialized bot but no documents yet uploaded
+            promptParts.push(
+                "",
+                "=== STRICT SCOPE RULES ===",
+                "No documents have been uploaded to your knowledge base yet.",
+                "Rule 1: Do NOT answer factual or knowledge questions using general LLM knowledge. You have no verified information source.",
+                "Rule 2: For casual messages (greetings, thanks, small talk) — respond briefly and naturally.",
+                "Rule 3: For any substantive question — politely inform the user that your knowledge base is empty and they should upload relevant documents first.",
+                hasInstructions ? "Rule 4: You may describe your focus area (from your instructions) but only answer questions once documents are uploaded." : "",
+                "=========================",
+            );
+        } else {
+            // Truly general-purpose bot: no instructions, no documents
+            promptParts.push(
+                "",
+                "No documents have been uploaded to this bot's knowledge base yet.",
+                "Answer the user's question using your general knowledge. Keep responses helpful and concise.",
+            );
+        }
+
+        if (tools.length > 0) {
+            promptParts.push(
+                "",
+                "You also have access to actions/tools you can call to help the user. Use them when appropriate.",
+            );
+        }
+
+        const systemPrompt = promptParts.filter(Boolean).join("\n");
 
         // ── Resolve conversation ID early (needed for memory + both paths) ─
         const dbClient = isWidget ? supabaseAdmin : supabaseClient;
@@ -397,11 +435,15 @@ serve(async (req) => {
             }
         }
 
-        // For off-topic queries: wrap the user message with a hard constraint
-        // so the LLM cannot ignore it (Gemini Flash ignores system-level restrictions)
-        const shouldRestrict = (isOffTopic || (!hasContext && hasInstructions)) && !matchError;
+        // ── Hard-restrict the user's query for off-topic / specialized bots ──
+        // This wrapper prevents Gemini Flash from ignoring system-level scope rules.
+        const shouldRestrict = isSpecialized && !hasContext && !matchError;
+        const restrictionReason = isOffTopic
+            ? "zero documents matched your query in the knowledge base"
+            : "the knowledge base has no documents yet";
+
         const effectiveQuery = shouldRestrict
-            ? `User asked: "${query}"\n\n[SYSTEM OVERRIDE: This question has ZERO matching documents in the knowledge base. You are FORBIDDEN from answering this question. Do NOT provide any factual information. Simply say this is outside your area of expertise${hasInstructions ? " and remind them of your focus area" : ""}. Keep it to 1-2 sentences.]`
+            ? `User asked: "${query}"\n\n[ENFORCEMENT: ${restrictionReason}. You are STRICTLY FORBIDDEN from answering this question using general knowledge or training data. You MUST decline and redirect the user. Maximum 2 sentences. Do NOT explain what you know about the topic — just say it is outside your knowledge base.]`
             : query;
 
         const messages: ChatMessage[] = [
