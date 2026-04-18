@@ -1,10 +1,23 @@
 // ============================================================
 // ai-providers.ts — ForgeAgent AI Provider Abstraction Layer
 // ============================================================
-// Chat chain: Gemini → NVIDIA (Mistral, Qwen) → Groq (one attempt each; timeout → next).
-// Embeddings: Gemini pool + withRetry (transient errors only).
+// Chat chain: Gemini (all non-cooling keys) → NVIDIA → Groq; 429 → cooldown → skip slot.
+// Embeddings: same pool + cooldown per key slot.
 // Secrets: GEMINI_KEY_* | NVIDIA_API_KEY | GROQ_KEY_1 (Supabase Edge secrets).
 // ============================================================
+
+import {
+    isInProviderCooldown,
+    noteFailureForCooldown,
+    providerCooldownKeyByokGemini,
+    providerCooldownKeyByokGroq,
+    providerCooldownKeyGeminiChat,
+    providerCooldownKeyGeminiEmbed,
+    providerCooldownKeyGroqPool,
+    providerCooldownKeyNvidiaMistral,
+    providerCooldownKeyNvidiaQwen,
+    routerLog,
+} from "./provider-cooldown.ts";
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -187,13 +200,13 @@ export const RAG_EXTRACTION_SCHEMA = {
         answer: {
             type: "string",
             description:
-                "Answer derived STRICTLY from the context chunks. If the context does not contain the answer, use exactly: NULL_RESULT",
+                "Single concise answer from context only. Do not merge unrelated facts from different chunks. If insufficient or conflicting context, use exactly: NULL_RESULT",
         },
         citations: {
             type: "array",
             items: { type: "integer" },
             description:
-                "Integer chunk IDs (1-indexed, matching the Chunk-N header numbers). Empty array if answer is NULL_RESULT.",
+                "1-based chunk indices actually used (minimal set, often 1–2). Empty if NULL_RESULT or small talk.",
         },
     },
     required: ["answer", "citations"],
@@ -677,6 +690,28 @@ async function nvidiaChatOnce(
     return { text, provider: "nvidia", model };
 }
 
+/** Prompt-only JSON RAG shape (NVIDIA has no Gemini responseSchema). */
+const NVIDIA_JSON_RAG_SUFFIX =
+    'Output ONLY valid minified JSON: {"answer":"...","citations":[...]}. Use one concise answer; do not merge unrelated facts from different chunks. If context is insufficient, use answer "NULL_RESULT" and citations []. Chunk numbers are 1-based matching CHUNK headers. No markdown.';
+
+export async function nvidiaStructuredRagJson(
+    messages: ChatMessage[],
+    apiKey: string,
+    temperature: number,
+    variant: "mistral" | "qwen",
+): Promise<ChatResult> {
+    const augmented: ChatMessage[] = messages.map((m, i, arr) => {
+        if (i === arr.length - 1 && m.role === "user") {
+            return { role: "user", content: `${m.content}\n\n${NVIDIA_JSON_RAG_SUFFIX}` };
+        }
+        return m;
+    });
+    const body = variant === "mistral"
+        ? nvidiaMistralBody(augmented, temperature, false)
+        : nvidiaQwenBody(augmented, temperature, false);
+    return await nvidiaChatOnce(apiKey, body);
+}
+
 /** OpenAI-style SSE → plain text deltas */
 function openAiSseToTextStream(body: ReadableStream<Uint8Array>): ReadableStream<string> {
     const reader = body.getReader();
@@ -807,14 +842,6 @@ function loadGeminiKeyPool(): string[] {
     return keys;
 }
 
-let _roundRobinIndex = 0;
-
-function pickRoundRobinKey(keys: string[]): string {
-    const key = keys[_roundRobinIndex % keys.length];
-    _roundRobinIndex++;
-    return key;
-}
-
 /**
  * Returns a Gemini key by explicit index (for retry loops).
  * index 0 → KEY_1, index 1 → KEY_2, etc. (wraps around)
@@ -827,8 +854,8 @@ export function getGeminiKeyByIndex(index: number): string {
 // ─── Public API — chatWithFallback ───────────────────────────
 
 /**
- * One attempt each (no per-provider retries): BYOK → Gemini pool → NVIDIA Mistral → NVIDIA Qwen → Groq.
- * Any failure (429, timeout, 5xx, …) moves to the next provider.
+ * BYOK → every non-cooling Gemini pool key → NVIDIA (mistral, qwen) → Groq.
+ * HTTP 429 starts a short cooldown for that route so we do not hammer the same quota.
  */
 export async function chatWithFallback(
     messages: ChatMessage[],
@@ -838,55 +865,106 @@ export async function chatWithFallback(
     const errors: string[] = [];
 
     if (userKey?.key) {
-        try {
-            if (userKey.provider === "groq") {
-                return await groqChat(messages, userKey.key, temperature);
+        const byokRoute = userKey.provider === "groq"
+            ? providerCooldownKeyByokGroq()
+            : providerCooldownKeyByokGemini();
+        if (!isInProviderCooldown(byokRoute)) {
+            try {
+                if (userKey.provider === "groq") {
+                    const r = await groqChat(messages, userKey.key, temperature);
+                    routerLog("ok", "BYOK Groq");
+                    return r;
+                }
+                const r = await geminiChat(messages, userKey.key, temperature);
+                routerLog("ok", "BYOK Gemini");
+                return r;
+            } catch (err) {
+                noteFailureForCooldown(err, byokRoute);
+                errors.push(`BYOK(${userKey.provider}): ${(err as Error).message}`);
+                routerLog("fail", `BYOK ${userKey.provider} status ${(err as ProviderError).status}`);
             }
-            return await geminiChat(messages, userKey.key, temperature);
-        } catch (err) {
-            errors.push(`BYOK(${userKey.provider}): ${(err as Error).message}`);
-            console.warn(`[ai-providers] BYOK failed, continuing with platform chain...`);
+        } else {
+            errors.push(`BYOK skipped (cooldown ${byokRoute})`);
+            routerLog("skip", byokRoute);
         }
     }
 
-    try {
-        const geminiKeys = loadGeminiKeyPool();
-        const key = pickRoundRobinKey(geminiKeys);
-        return await geminiChat(messages, key, temperature);
-    } catch (err) {
-        errors.push(`Gemini: ${(err as ProviderError).message}`);
-        console.warn(`[ai-providers] Gemini failed, trying NVIDIA...`);
+    const geminiKeys = loadGeminiKeyPool();
+    for (let i = 0; i < geminiKeys.length; i++) {
+        const route = providerCooldownKeyGeminiChat(i);
+        if (isInProviderCooldown(route)) {
+            routerLog("skip", `Gemini chat slot ${i} (cooldown)`);
+            continue;
+        }
+        try {
+            const r = await geminiChat(messages, geminiKeys[i], temperature);
+            routerLog("ok", `Gemini chat slot ${i}`);
+            return r;
+        } catch (err) {
+            noteFailureForCooldown(err, route);
+            errors.push(`Gemini[${i}]: ${(err as ProviderError).message}`);
+            routerLog("fail", `Gemini chat slot ${i} status ${(err as ProviderError).status}`);
+        }
     }
 
     const nvidiaKey = Deno.env.get("NVIDIA_API_KEY");
     if (nvidiaKey) {
-        try {
-            return await nvidiaChatOnce(
-                nvidiaKey,
-                nvidiaMistralBody(messages, temperature, false),
-            );
-        } catch (err) {
-            errors.push(`NVIDIA-Mistral: ${(err as ProviderError).message}`);
+        const mistralRoute = providerCooldownKeyNvidiaMistral();
+        if (!isInProviderCooldown(mistralRoute)) {
+            try {
+                const r = await nvidiaChatOnce(
+                    nvidiaKey,
+                    nvidiaMistralBody(messages, temperature, false),
+                );
+                routerLog("ok", "NVIDIA Mistral");
+                return r;
+            } catch (err) {
+                noteFailureForCooldown(err, mistralRoute);
+                errors.push(`NVIDIA-Mistral: ${(err as ProviderError).message}`);
+                routerLog("fail", `NVIDIA Mistral status ${(err as ProviderError).status}`);
+            }
+        } else {
+            errors.push("NVIDIA-Mistral skipped (cooldown)");
+            routerLog("skip", mistralRoute);
         }
-        try {
-            return await nvidiaChatOnce(
-                nvidiaKey,
-                nvidiaQwenBody(messages, temperature, false),
-            );
-        } catch (err) {
-            errors.push(`NVIDIA-Qwen: ${(err as ProviderError).message}`);
+
+        const qwenRoute = providerCooldownKeyNvidiaQwen();
+        if (!isInProviderCooldown(qwenRoute)) {
+            try {
+                const r = await nvidiaChatOnce(
+                    nvidiaKey,
+                    nvidiaQwenBody(messages, temperature, false),
+                );
+                routerLog("ok", "NVIDIA Qwen");
+                return r;
+            } catch (err) {
+                noteFailureForCooldown(err, qwenRoute);
+                errors.push(`NVIDIA-Qwen: ${(err as ProviderError).message}`);
+                routerLog("fail", `NVIDIA Qwen status ${(err as ProviderError).status}`);
+            }
+        } else {
+            errors.push("NVIDIA-Qwen skipped (cooldown)");
+            routerLog("skip", qwenRoute);
         }
     } else {
         console.warn(`[ai-providers] NVIDIA_API_KEY not set, skipping NVIDIA fallbacks`);
     }
 
     const groqKey = Deno.env.get("GROQ_KEY_1");
-    if (groqKey) {
+    const groqRoute = providerCooldownKeyGroqPool();
+    if (groqKey && !isInProviderCooldown(groqRoute)) {
         try {
-            return await groqChat(messages, groqKey, temperature);
+            const r = await groqChat(messages, groqKey, temperature);
+            routerLog("ok", "Groq pool");
+            return r;
         } catch (err) {
+            noteFailureForCooldown(err, groqRoute);
             errors.push(`Groq: ${(err as ProviderError).message}`);
+            routerLog("fail", `Groq status ${(err as ProviderError).status}`);
         }
+    } else if (groqKey) {
+        errors.push("Groq skipped (cooldown)");
+        routerLog("skip", groqRoute);
     }
 
     throw allProvidersExhausted(errors);
@@ -905,47 +983,86 @@ export async function chatStreamWithFallback(
     const errors: string[] = [];
 
     if (userKey?.key && userKey.provider !== "groq") {
-        try {
-            return await geminiChatStream(messages, userKey.key, temperature);
-        } catch (err) {
-            errors.push(`BYOK: ${(err as ProviderError).message}`);
+        const byokRoute = providerCooldownKeyByokGemini();
+        if (!isInProviderCooldown(byokRoute)) {
+            try {
+                const r = await geminiChatStream(messages, userKey.key, temperature);
+                routerLog("ok", "BYOK Gemini stream");
+                return r;
+            } catch (err) {
+                noteFailureForCooldown(err, byokRoute);
+                errors.push(`BYOK: ${(err as ProviderError).message}`);
+                routerLog("fail", `BYOK Gemini stream ${(err as ProviderError).status}`);
+            }
+        } else {
+            errors.push("BYOK Gemini stream skipped (cooldown)");
+            routerLog("skip", byokRoute);
         }
     }
 
-    try {
-        const geminiKeys = loadGeminiKeyPool();
-        const key = pickRoundRobinKey(geminiKeys);
-        return await geminiChatStream(messages, key, temperature);
-    } catch (err) {
-        errors.push(`Gemini: ${(err as ProviderError).message}`);
+    const geminiKeys = loadGeminiKeyPool();
+    for (let i = 0; i < geminiKeys.length; i++) {
+        const route = providerCooldownKeyGeminiChat(i);
+        if (isInProviderCooldown(route)) {
+            routerLog("skip", `Gemini stream slot ${i} (cooldown)`);
+            continue;
+        }
+        try {
+            const r = await geminiChatStream(messages, geminiKeys[i], temperature);
+            routerLog("ok", `Gemini stream slot ${i}`);
+            return r;
+        } catch (err) {
+            noteFailureForCooldown(err, route);
+            errors.push(`Gemini[${i}]: ${(err as ProviderError).message}`);
+            routerLog("fail", `Gemini stream slot ${i} ${(err as ProviderError).status}`);
+        }
     }
 
     const nvidiaKey = Deno.env.get("NVIDIA_API_KEY");
     if (nvidiaKey) {
-        try {
-            const { stream, model } = await nvidiaChatStreamOnce(
-                nvidiaKey,
-                nvidiaMistralBody(messages, temperature, true),
-            );
-            return { stream, provider: "nvidia", model };
-        } catch (err) {
-            errors.push(`NVIDIA-Mistral: ${(err as ProviderError).message}`);
+        const mr = providerCooldownKeyNvidiaMistral();
+        if (!isInProviderCooldown(mr)) {
+            try {
+                const { stream, model } = await nvidiaChatStreamOnce(
+                    nvidiaKey,
+                    nvidiaMistralBody(messages, temperature, true),
+                );
+                routerLog("ok", "NVIDIA Mistral stream");
+                return { stream, provider: "nvidia", model };
+            } catch (err) {
+                noteFailureForCooldown(err, mr);
+                errors.push(`NVIDIA-Mistral: ${(err as ProviderError).message}`);
+            }
+        } else {
+            errors.push("NVIDIA-Mistral stream skipped (cooldown)");
+            routerLog("skip", mr);
         }
-        try {
-            const { stream, model } = await nvidiaChatStreamOnce(
-                nvidiaKey,
-                nvidiaQwenBody(messages, temperature, true),
-            );
-            return { stream, provider: "nvidia", model };
-        } catch (err) {
-            errors.push(`NVIDIA-Qwen: ${(err as ProviderError).message}`);
+
+        const qr = providerCooldownKeyNvidiaQwen();
+        if (!isInProviderCooldown(qr)) {
+            try {
+                const { stream, model } = await nvidiaChatStreamOnce(
+                    nvidiaKey,
+                    nvidiaQwenBody(messages, temperature, true),
+                );
+                routerLog("ok", "NVIDIA Qwen stream");
+                return { stream, provider: "nvidia", model };
+            } catch (err) {
+                noteFailureForCooldown(err, qr);
+                errors.push(`NVIDIA-Qwen: ${(err as ProviderError).message}`);
+            }
+        } else {
+            errors.push("NVIDIA-Qwen stream skipped (cooldown)");
+            routerLog("skip", qr);
         }
     }
 
     const groqKey = Deno.env.get("GROQ_KEY_1");
-    if (groqKey) {
+    const gr = providerCooldownKeyGroqPool();
+    if (groqKey && !isInProviderCooldown(gr)) {
         try {
             const result = await groqChat(messages, groqKey, temperature);
+            routerLog("ok", "Groq stream (buffered)");
             const stream = new ReadableStream<string>({
                 start(controller) {
                     controller.enqueue(result.text);
@@ -954,8 +1071,12 @@ export async function chatStreamWithFallback(
             });
             return { stream, provider: result.provider, model: result.model };
         } catch (err) {
+            noteFailureForCooldown(err, gr);
             errors.push(`Groq: ${(err as ProviderError).message}`);
         }
+    } else if (groqKey) {
+        errors.push("Groq stream skipped (cooldown)");
+        routerLog("skip", gr);
     }
 
     throw allProvidersExhausted(errors);
@@ -984,11 +1105,20 @@ export async function embedWithFallback(
     }
 
     const keys = loadGeminiKeyPool();
-    for (const key of keys) {
+    for (let i = 0; i < keys.length; i++) {
+        const route = providerCooldownKeyGeminiEmbed(i);
+        if (isInProviderCooldown(route)) {
+            routerLog("skip", `Gemini embed slot ${i} (cooldown)`);
+            continue;
+        }
         try {
-            return await geminiEmbed(input, key);
+            const r = await geminiEmbed(input, keys[i]);
+            routerLog("ok", `Gemini embed slot ${i}`);
+            return r;
         } catch (err) {
-            errors.push(`Gemini-embed: ${(err as ProviderError).message}`);
+            noteFailureForCooldown(err, route);
+            errors.push(`Gemini-embed[${i}]: ${(err as ProviderError).message}`);
+            routerLog("fail", `Gemini embed slot ${i} ${(err as ProviderError).status}`);
         }
     }
 

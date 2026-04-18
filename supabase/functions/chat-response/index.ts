@@ -7,12 +7,22 @@ import {
     geminiChatWithTools,
     geminiChatWithFunctionResponse,
     geminiChatStructured,
+    nvidiaStructuredRagJson,
     ProviderError,
     type ChatMessage,
     type ToolDefinition,
     type UserKey,
 } from "../_shared/ai-providers.ts";
 import { getCorsHeaders } from "../_shared/cors.ts";
+import {
+    isInProviderCooldown,
+    noteFailureForCooldown,
+    providerCooldownKeyByokGemini,
+    providerCooldownKeyGeminiStructured,
+    providerCooldownKeyNvidiaMistral,
+    providerCooldownKeyNvidiaQwen,
+    routerLog,
+} from "../_shared/provider-cooldown.ts";
 
 // ─── Plan Limits ─────────────────────────────────────────────
 
@@ -34,9 +44,14 @@ const PLAN_BURST_LIMITS: Record<string, number> = {
 const UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_QUERY_LENGTH = 5000;
-const RAG_MATCH_COUNT = 10;
+/** Wider candidate pool for rerank; only RAG_PROMPT_MAX_CHUNKS are injected into the LLM. */
+const RAG_MATCH_COUNT = 8;
 /** Cosine similarity floor for semantic leg of hybrid search (1 - distance). */
-const RAG_MATCH_THRESHOLD = 0.25;
+const RAG_MATCH_THRESHOLD = 0.27;
+/** Max chunks in the prompt (reduces stitched / mixed answers). */
+const RAG_PROMPT_MAX_CHUNKS = 5;
+/** When Cohere rerank is enabled, drop chunks below this relevance (unless none pass). */
+const RAG_COHERE_MIN_SCORE = 0.38;
 
 // ─── Zero-Trust Input Sanitization ───────────────────────────
 // Patterns checked BEFORE the query touches embedding or LLM.
@@ -379,8 +394,12 @@ serve(async (req) => {
         // 3b2. Optional cross-encoder reranking via Cohere (requires COHERE_API_KEY secret)
         type Chunk = { content: string; similarity: number; filename?: string };
         async function rerankChunks(q: string, candidates: Chunk[]): Promise<Chunk[]> {
+            const cap = (arr: Chunk[]) => arr.slice(0, RAG_PROMPT_MAX_CHUNKS);
+            if (candidates.length === 0) return [];
+
             const cohereKey = Deno.env.get("COHERE_API_KEY");
-            if (!cohereKey || candidates.length === 0) return candidates;
+            if (!cohereKey) return cap(candidates);
+
             try {
                 const res = await fetch("https://api.cohere.com/v1/rerank", {
                     method: "POST",
@@ -389,31 +408,43 @@ serve(async (req) => {
                         model: "rerank-english-v3.0",
                         query: q,
                         documents: candidates.map((c) => c.content),
-                        top_n: candidates.length,
+                        top_n: Math.min(candidates.length, 12),
                         return_documents: false,
                     }),
                 });
-                if (!res.ok) return candidates;
+                if (!res.ok) return cap(candidates);
                 const data = await res.json();
                 const results = data.results as Array<{ index: number; relevance_score: number }>;
-                if (!results?.length) return candidates;
+                if (!results?.length) return cap(candidates);
+
+                const orderedAll = results.map((r) => candidates[r.index]);
                 const highConf = results
                     .filter((r) => r.relevance_score >= 0.85)
                     .map((r) => candidates[r.index]);
-                // Avoid empty context when Cohere scores are uniformly below 0.85 (common on short queries).
-                if (highConf.length > 0) return highConf;
-                return results.map((r) => candidates[r.index]);
+                const baseOrdered = highConf.length > 0 ? highConf : orderedAll;
+
+                const softFiltered = results
+                    .filter((r) => r.relevance_score >= RAG_COHERE_MIN_SCORE)
+                    .map((r) => candidates[r.index]);
+                const chosen = softFiltered.length > 0 ? softFiltered : baseOrdered;
+                return cap(chosen);
             } catch {
-                return candidates;
+                return cap(candidates);
             }
         }
 
         const chunks = await rerankChunks(safeQuery, rawChunks ?? []);
-        console.log(`[chat-response] Chunks after rerank: ${chunks.length} (raw: ${rawChunks?.length ?? 0})`);
+        console.log(`[chat-response] Chunks in prompt: ${chunks.length} (cap ${RAG_PROMPT_MAX_CHUNKS}, raw: ${rawChunks?.length ?? 0})`);
 
-        const contextText = chunks.map((c: Chunk, idx: number) =>
-            `[Chunk-${idx + 1} | Source: ${c.filename || "document"}]\n${c.content}`
-        ).join("\n\n---\n\n");
+        const contextText = chunks.map((c: Chunk, idx: number) => {
+            const src = (c.filename || "document").replace(/\s+/g, " ").trim();
+            return [
+                `┌── CHUNK ${idx + 1} — SOURCE: ${src} ─────────────────────────────`,
+                "BOUNDARY: Answer using this block only when it directly supports a claim. Do not merge unrelated facts from other chunks.",
+                c.content.trim(),
+                `└── END CHUNK ${idx + 1} ───────────────────────────────────────────`,
+            ].join("\n");
+        }).join("\n\n");
 
         // 3c. Load bot actions (for tool calling)
         const { data: botActions } = await supabaseAdmin
@@ -483,13 +514,16 @@ serve(async (req) => {
             // Inline citation formatting instructions are REMOVED — the schema contract handles it.
             promptParts.push(
                 "",
-                "=== EXTRACTION RULES ===",
-                "You are a deterministic extraction terminal. Context chunks are provided below.",
-                "Rule 1: Populate 'answer' using ONLY information from the CONTEXT. No external or training knowledge.",
-                "Rule 2: Populate 'citations' with the integer IDs from the [Chunk-N] headers you used (e.g., if you used Chunk-3 and Chunk-7, write [3, 7]).",
-                "Rule 3: If the CONTEXT does not contain the answer, set answer to exactly: NULL_RESULT and citations to [].",
-                "Rule 4: For casual messages (greetings, small talk) — answer naturally and set citations to [].",
-                "========================",
+                "=== EXTRACTION RULES (RAG) ===",
+                "You are a deterministic extraction terminal. Isolated CONTEXT chunks are below — each chunk is a separate source boundary.",
+                "Rule 1: Use ONLY the provided context. Never use training data or the open web.",
+                "Rule 2: Produce ONE concise, coherent answer. Do not stitch unrelated facts from different chunks into a single claim.",
+                "Rule 3: Do NOT merge or blend topics that appear in separate chunks unless they clearly refer to the same fact in one chunk.",
+                "Rule 4: If the context is insufficient, contradictory, or no chunk clearly answers the question — set answer to exactly: NULL_RESULT and citations to []. Do not guess.",
+                "Rule 5: Populate 'citations' with chunk numbers (1-indexed, matching CHUNK headers) you relied on. Prefer citing the minimum set (often 1–2 chunks). Empty if NULL_RESULT or small talk.",
+                "Rule 6: For greetings/small talk only — answer briefly and naturally; citations [].",
+                "Rule 7: Keep the final answer short and structured; no bullet laundry lists unless the user asked for a list.",
+                "==============================",
                 "",
                 "=== CONTEXT ===",
                 contextText,
@@ -742,6 +776,10 @@ serve(async (req) => {
         // ── Helper: sanitize + validate LLM output ──
         const CITATION_REGEX = /\[Chunk-(\d+)\]/g;
         function sanitizeAnswer(text: string, requireCitations = false, chunkCount = 0): string {
+            const t = text.trim();
+            if (/not enough data|insufficient context|cannot answer from (the )?context|context (is )?too weak/i.test(t)) {
+                return "I don't have information on that in my knowledge base.";
+            }
             // Collapse NULL_RESULT regardless of surrounding preamble
             if (text.includes("NULL_RESULT")) {
                 return "I don't have information on that in my knowledge base.";
@@ -778,7 +816,9 @@ serve(async (req) => {
                 lowerText.includes("i don't have information") ||
                 lowerText.includes("i don't know") ||
                 lowerText.includes("not in my knowledge") ||
-                lowerText.includes("no information about that")
+                lowerText.includes("no information about that") ||
+                lowerText.includes("not enough data") ||
+                lowerText.includes("insufficient context")
             ) {
                 return "unanswered";
             }
@@ -893,54 +933,119 @@ serve(async (req) => {
                 Deno.env.get("GEMINI_KEY_2"),
                 Deno.env.get("GEMINI_KEY_3"),
             ].filter(Boolean) as string[];
-            const apiKey = chatUserKey?.key ?? geminiKeys[0];
+            const keysForStructured = chatUserKey?.key ? [chatUserKey.key] : geminiKeys;
+            const ragTemp = hasContext ? 0.0 : 0.7;
 
+            // Gemini responseSchema (each key slot) → NVIDIA JSON prompt → degraded chatWithFallback.
             let rawJson: string | null = null;
-            try {
-                const result = await geminiChatStructured(messages, apiKey);
-                rawJson = result.text;
-                providerUsed = result.provider;
-                console.log(`[chat-response] Structured RAG via ${result.provider}:${result.model}`);
-            } catch (err) {
-                if (err instanceof ProviderError) {
-                    const r = mapProviderError(err);
-                    if (r) return r;
+            for (let i = 0; i < keysForStructured.length; i++) {
+                const k = keysForStructured[i];
+                if (!k) continue;
+                const coolId = chatUserKey?.key
+                    ? providerCooldownKeyByokGemini()
+                    : providerCooldownKeyGeminiStructured(i);
+                if (isInProviderCooldown(coolId)) {
+                    routerLog("skip", `structured Gemini ${coolId}`);
+                    continue;
                 }
-                throw err;
+                try {
+                    routerLog("try", `structured Gemini slot ${chatUserKey?.key ? "BYOK" : i}`);
+                    const result = await geminiChatStructured(messages, k);
+                    rawJson = result.text;
+                    providerUsed = result.provider;
+                    routerLog("ok", `structured ${result.provider}:${result.model}`);
+                    break;
+                } catch (e) {
+                    noteFailureForCooldown(e, coolId);
+                    console.warn(
+                        `[chat-response] Structured Gemini failed (${(e as ProviderError).status}):`,
+                        (e as Error).message,
+                    );
+                }
             }
 
-            // Parse guaranteed JSON — fail closed on malformed output
-            let extractedData: { answer: string; citations: number[] } | null = null;
-            try {
-                extractedData = JSON.parse(rawJson!);
-            } catch {
-                console.error("[chat-response] Structural integrity failure: invalid JSON from LLM:", rawJson?.slice(0, 200));
+            const nvidiaKeyStructured = Deno.env.get("NVIDIA_API_KEY");
+            if (rawJson === null && nvidiaKeyStructured) {
+                for (const variant of ["mistral", "qwen"] as const) {
+                    const nr = variant === "mistral"
+                        ? providerCooldownKeyNvidiaMistral()
+                        : providerCooldownKeyNvidiaQwen();
+                    if (isInProviderCooldown(nr)) {
+                        routerLog("skip", `structured NVIDIA ${variant} (cooldown)`);
+                        continue;
+                    }
+                    try {
+                        routerLog("try", `structured NVIDIA ${variant}`);
+                        const result = await nvidiaStructuredRagJson(
+                            messages,
+                            nvidiaKeyStructured,
+                            ragTemp,
+                            variant,
+                        );
+                        rawJson = result.text;
+                        providerUsed = `${result.provider}:${variant}`;
+                        routerLog("ok", `structured NVIDIA ${variant}`);
+                        break;
+                    } catch (e) {
+                        noteFailureForCooldown(e, nr);
+                        console.warn(
+                            `[chat-response] Structured NVIDIA ${variant} (${(e as ProviderError).status}):`,
+                            (e as Error).message,
+                        );
+                    }
+                }
             }
 
-            if (!extractedData || !extractedData.answer) {
-                // JSON parse failure or missing field — fail closed
-                answer = "I don't have information on that in my knowledge base.";
-            } else {
-                const { answer: rawAnswer, citations } = extractedData;
+            if (rawJson !== null) {
+                // Parse guaranteed JSON — fail closed on malformed output
+                let extractedData: { answer: string; citations: number[] } | null = null;
+                try {
+                    extractedData = JSON.parse(rawJson);
+                } catch {
+                    console.error("[chat-response] Structural integrity failure: invalid JSON from LLM:", rawJson?.slice(0, 200));
+                }
 
-                if (!rawAnswer.trim() || rawAnswer.includes("NULL_RESULT")) {
+                if (!extractedData || !extractedData.answer) {
                     answer = "I don't have information on that in my knowledge base.";
                 } else {
-                    // Citation Guillotine: typed integer array, no regex, no string matching
-                    const citationsArray = Array.isArray(citations) ? citations : [];
-                    const allInRange = citationsArray.length > 0 &&
-                        citationsArray.every((id: unknown) =>
-                            Number.isInteger(id) && (id as number) >= 1 && (id as number) <= chunks.length
-                        );
+                    const { answer: rawAnswer, citations } = extractedData;
 
-                    if (!allInRange) {
-                        console.warn(`[chat-response] Citation guillotine: cited [${citationsArray}], available chunks: ${chunks.length}`);
+                    const raLower = rawAnswer.trim().toLowerCase();
+                    if (
+                        !rawAnswer.trim() ||
+                        rawAnswer.includes("NULL_RESULT") ||
+                        /not enough data|insufficient context|cannot answer from (the )?provided/i.test(raLower)
+                    ) {
                         answer = "I don't have information on that in my knowledge base.";
                     } else {
-                        // Assemble final output entirely in TypeScript — LLM only provided data
-                        const citationStr = citationsArray.map((id: number) => `[Chunk-${id}]`).join(" ");
-                        answer = `${rawAnswer.trim()} ${citationStr}`;
+                        const citationsArray = Array.isArray(citations) ? citations : [];
+                        const allInRange = citationsArray.length > 0 &&
+                            citationsArray.every((id: unknown) =>
+                                Number.isInteger(id) && (id as number) >= 1 && (id as number) <= chunks.length
+                            );
+
+                        if (!allInRange) {
+                            console.warn(`[chat-response] Citation guillotine: cited [${citationsArray}], available chunks: ${chunks.length}`);
+                            answer = "I don't have information on that in my knowledge base.";
+                        } else {
+                            const citationStr = citationsArray.map((id: number) => `[Chunk-${id}]`).join(" ");
+                            answer = `${rawAnswer.trim()} ${citationStr}`;
+                        }
                     }
+                }
+            } else {
+                console.warn("[chat-response] Structured RAG exhausted; falling back to multi-provider chat.");
+                try {
+                    const chatResult = await chatWithFallback(messages, chatUserKey, hasContext ? 0.0 : 0.7);
+                    answer = sanitizeAnswer(chatResult.text, hasContext, chunks.length);
+                    providerUsed = chatResult.provider;
+                    console.log(`[chat-response] Degraded RAG via ${chatResult.provider}:${chatResult.model}`);
+                } catch (err) {
+                    if (err instanceof ProviderError) {
+                        const r = mapProviderError(err);
+                        if (r) return r;
+                    }
+                    throw err;
                 }
             }
 
