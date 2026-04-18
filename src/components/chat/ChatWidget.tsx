@@ -39,7 +39,15 @@ export function ChatWidget({
   const [conversationId, setConversationId] = useState<string | null>(
     () => localStorage.getItem(storageKey)
   );
+  const conversationIdRef = useRef<string | null>(conversationId);
+  useEffect(() => {
+    conversationIdRef.current = conversationId;
+  }, [conversationId]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** Serializes chat requests so rapid clicks / quick-replies don’t spike provider RPM (Gemini free tier). */
+  const sendLockRef = useRef(false);
+  const queuedSendsRef = useRef<string[]>([]);
+  const MAX_QUEUED_SENDS = 5;
 
   useEffect(() => {
     if (isOpen && messages.length === 0) {
@@ -67,7 +75,23 @@ export function ChatWidget({
     }
   }, [conversationId, storageKey]);
 
-  const handleSend = async (content: string) => {
+  const handleSend = (content: string) => {
+    const text = content.trim();
+    if (!text) return;
+
+    if (sendLockRef.current) {
+      if (queuedSendsRef.current.length < MAX_QUEUED_SENDS) {
+        queuedSendsRef.current.push(text);
+      }
+      return;
+    }
+
+    void runSendPipeline(text);
+  };
+
+  const runSendPipeline = async (content: string) => {
+    sendLockRef.current = true;
+
     const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
@@ -79,17 +103,9 @@ export function ChatWidget({
     setIsTyping(true);
 
     try {
-      // Safely fetch session — browser extensions (e.g. MetaMask SES lockdown)
-      // can throw a SecurityError when Supabase accesses navigator.locks/crypto.subtle
-      let sessionToken: string | undefined;
-      try {
-        const { data } = await supabase.auth.getSession();
-        sessionToken = data.session?.access_token;
-      } catch {
-        // SecurityError or similar — proceed with anon key
-        sessionToken = undefined;
-      }
-
+      // Same contract as Embed.tsx: widget mode uses the bot owner's quota and
+      // accepts the anon key. Dashboard-only mode (no `widget`) requires a user
+      // JWT — that breaks preview when session is missing or extensions block auth APIs.
       const baseUrl = (supabase as any).supabaseUrl as string;
       const apiKey = (supabase as any).supabaseKey as string;
 
@@ -97,21 +113,35 @@ export function ChatWidget({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          // Use session token when available; fall back to anon key
-          'Authorization': `Bearer ${sessionToken ?? apiKey}`,
+          'Authorization': `Bearer ${apiKey}`,
           'apikey': apiKey,
         },
         body: JSON.stringify({
           bot_id: botId,
           query: content,
-          conversation_id: conversationId,
+          conversation_id: conversationIdRef.current,
           stream: true,
+          widget: true,
         }),
       });
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error((body as any)?.error || res.statusText);
+        const raw = await res.text();
+        let parsed: Record<string, unknown> = {};
+        try {
+          if (raw) parsed = JSON.parse(raw) as Record<string, unknown>;
+        } catch {
+          /* not JSON — use raw/status below */
+        }
+        const fromBody =
+          (typeof parsed.error === 'string' && parsed.error.trim()) ||
+          (typeof parsed.message === 'string' && parsed.message.trim()) ||
+          (raw && !raw.startsWith('{') ? raw.trim() : '');
+        const msg =
+          fromBody ||
+          (res.statusText?.trim() ? res.statusText.trim() : '') ||
+          `Request failed (HTTP ${res.status})`;
+        throw new Error(msg);
       }
 
       const contentType = res.headers.get('Content-Type') || '';
@@ -154,7 +184,8 @@ export function ChatWidget({
                 );
               }
 
-              if (payload.done && payload.conversation_id && !conversationId) {
+              if (payload.done && payload.conversation_id && !conversationIdRef.current) {
+                conversationIdRef.current = payload.conversation_id;
                 setConversationId(payload.conversation_id);
               }
             } catch {
@@ -168,7 +199,8 @@ export function ChatWidget({
       // ── Fallback: non-streaming JSON response ──
       const data = await res.json();
 
-      if (data.conversation_id && !conversationId) {
+      if (data.conversation_id && !conversationIdRef.current) {
+        conversationIdRef.current = data.conversation_id;
         setConversationId(data.conversation_id);
       }
 
@@ -181,18 +213,29 @@ export function ChatWidget({
           timestamp: new Date().toISOString(),
         },
       ]);
-    } catch {
+    } catch (err) {
+      const fallback =
+        'Sorry, I encountered an issue. Please try again or contact support if the problem persists.';
+      const detail =
+        err instanceof Error && err.message.trim().length > 0
+          ? err.message
+          : typeof err === 'string' && err.trim()
+            ? err
+            : fallback;
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: 'Sorry, I encountered an issue. Please try again or contact support if the problem persists.',
+          content: detail,
           timestamp: new Date().toISOString(),
         },
       ]);
     } finally {
       setIsTyping(false);
+      sendLockRef.current = false;
+      const next = queuedSendsRef.current.shift();
+      if (next) void runSendPipeline(next);
     }
   };
 

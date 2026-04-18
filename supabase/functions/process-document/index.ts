@@ -13,10 +13,10 @@ import { getCorsHeaders } from "../_shared/cors.ts";
 // ─── Constants ───────────────────────────────────────────────
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CHUNK_SIZE = 2000;
-const CHUNK_OVERLAP = 200;
 const MIN_CHUNK_LENGTH = 10;
 const MAX_CHUNKS = 150;
+const TARGET_CHARS = 2048;  // ~512 tokens at 4 chars/token
+const OVERLAP_CHARS = 200;  // ~50 token overlap
 
 // ─── Helpers ─────────────────────────────────────────────────
 
@@ -28,21 +28,27 @@ function corsJson(body: Record<string, unknown>, status = 200) {
     });
 }
 
-function chunkText(
-    text: string,
-    chunkSize = CHUNK_SIZE,
-    overlap = CHUNK_OVERLAP,
-): string[] {
-    const chunks: string[] = [];
-    const step = chunkSize - overlap;
+function chunkText(text: string): string[] {
+    // Sentence-boundary aware chunking (~512 tokens per chunk, ~50 token overlap)
+    const sentences = text
+        .replace(/\n{3,}/g, "\n\n")
+        .split(/(?<=[.!?])\s+(?=[A-Z"'])|(?<=\n\n)/)
+        .filter((s) => s.trim().length >= MIN_CHUNK_LENGTH);
 
-    for (let i = 0; i < text.length; i += step) {
-        const chunk = text.slice(i, i + chunkSize).replace(/\n+/g, " ").trim();
-        if (chunk.length >= MIN_CHUNK_LENGTH) {
-            chunks.push(chunk);
+    const chunks: string[] = [];
+    let current = "";
+
+    for (const sentence of sentences) {
+        if (current.length + sentence.length > TARGET_CHARS && current.length > 0) {
+            chunks.push(current.trim());
+            current = current.slice(-OVERLAP_CHARS) + " " + sentence;
+        } else {
+            current += (current ? " " : "") + sentence;
         }
     }
-
+    if (current.trim().length >= MIN_CHUNK_LENGTH) {
+        chunks.push(current.trim());
+    }
     return chunks;
 }
 
@@ -205,29 +211,38 @@ serve(async (req) => {
             }
         }
 
-        // Embed each chunk individually using the same proven path as chat-response
-        console.log(`[process-document] Embedding ${chunks.length} chunks individually...`);
+        // Embed chunks in parallel batches of 3 (safe for Gemini rate limits)
+        console.log(`[process-document] Embedding ${chunks.length} chunks in parallel batches...`);
         let processed = 0;
-        const insertErrors: string[] = [];
-        for (let i = 0; i < chunks.length; i++) {
-            const embedResult = await embedWithFallback(chunks[i]);
-            console.log(`[process-document] Chunk ${i + 1}/${chunks.length} embedded via ${embedResult.provider}`);
+        const BATCH_SIZE = 5;
+        const BATCH_DELAY_MS = 500;
 
-            const { error } = await supabaseAdmin.from("embeddings").insert({
-                document_id,
-                content: chunks[i],
-                embedding: JSON.stringify(embedResult.embedding),
-            });
-            if (error) {
-                const errMsg = `Chunk ${i + 1}: ${error.message} (code=${error.code})`;
-                console.error(`[process-document] DB insert failed:`, errMsg);
-                insertErrors.push(errMsg);
-            } else {
-                processed++;
+        for (let batchStart = 0; batchStart < chunks.length; batchStart += BATCH_SIZE) {
+            const batch = chunks.slice(batchStart, batchStart + BATCH_SIZE);
+
+            const results = await Promise.allSettled(
+                batch.map(async (chunk, idx) => {
+                    const chunkIdx = batchStart + idx;
+                    const embedResult = await embedWithFallback(chunk);
+                    console.log(`[process-document] Chunk ${chunkIdx + 1}/${chunks.length} embedded via ${embedResult.provider}`);
+
+                    const { error } = await supabaseAdmin.from("embeddings").insert({
+                        document_id,
+                        content: chunk,
+                        embedding: JSON.stringify(embedResult.embedding),
+                    });
+                    if (error) throw new Error(`Chunk ${chunkIdx + 1}: ${error.message} (code=${error.code})`);
+                    return true;
+                }),
+            );
+
+            for (const result of results) {
+                if (result.status === "fulfilled") processed++;
+                else console.error("[process-document] Batch item failed:", result.reason);
             }
 
-            if (i < chunks.length - 1) {
-                await new Promise((r) => setTimeout(r, 300));
+            if (batchStart + BATCH_SIZE < chunks.length) {
+                await new Promise((r) => setTimeout(r, BATCH_DELAY_MS));
             }
         }
 

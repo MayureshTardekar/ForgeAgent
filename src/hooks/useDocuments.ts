@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { randomUUID } from '@/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -85,7 +86,7 @@ export function useUploadDocument() {
             const { data: { user: currentUser } } = await supabase.auth.getUser();
             if (!currentUser) throw new Error('Not authenticated');
             const fileExt = file.name.split('.').pop();
-            const filePath = `${currentUser.id}/${botId}/${crypto.randomUUID()}.${fileExt}`;
+            const filePath = `${currentUser.id}/${botId}/${randomUUID()}.${fileExt}`;
 
             const { error: uploadError } = await supabase.storage
                 .from('bot-documents')

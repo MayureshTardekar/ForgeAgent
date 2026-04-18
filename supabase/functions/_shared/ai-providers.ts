@@ -1,9 +1,9 @@
 // ============================================================
 // ai-providers.ts — ForgeAgent AI Provider Abstraction Layer
 // ============================================================
-// Providers: Gemini (primary), Groq (fallback)
-// Features:  Key pool, exponential backoff retry, BYOK support
-// Pattern:   chatWithFallback() tries pool in order → throws on all fail
+// Chat chain: Gemini → NVIDIA (Mistral, Qwen) → Groq (one attempt each; timeout → next).
+// Embeddings: Gemini pool + withRetry (transient errors only).
+// Secrets: GEMINI_KEY_* | NVIDIA_API_KEY | GROQ_KEY_1 (Supabase Edge secrets).
 // ============================================================
 
 // ─── Types ──────────────────────────────────────────────────
@@ -41,12 +41,18 @@ export interface UserKey {
     key: string;
 }
 
+/** Shown to end users when every provider in the chain has failed (optional on ProviderError). */
+export const ALL_AI_BUSY_USER_MESSAGE =
+    "All AI services are currently busy. Please try again later.";
+
 // Structured provider error with HTTP status for fallback decisions
 export class ProviderError extends Error {
     constructor(
         message: string,
         public readonly provider: string,
         public readonly status: number,
+        /** When set, chat-response should return this text instead of a generic 503/429 message. */
+        public readonly userMessage?: string,
     ) {
         super(message);
         this.name = "ProviderError";
@@ -57,7 +63,11 @@ export class ProviderError extends Error {
 
 const RETRY_STATUSES = new Set([429, 503]);
 const MAX_RETRIES = 3;
-const BASE_DELAY_MS = 1000;
+/** Used only for embeddings (transient provider errors). */
+const BASE_DELAY_MS = 2000;
+
+/** Single-request timeout for chat completions (then try next provider). */
+const CHAT_FETCH_TIMEOUT_MS = 120_000;
 
 async function withRetry<T>(
     fn: () => Promise<T>,
@@ -82,11 +92,42 @@ async function withRetry<T>(
     throw lastError;
 }
 
+async function fetchWithChatTimeout(
+    input: string | URL,
+    init?: RequestInit,
+): Promise<Response> {
+    const ctl = new AbortController();
+    const tid = setTimeout(() => ctl.abort(), CHAT_FETCH_TIMEOUT_MS);
+    try {
+        return await fetch(input, { ...init, signal: ctl.signal });
+    } catch (e) {
+        if ((e as Error)?.name === "AbortError") {
+            throw new ProviderError("Chat request timeout", "network", 408);
+        }
+        throw e;
+    } finally {
+        clearTimeout(tid);
+    }
+}
+
 // ─── Gemini Provider ─────────────────────────────────────────
 
 const GEMINI_BASE_URL =
     "https://generativelanguage.googleapis.com/v1beta/models";
 const GEMINI_CHAT_MODEL = "gemini-2.0-flash";
+
+function buildGenerationConfig(temperature: number): Record<string, unknown> {
+    const isRagMode = temperature <= 0.1;
+    return {
+        temperature,
+        topP: isRagMode ? 0.1 : 0.95,
+        topK: isRagMode ? 1 : 40,
+        maxOutputTokens: 1024,
+        stopSequences: isRagMode
+            ? ["[UNVERIFIED]", "As an AI", "I believe", "I think", "probably"]
+            : [],
+    };
+}
 
 async function geminiChat(
     messages: ChatMessage[],
@@ -101,10 +142,7 @@ async function geminiChat(
             role: m.role === "assistant" ? "model" : "user",
             parts: [{ text: m.content }],
         })),
-        generationConfig: {
-            temperature,
-            maxOutputTokens: 1024,
-        },
+        generationConfig: buildGenerationConfig(temperature),
     };
 
     if (systemMessage) {
@@ -115,7 +153,7 @@ async function geminiChat(
 
     const url =
         `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
-    const response = await fetch(url, {
+    const response = await fetchWithChatTimeout(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody),
@@ -133,6 +171,87 @@ async function geminiChat(
     const data = await response.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) throw new ProviderError("Gemini returned empty response", "gemini", 500);
+
+    return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
+}
+
+// ─── Structured RAG Output (JSON Schema Enforcement) ─────────
+
+/**
+ * Schema enforced at the Gemini API level.
+ * The first token the model emits MUST be `{` — free text is physically impossible.
+ */
+export const RAG_EXTRACTION_SCHEMA = {
+    type: "object",
+    properties: {
+        answer: {
+            type: "string",
+            description:
+                "Answer derived STRICTLY from the context chunks. If the context does not contain the answer, use exactly: NULL_RESULT",
+        },
+        citations: {
+            type: "array",
+            items: { type: "integer" },
+            description:
+                "Integer chunk IDs (1-indexed, matching the Chunk-N header numbers). Empty array if answer is NULL_RESULT.",
+        },
+    },
+    required: ["answer", "citations"],
+};
+
+/**
+ * Gemini call with JSON schema enforcement (RAG mode only).
+ * Temperature locked to 0.0. Returns raw JSON string matching RAG_EXTRACTION_SCHEMA.
+ * Does NOT fall back to Groq — Groq does not support responseSchema.
+ * Caller should catch ProviderError and fall back to sanitizeAnswer path if needed.
+ */
+export async function geminiChatStructured(
+    messages: ChatMessage[],
+    apiKey: string,
+): Promise<ChatResult> {
+    const systemMessage = messages.find((m) => m.role === "system");
+    const conversationMessages = messages.filter((m) => m.role !== "system");
+
+    const requestBody: Record<string, unknown> = {
+        contents: conversationMessages.map((m) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content }],
+        })),
+        generationConfig: {
+            temperature: 0.0,
+            topP: 0.1,
+            topK: 1,
+            maxOutputTokens: 1024,
+            responseMimeType: "application/json",
+            responseSchema: RAG_EXTRACTION_SCHEMA,
+        },
+    };
+
+    if (systemMessage) {
+        requestBody.systemInstruction = {
+            parts: [{ text: systemMessage.content }],
+        };
+    }
+
+    const url = `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
+    const response = await fetchWithChatTimeout(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+    });
+
+    if (!response.ok) {
+        const body = await response.text();
+        throw new ProviderError(
+            `Gemini structured chat failed: ${response.status} ${body}`,
+            "gemini",
+            response.status,
+        );
+    }
+
+    const data = await response.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new ProviderError("Gemini structured response empty", "gemini", 500);
 
     return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
 }
@@ -156,10 +275,7 @@ export async function geminiChatWithTools(
             role: m.role === "assistant" ? "model" : "user",
             parts: [{ text: m.content }],
         })),
-        generationConfig: {
-            temperature,
-            maxOutputTokens: 1024,
-        },
+        generationConfig: buildGenerationConfig(temperature),
         tools: [{
             function_declarations: tools.map((t) => ({
                 name: t.name,
@@ -176,7 +292,7 @@ export async function geminiChatWithTools(
     }
 
     const url = `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
-    const response = await fetch(url, {
+    const response = await fetchWithChatTimeout(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody),
@@ -255,7 +371,7 @@ export async function geminiChatWithFunctionResponse(
 
     const requestBody: Record<string, unknown> = {
         contents,
-        generationConfig: { temperature, maxOutputTokens: 1024 },
+        generationConfig: buildGenerationConfig(temperature),
         tools: [{
             function_declarations: tools.map((t) => ({
                 name: t.name,
@@ -272,7 +388,7 @@ export async function geminiChatWithFunctionResponse(
     }
 
     const url = `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
-    const response = await fetch(url, {
+    const response = await fetchWithChatTimeout(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody),
@@ -308,10 +424,7 @@ async function geminiChatStream(
             role: m.role === "assistant" ? "model" : "user",
             parts: [{ text: m.content }],
         })),
-        generationConfig: {
-            temperature,
-            maxOutputTokens: 1024,
-        },
+        generationConfig: buildGenerationConfig(temperature),
     };
 
     if (systemMessage) {
@@ -322,7 +435,7 @@ async function geminiChatStream(
 
     const url =
         `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:streamGenerateContent?alt=sse&key=${apiKey}`;
-    const response = await fetch(url, {
+    const response = await fetchWithChatTimeout(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody),
@@ -490,6 +603,152 @@ export async function geminiExtractPdfText(
     return text;
 }
 
+// ─── NVIDIA NIM (OpenAI-compatible chat completions) ───────────
+
+const NVIDIA_CHAT_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
+const NVIDIA_MODEL_MISTRAL = "mistralai/mistral-small-4-119b-2603";
+const NVIDIA_MODEL_QWEN = "qwen/qwen3.5-122b-a10b";
+
+function openAiMessages(messages: ChatMessage[]) {
+    return messages.map((m) => ({ role: m.role, content: m.content }));
+}
+
+function nvidiaMistralBody(
+    messages: ChatMessage[],
+    temperature: number,
+    stream: boolean,
+): Record<string, unknown> {
+    const ragLike = temperature <= 0.1;
+    return {
+        model: NVIDIA_MODEL_MISTRAL,
+        messages: openAiMessages(messages),
+        max_tokens: 8192,
+        temperature: ragLike ? 0.1 : temperature,
+        top_p: 1.0,
+        stream,
+        reasoning_effort: "high",
+    };
+}
+
+function nvidiaQwenBody(
+    messages: ChatMessage[],
+    temperature: number,
+    stream: boolean,
+): Record<string, unknown> {
+    const ragLike = temperature <= 0.1;
+    return {
+        model: NVIDIA_MODEL_QWEN,
+        messages: openAiMessages(messages),
+        max_tokens: 8192,
+        temperature: ragLike ? 0.35 : Math.max(0.6, temperature),
+        top_p: 0.95,
+        stream,
+        chat_template_kwargs: { enable_thinking: true },
+    };
+}
+
+async function nvidiaChatOnce(
+    apiKey: string,
+    body: Record<string, unknown>,
+): Promise<ChatResult> {
+    const response = await fetchWithChatTimeout(NVIDIA_CHAT_URL, {
+        method: "POST",
+        headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+        },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+        const bodyText = await response.text();
+        throw new ProviderError(
+            `NVIDIA chat failed: ${response.status} ${bodyText}`,
+            "nvidia",
+            response.status,
+        );
+    }
+    const data = await response.json();
+    const text = data?.choices?.[0]?.message?.content;
+    if (!text || typeof text !== "string") {
+        throw new ProviderError("NVIDIA returned empty response", "nvidia", 500);
+    }
+    const model = typeof body.model === "string" ? body.model : "nvidia";
+    return { text, provider: "nvidia", model };
+}
+
+/** OpenAI-style SSE → plain text deltas */
+function openAiSseToTextStream(body: ReadableStream<Uint8Array>): ReadableStream<string> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let carry = "";
+    return new ReadableStream<string>({
+        async pull(controller) {
+            const { done, value } = await reader.read();
+            if (done) {
+                controller.close();
+                return;
+            }
+            carry += decoder.decode(value, { stream: true });
+            const lines = carry.split("\n");
+            carry = lines.pop() ?? "";
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed.startsWith("data:")) continue;
+                const raw = trimmed.slice(5).trim();
+                if (raw === "[DONE]") continue;
+                try {
+                    const j = JSON.parse(raw);
+                    const piece = j?.choices?.[0]?.delta?.content ?? "";
+                    if (piece) controller.enqueue(piece);
+                } catch {
+                    // skip malformed SSE JSON
+                }
+            }
+        },
+        cancel() {
+            reader.cancel();
+        },
+    });
+}
+
+async function nvidiaChatStreamOnce(
+    apiKey: string,
+    body: Record<string, unknown>,
+): Promise<{ stream: ReadableStream<string>; model: string }> {
+    const response = await fetchWithChatTimeout(NVIDIA_CHAT_URL, {
+        method: "POST",
+        headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+        },
+        body: JSON.stringify({ ...body, stream: true }),
+    });
+    if (!response.ok) {
+        const t = await response.text();
+        throw new ProviderError(
+            `NVIDIA stream failed: ${response.status} ${t}`,
+            "nvidia",
+            response.status,
+        );
+    }
+    if (!response.body) {
+        throw new ProviderError("NVIDIA stream missing body", "nvidia", 500);
+    }
+    const model = typeof body.model === "string" ? body.model : "nvidia";
+    return { stream: openAiSseToTextStream(response.body), model };
+}
+
+function allProvidersExhausted(errors: string[]): ProviderError {
+    return new ProviderError(
+        `All providers exhausted. Errors: ${errors.join(" | ")}`,
+        "none",
+        503,
+        ALL_AI_BUSY_USER_MESSAGE,
+    );
+}
+
 // ─── Groq Provider (Fallback) ─────────────────────────────────
 
 const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -500,7 +759,7 @@ async function groqChat(
     apiKey: string,
     temperature: number = 0.7,
 ): Promise<ChatResult> {
-    const response = await fetch(GROQ_CHAT_URL, {
+    const response = await fetchWithChatTimeout(GROQ_CHAT_URL, {
         method: "POST",
         headers: {
             "Authorization": `Bearer ${apiKey}`,
@@ -568,11 +827,8 @@ export function getGeminiKeyByIndex(index: number): string {
 // ─── Public API — chatWithFallback ───────────────────────────
 
 /**
- * Attempts chat in priority order:
- *   0. User's own key (if provided, BYOK)
- *   1. Gemini (random key from pool)
- *   2. Groq   (if GROQ_KEY_1 configured)
- * Throws ProviderError if all providers fail.
+ * One attempt each (no per-provider retries): BYOK → Gemini pool → NVIDIA Mistral → NVIDIA Qwen → Groq.
+ * Any failure (429, timeout, 5xx, …) moves to the next provider.
  */
 export async function chatWithFallback(
     messages: ChatMessage[],
@@ -581,72 +837,65 @@ export async function chatWithFallback(
 ): Promise<ChatResult> {
     const errors: string[] = [];
 
-    // ── 0. BYOK — user's own key ───────────────────────
     if (userKey?.key) {
         try {
             if (userKey.provider === "groq") {
-                return await withRetry(
-                    () => groqChat(messages, userKey.key, temperature),
-                    "BYOK-Groq",
-                );
+                return await groqChat(messages, userKey.key, temperature);
             }
-            // Default to Gemini for "gemini" or unknown providers
-            return await withRetry(
-                () => geminiChat(messages, userKey.key, temperature),
-                "BYOK-Gemini",
-            );
+            return await geminiChat(messages, userKey.key, temperature);
         } catch (err) {
-            const e = err as ProviderError;
-            errors.push(`BYOK(${userKey.provider}): ${e.message}`);
-            console.warn(`[ai-providers] BYOK key failed, falling back to platform keys...`);
+            errors.push(`BYOK(${userKey.provider}): ${(err as Error).message}`);
+            console.warn(`[ai-providers] BYOK failed, continuing with platform chain...`);
         }
     }
 
-    // ── 1. Gemini pool ──────────────────────────────
     try {
         const geminiKeys = loadGeminiKeyPool();
         const key = pickRoundRobinKey(geminiKeys);
-        return await withRetry(
-            () => geminiChat(messages, key, temperature),
-            "Gemini",
-        );
+        return await geminiChat(messages, key, temperature);
     } catch (err) {
-        const e = err as ProviderError;
-        errors.push(`Gemini: ${e.message}`);
-        // Only fallback on rate-limit (429); surface other errors immediately
-        if (e.status !== 429) throw err;
-        console.warn(`[ai-providers] Gemini rate-limited, trying fallback...`);
+        errors.push(`Gemini: ${(err as ProviderError).message}`);
+        console.warn(`[ai-providers] Gemini failed, trying NVIDIA...`);
     }
 
-    // ── 2. Groq fallback ────────────────────────────
+    const nvidiaKey = Deno.env.get("NVIDIA_API_KEY");
+    if (nvidiaKey) {
+        try {
+            return await nvidiaChatOnce(
+                nvidiaKey,
+                nvidiaMistralBody(messages, temperature, false),
+            );
+        } catch (err) {
+            errors.push(`NVIDIA-Mistral: ${(err as ProviderError).message}`);
+        }
+        try {
+            return await nvidiaChatOnce(
+                nvidiaKey,
+                nvidiaQwenBody(messages, temperature, false),
+            );
+        } catch (err) {
+            errors.push(`NVIDIA-Qwen: ${(err as ProviderError).message}`);
+        }
+    } else {
+        console.warn(`[ai-providers] NVIDIA_API_KEY not set, skipping NVIDIA fallbacks`);
+    }
+
     const groqKey = Deno.env.get("GROQ_KEY_1");
     if (groqKey) {
         try {
-            return await withRetry(
-                () => groqChat(messages, groqKey, temperature),
-                "Groq-fallback",
-            );
+            return await groqChat(messages, groqKey, temperature);
         } catch (err) {
-            const e = err as ProviderError;
-            errors.push(`Groq: ${e.message}`);
-            console.warn(`[ai-providers] Groq also failed: ${e.message}`);
+            errors.push(`Groq: ${(err as ProviderError).message}`);
         }
-    } else {
-        console.warn(`[ai-providers] GROQ_KEY_1 not configured, skipping fallback`);
     }
 
-    throw new ProviderError(
-        `All providers exhausted. Errors: ${errors.join(" | ")}`,
-        "none",
-        503,
-    );
+    throw allProvidersExhausted(errors);
 }
 
 // ─── Public API — chatStreamWithFallback ─────────────────────
 
 /**
- * Streaming version of chatWithFallback.
- * Only Gemini supports streaming; falls back to non-streaming for Groq.
+ * Same order as chatWithFallback; NVIDIA uses OpenAI-style SSE.
  */
 export async function chatStreamWithFallback(
     messages: ChatMessage[],
@@ -655,7 +904,6 @@ export async function chatStreamWithFallback(
 ): Promise<{ stream: ReadableStream<string>; provider: string; model: string }> {
     const errors: string[] = [];
 
-    // BYOK Gemini streaming
     if (userKey?.key && userKey.provider !== "groq") {
         try {
             return await geminiChatStream(messages, userKey.key, temperature);
@@ -664,22 +912,40 @@ export async function chatStreamWithFallback(
         }
     }
 
-    // Gemini pool streaming
     try {
         const geminiKeys = loadGeminiKeyPool();
         const key = pickRoundRobinKey(geminiKeys);
         return await geminiChatStream(messages, key, temperature);
     } catch (err) {
-        const e = err as ProviderError;
-        errors.push(`Gemini: ${e.message}`);
-        if (e.status !== 429) throw err;
+        errors.push(`Gemini: ${(err as ProviderError).message}`);
     }
 
-    // Groq fallback — wrap non-streaming response as single-chunk stream
+    const nvidiaKey = Deno.env.get("NVIDIA_API_KEY");
+    if (nvidiaKey) {
+        try {
+            const { stream, model } = await nvidiaChatStreamOnce(
+                nvidiaKey,
+                nvidiaMistralBody(messages, temperature, true),
+            );
+            return { stream, provider: "nvidia", model };
+        } catch (err) {
+            errors.push(`NVIDIA-Mistral: ${(err as ProviderError).message}`);
+        }
+        try {
+            const { stream, model } = await nvidiaChatStreamOnce(
+                nvidiaKey,
+                nvidiaQwenBody(messages, temperature, true),
+            );
+            return { stream, provider: "nvidia", model };
+        } catch (err) {
+            errors.push(`NVIDIA-Qwen: ${(err as ProviderError).message}`);
+        }
+    }
+
     const groqKey = Deno.env.get("GROQ_KEY_1");
     if (groqKey) {
         try {
-            const result = await withRetry(() => groqChat(messages, groqKey, temperature), "Groq-stream-fallback");
+            const result = await groqChat(messages, groqKey, temperature);
             const stream = new ReadableStream<string>({
                 start(controller) {
                     controller.enqueue(result.text);
@@ -692,36 +958,40 @@ export async function chatStreamWithFallback(
         }
     }
 
-    throw new ProviderError(`All stream providers exhausted: ${errors.join(" | ")}`, "none", 503);
+    throw allProvidersExhausted(errors);
 }
 
 // ─── Public API — embedWithFallback ──────────────────────────
 
 /**
  * Generates a vector embedding for the given text.
- * Uses user's Gemini key (BYOK) if provided, else platform pool.
+ * BYOK: one attempt. Platform: one attempt per Gemini key in the pool (separate quotas),
+ * then fail with ALL_AI_BUSY_USER_MESSAGE — avoids surfacing 429 after only one key was tried.
  */
 export async function embedWithFallback(
     input: string,
     userKey?: UserKey,
 ): Promise<EmbedResult> {
-    // BYOK: try user's Gemini key first
+    const errors: string[] = [];
+
     if (userKey?.key && (userKey.provider === "gemini" || !userKey.provider)) {
         try {
-            return await withRetry(
-                () => geminiEmbed(input, userKey.key),
-                "BYOK-Embed",
-            );
+            return await geminiEmbed(input, userKey.key);
         } catch (err) {
+            errors.push(`BYOK-Embed: ${(err as Error).message}`);
             console.warn(`[ai-providers] BYOK embed failed, falling back to platform keys...`);
         }
     }
 
-    const geminiKeys = loadGeminiKeyPool();
-    const key = pickRoundRobinKey(geminiKeys);
-    return await withRetry(
-        () => geminiEmbed(input, key),
-        "Embed",
-    );
+    const keys = loadGeminiKeyPool();
+    for (const key of keys) {
+        try {
+            return await geminiEmbed(input, key);
+        } catch (err) {
+            errors.push(`Gemini-embed: ${(err as ProviderError).message}`);
+        }
+    }
+
+    throw allProvidersExhausted(errors);
 }
 

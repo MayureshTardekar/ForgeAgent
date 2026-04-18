@@ -58,6 +58,14 @@ export default function Embed() {
   const scrollRef = useRef<HTMLDivElement>(null);
   // Track message IDs we've already rendered (to deduplicate realtime events)
   const renderedIdsRef = useRef<Set<string>>(new Set());
+  const conversationIdRef = useRef<string | null>(conversationId);
+  useEffect(() => {
+    conversationIdRef.current = conversationId;
+  }, [conversationId]);
+  /** One in-flight chat-request + short queue to avoid Gemini free-tier RPM spikes */
+  const sendLockRef = useRef(false);
+  const queuedSendsRef = useRef<string[]>([]);
+  const MAX_QUEUED_SENDS = 5;
 
   // Persist conversationId to localStorage
   useEffect(() => {
@@ -178,13 +186,22 @@ export default function Embed() {
   }, [messages, isTyping]);
 
   const sendMessage = useCallback(async (text: string) => {
-    if (!text || isTyping || !botId) return;
+    const trimmed = text.trim();
+    if (!trimmed || !botId) return;
 
+    if (sendLockRef.current) {
+      if (queuedSendsRef.current.length < MAX_QUEUED_SENDS) {
+        queuedSendsRef.current.push(trimmed);
+      }
+      return;
+    }
+
+    sendLockRef.current = true;
     setInput('');
     setQuickRepliesVisible(false);
     const userMsgId = Date.now().toString();
     renderedIdsRef.current.add(userMsgId);
-    setMessages((prev) => [...prev, { id: userMsgId, role: 'user', content: text }]);
+    setMessages((prev) => [...prev, { id: userMsgId, role: 'user', content: trimmed }]);
     setIsTyping(true);
 
     try {
@@ -200,8 +217,8 @@ export default function Embed() {
         },
         body: JSON.stringify({
           bot_id: botId,
-          query: text,
-          conversation_id: conversationId,
+          query: trimmed,
+          conversation_id: conversationIdRef.current,
           stream: true,
           widget: true,
         }),
@@ -212,7 +229,7 @@ export default function Embed() {
         const errorMsg = errorMessageForStatus(res.status, (body as any)?.error);
         setMessages((prev) => [
           ...prev,
-          { id: (Date.now() + 1).toString(), role: 'assistant', content: errorMsg, error: true, retryQuery: text },
+          { id: (Date.now() + 1).toString(), role: 'assistant', content: errorMsg, error: true, retryQuery: trimmed },
         ]);
         setIsTyping(false);
         return;
@@ -252,7 +269,8 @@ export default function Embed() {
                 );
               }
               if (payload.done) {
-                if (payload.conversation_id && !conversationId) {
+                if (payload.conversation_id && !conversationIdRef.current) {
+                  conversationIdRef.current = payload.conversation_id;
                   setConversationId(payload.conversation_id);
                 }
                 if (payload.handoff_requested) {
@@ -267,7 +285,10 @@ export default function Embed() {
 
       // Fallback: non-streaming
       const data = await res.json();
-      if (data.conversation_id && !conversationId) setConversationId(data.conversation_id);
+      if (data.conversation_id && !conversationIdRef.current) {
+        conversationIdRef.current = data.conversation_id;
+        setConversationId(data.conversation_id);
+      }
       if (data.handoff_requested) setHandoffPending(true);
       setMessages((prev) => [
         ...prev,
@@ -276,12 +297,15 @@ export default function Embed() {
     } catch {
       setMessages((prev) => [
         ...prev,
-        { id: (Date.now() + 1).toString(), role: 'assistant', content: 'Network error. Check your connection and try again.', error: true, retryQuery: text },
+        { id: (Date.now() + 1).toString(), role: 'assistant', content: 'Network error. Check your connection and try again.', error: true, retryQuery: trimmed },
       ]);
     } finally {
       setIsTyping(false);
+      sendLockRef.current = false;
+      const next = queuedSendsRef.current.shift();
+      if (next) void sendMessage(next);
     }
-  }, [botId, conversationId, isTyping]);
+  }, [botId]);
 
   const handleSend = () => sendMessage(input.trim());
 

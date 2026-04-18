@@ -1,5 +1,6 @@
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
+import { randomUUID } from '@/lib/utils';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
@@ -89,7 +90,7 @@ export function useNotifications() {
     mutationFn: async (notification: Omit<Notification, 'id' | 'created_at' | 'read'>) => {
       const newNotification: Notification = {
         ...notification,
-        id: crypto.randomUUID(),
+        id: randomUUID(),
         created_at: new Date().toISOString(),
         read: false,
       };
@@ -136,7 +137,7 @@ export function useNotifications() {
     if (notifications.length === 0 && user?.id) {
       const seedNotifications: Notification[] = [
         {
-          id: crypto.randomUUID(),
+          id: randomUUID(),
           type: 'system',
           title: 'Welcome to ForgeAgent!',
           message: 'Get started by creating your first bot.',
@@ -144,7 +145,7 @@ export function useNotifications() {
           created_at: new Date(Date.now() - 1000 * 60 * 5).toISOString(), // 5 mins ago
         },
         {
-          id: crypto.randomUUID(),
+          id: randomUUID(),
           type: 'handoff',
           title: 'Handoff Request',
           message: 'A user needs help with billing questions.',
