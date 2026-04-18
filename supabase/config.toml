@@ -1,1 +1,33 @@
 project_id = "spmxctqgsgrjntbjeaxa"
+
+# verify_jwt = false — Gateway JWT check can reject valid ES256 session tokens.
+# Security is enforced in code instead:
+#   • Every function: header "apikey" must match SUPABASE_ANON_KEY (see _shared/edge-auth.ts).
+#   • Dashboard functions: requireSessionUser() → Bearer access token + getUser().
+#   • chat-response / embed-context: domain whitelist, optional widget secret, rate limits, RLS elsewhere.
+[functions.chat-response]
+verify_jwt = false
+
+[functions.embed-context]
+verify_jwt = false
+
+[functions.process-document]
+verify_jwt = false
+
+[functions.upload-document]
+verify_jwt = false
+
+[functions.scrape-url]
+verify_jwt = false
+
+[functions.agent-reply]
+verify_jwt = false
+
+[functions.list-bots]
+verify_jwt = false
+
+[functions.delete-bot]
+verify_jwt = false
+
+[functions.create-bot]
+verify_jwt = false

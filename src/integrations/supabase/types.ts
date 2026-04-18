@@ -106,6 +106,7 @@ export type Database = {
           quick_replies: Json | null
           cta_button_label: string | null
           cta_button_url: string | null
+          widget_embed_secret: string | null
         }
         Insert: {
           bot_id: string
@@ -122,6 +123,7 @@ export type Database = {
           quick_replies?: Json | null
           cta_button_label?: string | null
           cta_button_url?: string | null
+          widget_embed_secret?: string | null
         }
         Update: {
           bot_id?: string
@@ -138,6 +140,7 @@ export type Database = {
           quick_replies?: Json | null
           cta_button_label?: string | null
           cta_button_url?: string | null
+          widget_embed_secret?: string | null
         }
         Relationships: [
           {

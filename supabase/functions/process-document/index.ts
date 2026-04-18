@@ -8,6 +8,7 @@ import {
     ProviderError,
     chatWithFallback,
 } from "../_shared/ai-providers.ts";
+import { requireSessionUser } from "../_shared/edge-auth.ts";
 import { getCorsHeaders } from "../_shared/cors.ts";
 
 // ─── Constants ───────────────────────────────────────────────
@@ -67,21 +68,13 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-        // Admin client for DB/storage ops (bypasses RLS)
         const supabaseAdmin = createClient(supabaseUrl, serviceKey);
 
-        // Auth client to validate caller
-        const supabaseClient = createClient(supabaseUrl, anonKey, {
-            global: { headers: { Authorization: req.headers.get("Authorization")! } },
-        });
-
-        const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
-        if (authError || !user) {
-            return corsJson({ error: "Unauthorized" }, 401);
-        }
+        const auth = await requireSessionUser(req, _cors);
+        if (!auth.ok) return auth.response;
+        const { user } = auth;
 
         ({ document_id } = await req.json());
 

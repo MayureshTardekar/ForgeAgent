@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0";
 import { embedWithFallback } from "../_shared/ai-providers.ts";
+import { requireSessionUser } from "../_shared/edge-auth.ts";
 import { getCorsHeaders } from "../_shared/cors.ts";
 
 // ─── Constants ───────────────────────────────────────────────
@@ -84,18 +85,14 @@ serve(async (req) => {
     try {
         // Auth
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-        const supabaseClient = createClient(supabaseUrl, anonKey, {
-            global: { headers: { Authorization: req.headers.get("Authorization")! } },
-        });
         const supabaseAdmin = createClient(supabaseUrl, serviceKey);
 
-        const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
-        if (authError || !user) {
-            return corsJson({ error: "Unauthorized" }, 401);
-        }
+        const auth = await requireSessionUser(req, _cors);
+        if (!auth.ok) return auth.response;
+        const supabaseClient = auth.client;
+        const user = auth.user;
 
         // Parse request
         const { bot_id, url } = await req.json();

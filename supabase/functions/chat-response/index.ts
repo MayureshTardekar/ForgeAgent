@@ -13,7 +13,14 @@ import {
     type ToolDefinition,
     type UserKey,
 } from "../_shared/ai-providers.ts";
+import { requireValidAnonApikey } from "../_shared/edge-auth.ts";
 import { getCorsHeaders } from "../_shared/cors.ts";
+import {
+    effectiveRequestOrigin,
+    isOriginAllowedForWidget,
+    readWidgetSecretFromRequest,
+    widgetEmbedSecretValid,
+} from "../_shared/widget-access.ts";
 import {
     isInProviderCooldown,
     noteFailureForCooldown,
@@ -117,6 +124,9 @@ serve(async (req) => {
         return new Response("ok", { headers: cors });
     }
 
+    const apiReject = requireValidAnonApikey(req, cors);
+    if (apiReject) return apiReject;
+
     try {
         // ── Supabase clients ──────────────────────────────────────
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -129,7 +139,14 @@ serve(async (req) => {
         const supabaseAdmin = createClient(supabaseUrl, serviceKey);
 
         // ── Parse + validate request ──────────────────────────────
-        const { bot_id, query, conversation_id, stream: wantStream, widget: isWidget } = await req.json();
+        const {
+            bot_id,
+            query,
+            conversation_id,
+            stream: wantStream,
+            widget: isWidget,
+            widget_secret: widgetSecretBody,
+        } = await req.json();
 
         if (!bot_id || !UUID_REGEX.test(bot_id)) {
             return errorResponse("Invalid bot_id format", 400);
@@ -148,7 +165,8 @@ serve(async (req) => {
         }
 
         // ── Phase 1: Parallel — auth + bot config + domain check ─
-        const origin = req.headers.get("Origin");
+        const origin = effectiveRequestOrigin(req);
+        const widgetSecret = readWidgetSecretFromRequest(req, widgetSecretBody);
 
         let userId: string;
         let botConfig: any;
@@ -157,11 +175,11 @@ serve(async (req) => {
             // Widget mode: no user auth required, look up bot owner
             const [botResult, domainsResult, botConfigResult] = await Promise.all([
                 supabaseAdmin.from("bots").select("user_id").eq("id", bot_id).single(),
-                origin
-                    ? supabaseAdmin.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id)
-                    : Promise.resolve({ data: null, error: null }),
+                supabaseAdmin.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id),
                 supabaseAdmin.from("bot_configs")
-                    .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions")
+                    .select(
+                        "personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions, widget_embed_secret",
+                    )
                     .eq("bot_id", bot_id)
                     .single(),
             ]);
@@ -172,31 +190,28 @@ serve(async (req) => {
             userId = botResult.data.user_id;
             botConfig = botConfigResult.data;
 
-            // Enforce domain whitelist for widget
-            if (origin) {
-                const { data: allowedDomains, error: domainError } = domainsResult;
-                if (!domainError && allowedDomains && allowedDomains.length > 0) {
-                    const isAllowed = allowedDomains.some(
-                        (d: { domain: string }) =>
-                            d.domain === "*" ||
-                            origin === d.domain ||
-                            origin.endsWith(d.domain),
-                    );
-                    if (!isAllowed) {
-                        console.warn(`[chat-response] Blocked origin: ${origin} for bot ${bot_id}`);
-                        return errorResponse("Domain not allowed", 403);
-                    }
-                }
+            if (!widgetEmbedSecretValid(widgetSecret, botConfig?.widget_embed_secret)) {
+                console.warn(`[chat-response] Blocked widget — invalid embed secret for bot ${bot_id}`);
+                return errorResponse("Forbidden", 403);
+            }
+
+            const { data: allowedDomains, error: domainError } = domainsResult;
+            if (domainError) {
+                console.warn("[chat-response] Domain lookup error:", domainError.message);
+            }
+            if (!isOriginAllowedForWidget(origin, allowedDomains ?? null)) {
+                console.warn(`[chat-response] Blocked origin: ${origin} for bot ${bot_id}`);
+                return errorResponse("Domain not allowed", 403);
             }
         } else {
             // Dashboard mode: user must be authenticated
             const [authResult, domainsResult, botConfigResult] = await Promise.all([
                 supabaseClient.auth.getUser(),
-                origin
-                    ? supabaseClient.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id)
-                    : Promise.resolve({ data: null, error: null }),
+                supabaseClient.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id),
                 supabaseClient.from("bot_configs")
-                    .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions")
+                    .select(
+                        "personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions, widget_embed_secret",
+                    )
                     .eq("bot_id", bot_id)
                     .single(),
             ]);
@@ -208,21 +223,13 @@ serve(async (req) => {
             userId = user.id;
             botConfig = botConfigResult.data;
 
-            // Domain whitelist check
-            if (origin) {
-                const { data: allowedDomains, error: domainError } = domainsResult;
-                if (!domainError && allowedDomains && allowedDomains.length > 0) {
-                    const isAllowed = allowedDomains.some(
-                        (d: { domain: string }) =>
-                            d.domain === "*" ||
-                            origin === d.domain ||
-                            origin.endsWith(d.domain),
-                    );
-                    if (!isAllowed) {
-                        console.warn(`[chat-response] Blocked origin: ${origin} for bot ${bot_id}`);
-                        return errorResponse("Domain not allowed", 403);
-                    }
-                }
+            const { data: allowedDomains, error: domainError } = domainsResult;
+            if (domainError) {
+                console.warn("[chat-response] Domain lookup error:", domainError.message);
+            }
+            if (!isOriginAllowedForWidget(origin, allowedDomains ?? null)) {
+                console.warn(`[chat-response] Blocked origin: ${origin} for bot ${bot_id}`);
+                return errorResponse("Domain not allowed", 403);
             }
         }
 
@@ -773,8 +780,91 @@ serve(async (req) => {
             );
         }
 
-        // ── Helper: sanitize + validate LLM output ──
+        // ── Helper: strip internal chunk markers from user-visible text ──
         const CITATION_REGEX = /\[Chunk-(\d+)\]/g;
+        function stripChunkMarkers(text: string): string {
+            return text
+                .replace(/\s*\[Chunk-\d+\]\s*/g, " ")
+                .replace(/\s{2,}/g, " ")
+                .trim();
+        }
+
+        /** Reject RAG "answer" that is actually a JSON / extraction table leak. */
+        function looksLikeJsonLeakAnswer(s: string): boolean {
+            const t = s.trim();
+            if (!t) return true;
+            if (t.startsWith("[") && t.endsWith("]")) {
+                try {
+                    JSON.parse(t);
+                    return true;
+                } catch {
+                    /* continue */
+                }
+            }
+            if (t.startsWith("{")) {
+                try {
+                    const p = JSON.parse(t) as unknown;
+                    if (p !== null && typeof p === "object" && !Array.isArray(p)) {
+                        return true;
+                    }
+                } catch {
+                    /* not valid JSON */
+                }
+                if (/^\s*\{[\s\S]*"[^"]+"\s*:\s*(\{|\[|")/.test(t)) return true;
+            }
+            // Lines like `"Key": "value"` or `,"foo":` inside prose
+            if (/^\s*"[^"]+"\s*:\s*(\{|\[|"|null|\d)/m.test(t)) return true;
+            if (/\}\s*,\s*"[^"]+"\s*:\s*/.test(t)) return true;
+            return false;
+        }
+
+        /**
+         * Structured RAG must be exactly `{ answer, citations }` with integer citations in range.
+         * Returns plain prose or null (caller falls back to chatWithFallback).
+         */
+        function parseStrictRagExtraction(rawJson: string, chunkCount: number): string | null {
+            let o: unknown;
+            try {
+                o = JSON.parse(rawJson);
+            } catch {
+                return null;
+            }
+            if (o === null || typeof o !== "object" || Array.isArray(o)) return null;
+            const rec = o as Record<string, unknown>;
+            const keys = Object.keys(rec);
+            if (keys.length !== 2 || !keys.includes("answer") || !keys.includes("citations")) {
+                return null;
+            }
+            const ans = rec.answer;
+            const cites = rec.citations;
+            if (typeof ans !== "string") return null;
+            if (!Array.isArray(cites)) return null;
+            const citations: number[] = [];
+            for (const id of cites) {
+                if (!Number.isInteger(id)) return null;
+                citations.push(id as number);
+            }
+
+            const t = ans.trim();
+            if (!t || t.includes("NULL_RESULT")) return null;
+            if (
+                /not enough data|insufficient context|cannot answer from (the )?provided/i.test(
+                    t.toLowerCase(),
+                )
+            ) {
+                return null;
+            }
+            if (looksLikeJsonLeakAnswer(t)) {
+                console.warn("[chat-response] Rejected structured answer: JSON-table / extraction leak.");
+                return null;
+            }
+            if (citations.length === 0 || chunkCount < 1) return null;
+            if (!citations.every((id) => id >= 1 && id <= chunkCount)) return null;
+
+            return stripChunkMarkers(t);
+        }
+
+        // ── Helper: sanitize + validate LLM output ──
         function sanitizeAnswer(text: string, requireCitations = false, chunkCount = 0): string {
             const t = text.trim();
             if (/not enough data|insufficient context|cannot answer from (the )?context|context (is )?too weak/i.test(t)) {
@@ -785,7 +875,7 @@ serve(async (req) => {
                 return "I don't have information on that in my knowledge base.";
             }
             // Strip literal [Chunk-N] template artifacts
-            const cleaned = text.replace(/\[Chunk-N\]/g, "").trim();
+            let cleaned = text.replace(/\[Chunk-N\]/g, "").trim();
             if (requireCitations) {
                 // Output validator: no valid citations at all → hallucination
                 const matches = [...cleaned.matchAll(CITATION_REGEX)];
@@ -804,6 +894,11 @@ serve(async (req) => {
                         return "I don't have information on that in my knowledge base.";
                     }
                 }
+            }
+            cleaned = stripChunkMarkers(cleaned);
+            if (looksLikeJsonLeakAnswer(cleaned)) {
+                console.warn("[chat-response] Fallback answer rejected: JSON-like leak.");
+                return "I don't have information on that in my knowledge base.";
             }
             return cleaned;
         }
@@ -938,6 +1033,7 @@ serve(async (req) => {
 
             // Gemini responseSchema (each key slot) → NVIDIA JSON prompt → degraded chatWithFallback.
             let rawJson: string | null = null;
+            let degradingFromBadStructured = false;
             for (let i = 0; i < keysForStructured.length; i++) {
                 const k = keysForStructured[i];
                 if (!k) continue;
@@ -997,44 +1093,20 @@ serve(async (req) => {
             }
 
             if (rawJson !== null) {
-                // Parse guaranteed JSON — fail closed on malformed output
-                let extractedData: { answer: string; citations: number[] } | null = null;
-                try {
-                    extractedData = JSON.parse(rawJson);
-                } catch {
-                    console.error("[chat-response] Structural integrity failure: invalid JSON from LLM:", rawJson?.slice(0, 200));
-                }
-
-                if (!extractedData || !extractedData.answer) {
-                    answer = "I don't have information on that in my knowledge base.";
+                const prose = parseStrictRagExtraction(rawJson, chunks.length);
+                if (prose !== null) {
+                    answer = prose;
                 } else {
-                    const { answer: rawAnswer, citations } = extractedData;
-
-                    const raLower = rawAnswer.trim().toLowerCase();
-                    if (
-                        !rawAnswer.trim() ||
-                        rawAnswer.includes("NULL_RESULT") ||
-                        /not enough data|insufficient context|cannot answer from (the )?provided/i.test(raLower)
-                    ) {
-                        answer = "I don't have information on that in my knowledge base.";
-                    } else {
-                        const citationsArray = Array.isArray(citations) ? citations : [];
-                        const allInRange = citationsArray.length > 0 &&
-                            citationsArray.every((id: unknown) =>
-                                Number.isInteger(id) && (id as number) >= 1 && (id as number) <= chunks.length
-                            );
-
-                        if (!allInRange) {
-                            console.warn(`[chat-response] Citation guillotine: cited [${citationsArray}], available chunks: ${chunks.length}`);
-                            answer = "I don't have information on that in my knowledge base.";
-                        } else {
-                            const citationStr = citationsArray.map((id: number) => `[Chunk-${id}]`).join(" ");
-                            answer = `${rawAnswer.trim()} ${citationStr}`;
-                        }
-                    }
+                    degradingFromBadStructured = true;
+                    rawJson = null;
                 }
-            } else {
-                console.warn("[chat-response] Structured RAG exhausted; falling back to multi-provider chat.");
+            }
+            if (rawJson === null) {
+                console.warn(
+                    degradingFromBadStructured
+                        ? "[chat-response] Structured RAG JSON invalid or unsafe; falling back to chatWithFallback."
+                        : "[chat-response] Structured RAG exhausted; falling back to multi-provider chat.",
+                );
                 try {
                     const chatResult = await chatWithFallback(messages, chatUserKey, hasContext ? 0.0 : 0.7);
                     answer = sanitizeAnswer(chatResult.text, hasContext, chunks.length);

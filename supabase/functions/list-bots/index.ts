@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { requireSessionUser } from "../_shared/edge-auth.ts"
 import { getCorsHeaders } from "../_shared/cors.ts"
 import { sanitizeError, errorResponse } from "../_shared/error-handler.ts"
 
@@ -11,16 +11,10 @@ serve(async (req) => {
     }
 
     try {
-        const supabaseClient = createClient(
-            Deno.env.get('SUPABASE_URL') ?? '',
-            Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-            { global: { headers: { Authorization: req.headers.get('Authorization')! } } }
-        )
-
-        const { data: { user } } = await supabaseClient.auth.getUser()
-        if (!user) {
-            return errorResponse("Authentication required", 401, cors)
-        }
+        const auth = await requireSessionUser(req, cors)
+        if (!auth.ok) return auth.response
+        const supabaseClient = auth.client
+        const user = auth.user
 
         const { data: bots, error } = await supabaseClient
             .from('bots')

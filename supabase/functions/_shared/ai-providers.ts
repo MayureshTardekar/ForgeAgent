@@ -200,7 +200,7 @@ export const RAG_EXTRACTION_SCHEMA = {
         answer: {
             type: "string",
             description:
-                "Single concise answer from context only. Do not merge unrelated facts from different chunks. If insufficient or conflicting context, use exactly: NULL_RESULT",
+                "Plain natural-language sentences only (the user's language). No JSON, no key:value tables, no curly-brace objects, no numbered pseudo-JSON. Single concise answer from context only; do not merge unrelated facts from different chunks. If insufficient or conflicting context, use exactly: NULL_RESULT",
         },
         citations: {
             type: "array",
@@ -692,7 +692,7 @@ async function nvidiaChatOnce(
 
 /** Prompt-only JSON RAG shape (NVIDIA has no Gemini responseSchema). */
 const NVIDIA_JSON_RAG_SUFFIX =
-    'Output ONLY valid minified JSON: {"answer":"...","citations":[...]}. Use one concise answer; do not merge unrelated facts from different chunks. If context is insufficient, use answer "NULL_RESULT" and citations []. Chunk numbers are 1-based matching CHUNK headers. No markdown.';
+    'Output ONLY valid minified JSON: {"answer":"...","citations":[...]}. The answer value must be normal prose only (no JSON inside the string, no comparison tables as JSON). One concise answer; do not merge unrelated facts from different chunks. If context is insufficient, use answer "NULL_RESULT" and citations []. Chunk numbers are 1-based matching CHUNK headers. No markdown.';
 
 export async function nvidiaStructuredRagJson(
     messages: ChatMessage[],

@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 
 interface Message {
   id: string;
@@ -11,6 +11,8 @@ interface Message {
   content: string;
   error?: boolean;
   retryQuery?: string;
+  /** Set for server-backed rows (used for embed-context polling cursor). */
+  created_at?: string;
 }
 
 interface BotConfig {
@@ -41,8 +43,66 @@ function errorMessageForStatus(status: number, serverMsg?: string): string {
   }
 }
 
+interface EmbedContextResponse {
+  bot: { name: string };
+  config: {
+    welcome_message: string;
+    widget_theme: string;
+    primary_color: string;
+    avatar_url: string | null;
+    quick_replies: unknown;
+    cta_button_label: string | null;
+    cta_button_url: string | null;
+  };
+  messages: { id: string; role: string; content: string; created_at: string }[];
+  handoff_pending: boolean;
+}
+
+async function postEmbedContext(
+  botId: string,
+  opts: {
+    conversationId?: string | null;
+    afterCreatedAt?: string | null;
+    widgetSecret?: string | null;
+  },
+): Promise<{ res: Response; data: EmbedContextResponse | null }> {
+  const { supabaseUrl: baseUrl, supabaseKey: apiKey } = supabase as unknown as {
+    supabaseUrl: string;
+    supabaseKey: string;
+  };
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+    apikey: apiKey,
+  };
+  const ws = opts.widgetSecret?.trim();
+  if (ws) headers['X-Widget-Embed-Secret'] = ws;
+
+  const body: Record<string, unknown> = { bot_id: botId };
+  if (opts.conversationId) body.conversation_id = opts.conversationId;
+  if (opts.afterCreatedAt) body.after_created_at = opts.afterCreatedAt;
+  if (ws) body.widget_secret = ws;
+
+  const res = await fetch(`${baseUrl}/functions/v1/embed-context`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    return { res, data: null };
+  }
+  const data = (await res.json()) as EmbedContextResponse;
+  return { res, data };
+}
+
 export default function Embed() {
   const { botId } = useParams<{ botId: string }>();
+  const [searchParams] = useSearchParams();
+  const widgetSecret =
+    searchParams.get('ws')?.trim() ||
+    searchParams.get('secret')?.trim() ||
+    null;
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -58,6 +118,7 @@ export default function Embed() {
   const scrollRef = useRef<HTMLDivElement>(null);
   // Track message IDs we've already rendered (to deduplicate realtime events)
   const renderedIdsRef = useRef<Set<string>>(new Set());
+  const pollCursorRef = useRef<string | null>(null);
   const conversationIdRef = useRef<string | null>(conversationId);
   useEffect(() => {
     conversationIdRef.current = conversationId;
@@ -67,6 +128,30 @@ export default function Embed() {
   const queuedSendsRef = useRef<string[]>([]);
   const MAX_QUEUED_SENDS = 5;
 
+  const reconcileConversationFromServer = useCallback(async () => {
+    const cid = conversationIdRef.current;
+    if (!botId || !cid) return;
+    const { res, data } = await postEmbedContext(botId, {
+      conversationId: cid,
+      widgetSecret,
+    });
+    if (!res.ok || !data?.messages?.length) return;
+    const restored: Message[] = data.messages.map((m) => ({
+      id: m.id,
+      role: m.role === 'user' ? 'user' : 'assistant',
+      content: m.content,
+      created_at: m.created_at,
+    }));
+    renderedIdsRef.current = new Set(restored.map((m) => m.id));
+    const maxTs = restored.reduce(
+      (acc, m) => (m.created_at && (!acc || m.created_at > acc) ? m.created_at : acc),
+      '' as string,
+    );
+    pollCursorRef.current = maxTs || null;
+    setMessages(restored);
+    if (data.handoff_pending !== undefined) setHandoffPending(data.handoff_pending);
+  }, [botId, widgetSecret]);
+
   // Persist conversationId to localStorage
   useEffect(() => {
     if (conversationId && botId) {
@@ -74,109 +159,136 @@ export default function Embed() {
     }
   }, [conversationId, botId]);
 
-  // Fetch bot config + conversation history on mount
+  // Fetch bot config + conversation history (Edge Function + service role; RLS blocks direct anon reads)
   useEffect(() => {
     if (!botId) return;
 
     const fetchConfig = async () => {
-      const { data: bot } = await supabase
-        .from('bots')
-        .select('name')
-        .eq('id', botId)
-        .single();
+      const savedConvId = localStorage.getItem(`fa_conv_${botId}`);
 
-      const { data: config } = await supabase
-        .from('bot_configs')
-        .select('welcome_message, widget_theme, primary_color, avatar_url, quick_replies, cta_button_label, cta_button_url')
-        .eq('bot_id', botId)
-        .single();
+      const run = async (conversationIdArg: string | null) => {
+        const { res, data } = await postEmbedContext(botId, {
+          conversationId: conversationIdArg,
+          widgetSecret,
+        });
+        return { res, data };
+      };
 
-      const name = bot?.name || 'AI Assistant';
-      const welcome = config?.welcome_message || 'Hello! How can I help you today?';
-      const themeId = (config as any)?.widget_theme || 'classic';
-      const primaryColor = config?.primary_color || '#6366f1';
-      const avatarUrl = (config as any)?.avatar_url || '';
-      const quickReplies: string[] = Array.isArray((config as any)?.quick_replies)
-        ? (config as any).quick_replies as string[]
+      let { res, data } = await run(savedConvId);
+
+      if (res.status === 404 && savedConvId) {
+        localStorage.removeItem(`fa_conv_${botId}`);
+        setConversationId(null);
+        conversationIdRef.current = null;
+        ({ res, data } = await run(null));
+      }
+
+      if (!data) {
+        const msg =
+          res.status === 403
+            ? errorMessageForStatus(403)
+            : res.status === 404
+              ? errorMessageForStatus(404)
+              : 'Unable to load the chat widget.';
+        setBotConfig({
+          name: 'Chat',
+          welcome_message: msg,
+          theme: themeConfigs.classic,
+          primaryColor: '#6366f1',
+          avatarUrl: '',
+          quickReplies: [],
+        });
+        setMessages([{ id: 'welcome', role: 'assistant', content: msg, error: true }]);
+        return;
+      }
+
+      const welcome = data.config.welcome_message || 'Hello! How can I help you today?';
+      const themeId = data.config.widget_theme || 'classic';
+      const primaryColor = data.config.primary_color || '#6366f1';
+      const avatarUrl = data.config.avatar_url || '';
+      const quickReplies: string[] = Array.isArray(data.config.quick_replies)
+        ? (data.config.quick_replies as string[])
         : [];
-      const ctaButtonLabel: string | undefined = (config as any)?.cta_button_label || undefined;
-      const ctaButtonUrl: string | undefined = (config as any)?.cta_button_url || undefined;
-      const theme = (themeId in themeConfigs)
+      const theme = themeId in themeConfigs
         ? themeConfigs[themeId as keyof typeof themeConfigs]
         : themeConfigs.classic;
 
-      setBotConfig({ name, welcome_message: welcome, theme, primaryColor, avatarUrl, quickReplies, ctaButtonLabel, ctaButtonUrl });
+      setBotConfig({
+        name: data.bot?.name || 'AI Assistant',
+        welcome_message: welcome,
+        theme,
+        primaryColor,
+        avatarUrl,
+        quickReplies,
+        ctaButtonLabel: data.config.cta_button_label || undefined,
+        ctaButtonUrl: data.config.cta_button_url || undefined,
+      });
 
-      const savedConvId = localStorage.getItem(`fa_conv_${botId}`);
-      if (savedConvId) {
-        const { data: history } = await supabase
-          .from('messages')
-          .select('id, role, content')
-          .eq('conversation_id', savedConvId)
-          .order('created_at', { ascending: true });
+      if (data.messages.length > 0) {
+        const restored: Message[] = data.messages.map((m) => ({
+          id: m.id,
+          role: m.role === 'user' ? 'user' : 'assistant',
+          content: m.content,
+          created_at: m.created_at,
+        }));
+        restored.forEach((m) => renderedIdsRef.current.add(m.id));
+        const maxTs = restored.reduce(
+          (acc, m) => (m.created_at && (!acc || m.created_at > acc) ? m.created_at : acc),
+          '' as string,
+        );
+        pollCursorRef.current = maxTs || null;
+        setMessages(restored);
+        setHandoffPending(data.handoff_pending);
+      } else {
+        setMessages([{ id: 'welcome', role: 'assistant', content: welcome }]);
+        pollCursorRef.current = null;
+        setHandoffPending(false);
+      }
+    };
 
-        if (history && history.length > 0) {
-          const restored: Message[] = history.map((m: any) => ({
-            id: m.id,
-            role: m.role === 'user' ? 'user' : 'assistant',
-            content: m.content,
-          }));
-          restored.forEach((m) => renderedIdsRef.current.add(m.id));
-          setMessages(restored);
+    void fetchConfig();
+  }, [botId, widgetSecret]);
 
-          // Check if handoff is already pending for this conversation
-          const { data: handoff } = await supabase
-            .from('human_handoffs')
-            .select('id')
-            .eq('conversation_id', savedConvId)
-            .in('status', ['pending', 'in_progress'])
-            .limit(1);
-          if (handoff && handoff.length > 0) setHandoffPending(true);
+  // Poll for human/agent messages (no direct Realtime; RLS blocks anon on messages)
+  useEffect(() => {
+    if (!conversationId || !botId) return;
 
-          return;
-        }
+    const tick = async () => {
+      if (document.visibilityState === 'hidden') return;
+      const after = pollCursorRef.current;
+      if (!after) return;
+
+      const { res, data } = await postEmbedContext(botId, {
+        conversationId,
+        afterCreatedAt: after,
+        widgetSecret,
+      });
+
+      if (!res.ok || !data) return;
+
+      if (data.handoff_pending !== undefined) {
+        setHandoffPending(data.handoff_pending);
       }
 
-      setMessages([{ id: 'welcome', role: 'assistant', content: welcome }]);
+      for (const m of data.messages) {
+        if (renderedIdsRef.current.has(m.id)) continue;
+        renderedIdsRef.current.add(m.id);
+        const newMsg: Message = {
+          id: m.id,
+          role: m.role === 'user' ? 'user' : 'assistant',
+          content: m.content,
+          created_at: m.created_at,
+        };
+        setMessages((prev) => [...prev, newMsg]);
+        if (m.created_at && (!pollCursorRef.current || m.created_at > pollCursorRef.current)) {
+          pollCursorRef.current = m.created_at;
+        }
+      }
     };
 
-    fetchConfig();
-  }, [botId]);
-
-  // Supabase Realtime: listen for agent replies
-  useEffect(() => {
-    if (!conversationId) return;
-
-    const channel = supabase
-      .channel(`widget-realtime-${conversationId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const newId = payload.new.id as string;
-          // Only add if we haven't already rendered this message
-          if (renderedIdsRef.current.has(newId)) return;
-          renderedIdsRef.current.add(newId);
-
-          const newMsg: Message = {
-            id: newId,
-            role: payload.new.role === 'user' ? 'user' : 'assistant',
-            content: payload.new.content,
-          };
-          setMessages((prev) => [...prev, newMsg]);
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [conversationId]);
+    const id = window.setInterval(() => void tick(), 4000);
+    return () => window.clearInterval(id);
+  }, [conversationId, botId, widgetSecret]);
 
   // Auto-scroll on new messages
   useEffect(() => {
@@ -221,6 +333,7 @@ export default function Embed() {
           conversation_id: conversationIdRef.current,
           stream: true,
           widget: true,
+          ...(widgetSecret ? { widget_secret: widgetSecret } : {}),
         }),
       });
 
@@ -276,6 +389,7 @@ export default function Embed() {
                 if (payload.handoff_requested) {
                   setHandoffPending(true);
                 }
+                void reconcileConversationFromServer();
               }
             } catch { /* skip malformed SSE lines */ }
           }
@@ -294,6 +408,7 @@ export default function Embed() {
         ...prev,
         { id: (Date.now() + 1).toString(), role: 'assistant', content: data.answer || 'Sorry, something went wrong.' },
       ]);
+      void reconcileConversationFromServer();
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -305,7 +420,7 @@ export default function Embed() {
       const next = queuedSendsRef.current.shift();
       if (next) void sendMessage(next);
     }
-  }, [botId]);
+  }, [botId, widgetSecret, reconcileConversationFromServer]);
 
   const handleSend = () => sendMessage(input.trim());
 
