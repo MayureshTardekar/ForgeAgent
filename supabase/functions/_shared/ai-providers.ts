@@ -86,7 +86,7 @@ async function withRetry<T>(
 
 const GEMINI_BASE_URL =
     "https://generativelanguage.googleapis.com/v1beta/models";
-const GEMINI_CHAT_MODEL = "gemini-2.0-flash";
+const GEMINI_CHAT_MODEL = "gemini-2.5-flash";
 
 async function geminiChat(
     messages: ChatMessage[],

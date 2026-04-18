@@ -287,8 +287,8 @@ serve(async (req) => {
         }
 
         const contextText =
-            chunks?.map((c: { content: string; filename?: string }, idx: number) =>
-                `[Chunk-${idx + 1}] [Source: ${c.filename || "document"}]\n${c.content}`
+            chunks?.map((c: { content: string; filename?: string }) =>
+                `[Source: ${c.filename || "document"}]\n${c.content}`
             ).join("\n---\n") ?? "";
 
         // 3c. Load bot actions (for tool calling)
@@ -355,8 +355,8 @@ serve(async (req) => {
                 "Rule 1: For factual/knowledge questions -- answer STRICTLY and ONLY from the CONTEXT. Do NOT use any external or general knowledge.",
                 "Rule 2: If the answer is not found in the CONTEXT, say exactly: \"I don't have information on that in my knowledge base.\" -- do NOT guess.",
                 "Rule 3: For casual messages (greetings, thanks, small talk) -- respond briefly and naturally.",
-                "Rule 4: Cite the chunk ID(s) you used at the end of every factual sentence, e.g. '[Chunk-2]'. If you cannot cite a specific chunk, do NOT state the fact.",
-                "Rule 5: If NO chunk supports a claim, output exactly: \"I don't have information on that in my knowledge base.\" — do NOT guess or infer.",
+                "Rule 4: If NO text in the context supports a claim, output exactly: \"I don't have information on that in my knowledge base.\" — do NOT guess or infer.",
+                "Rule 5: NEVER output citation brackets like [Chunk-1]. Weave the facts naturally into your response without citing references.",
                 "=========================",
                 "",
                 "=== CONTEXT ===",

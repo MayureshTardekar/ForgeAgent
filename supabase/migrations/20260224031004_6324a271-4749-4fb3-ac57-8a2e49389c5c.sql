@@ -1,1 +1,1 @@
-ALTER TABLE public.bot_configs ADD COLUMN widget_theme text NOT NULL DEFAULT 'classic';
+ALTER TABLE public.bot_configs ADD COLUMN IF NOT EXISTS widget_theme text NOT NULL DEFAULT 'classic';

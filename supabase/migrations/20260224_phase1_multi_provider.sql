@@ -43,16 +43,21 @@ create index if not exists usage_logs_bot_idx
 alter table public.usage_logs enable row level security;
 
 -- Users can view only their own logs
+drop policy if exists "Users can view own usage logs" on public.usage_logs;
 create policy "Users can view own usage logs"
   on public.usage_logs for select
   using (user_id = auth.uid());
 
 -- Service role inserts usage logs (edge functions run as service role)
+drop policy if exists "Service role can insert usage logs" on public.usage_logs;
 create policy "Service role can insert usage logs"
   on public.usage_logs for insert
   with check (true);
 
 -- ─── 3. daily_usage view ─────────────────────────────────────
+
+-- Drop first so we can redefine with fewer columns (PG doesn't allow removing cols via CREATE OR REPLACE)
+DROP VIEW IF EXISTS public.daily_usage;
 
 create or replace view public.daily_usage as
 select
@@ -94,6 +99,7 @@ create trigger user_api_keys_updated_at
 -- RLS
 alter table public.user_api_keys enable row level security;
 
+drop policy if exists "Users can manage own api keys" on public.user_api_keys;
 create policy "Users can manage own api keys"
   on public.user_api_keys for all
   using (user_id = auth.uid())
@@ -128,6 +134,7 @@ create trigger on_auth_user_created_plan
 -- RLS
 alter table public.user_plans enable row level security;
 
+drop policy if exists "Users can view own plan" on public.user_plans;
 create policy "Users can view own plan"
   on public.user_plans for select
   using (user_id = auth.uid());
