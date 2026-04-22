@@ -118,24 +118,29 @@ REVOKE EXECUTE ON FUNCTION public.decrypt_api_key(text) FROM anon, authenticated
 -- ─── 3a. bots ──────────────────────────────────────────────
 ALTER TABLE public.bots ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can select own bots" ON public.bots;
 CREATE POLICY "Users can select own bots"
   ON public.bots FOR SELECT
   USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert own bots" ON public.bots;
 CREATE POLICY "Users can insert own bots"
   ON public.bots FOR INSERT
   WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can update own bots" ON public.bots;
 CREATE POLICY "Users can update own bots"
   ON public.bots FOR UPDATE
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can delete own bots" ON public.bots;
 CREATE POLICY "Users can delete own bots"
   ON public.bots FOR DELETE
   USING (auth.uid() = user_id);
 
 -- Widget needs to read bot name (anon)
+DROP POLICY IF EXISTS "Anon can read bots for widget" ON public.bots;
 CREATE POLICY "Anon can read bots for widget"
   ON public.bots FOR SELECT
   USING (auth.role() = 'anon');
@@ -143,6 +148,7 @@ CREATE POLICY "Anon can read bots for widget"
 -- ─── 3b. bot_configs ───────────────────────────────────────
 ALTER TABLE public.bot_configs ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can select own bot configs" ON public.bot_configs;
 CREATE POLICY "Users can select own bot configs"
   ON public.bot_configs FOR SELECT
   USING (
@@ -153,6 +159,7 @@ CREATE POLICY "Users can select own bot configs"
     )
   );
 
+DROP POLICY IF EXISTS "Users can insert own bot configs" ON public.bot_configs;
 CREATE POLICY "Users can insert own bot configs"
   ON public.bot_configs FOR INSERT
   WITH CHECK (
@@ -163,6 +170,7 @@ CREATE POLICY "Users can insert own bot configs"
     )
   );
 
+DROP POLICY IF EXISTS "Users can update own bot configs" ON public.bot_configs;
 CREATE POLICY "Users can update own bot configs"
   ON public.bot_configs FOR UPDATE
   USING (
@@ -181,6 +189,7 @@ CREATE POLICY "Users can update own bot configs"
   );
 
 -- Widget needs welcome_message, theme, primary_color
+DROP POLICY IF EXISTS "Anon can read bot configs for widget" ON public.bot_configs;
 CREATE POLICY "Anon can read bot configs for widget"
   ON public.bot_configs FOR SELECT
   USING (auth.role() = 'anon');
@@ -188,6 +197,7 @@ CREATE POLICY "Anon can read bot configs for widget"
 -- ─── 3c. documents ─────────────────────────────────────────
 ALTER TABLE public.documents ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can select own documents" ON public.documents;
 CREATE POLICY "Users can select own documents"
   ON public.documents FOR SELECT
   USING (
@@ -198,6 +208,7 @@ CREATE POLICY "Users can select own documents"
     )
   );
 
+DROP POLICY IF EXISTS "Users can insert documents for own bots" ON public.documents;
 CREATE POLICY "Users can insert documents for own bots"
   ON public.documents FOR INSERT
   WITH CHECK (
@@ -208,6 +219,7 @@ CREATE POLICY "Users can insert documents for own bots"
     )
   );
 
+DROP POLICY IF EXISTS "Users can update own documents" ON public.documents;
 CREATE POLICY "Users can update own documents"
   ON public.documents FOR UPDATE
   USING (
@@ -218,6 +230,7 @@ CREATE POLICY "Users can update own documents"
     )
   );
 
+DROP POLICY IF EXISTS "Users can delete own documents" ON public.documents;
 CREATE POLICY "Users can delete own documents"
   ON public.documents FOR DELETE
   USING (
@@ -231,6 +244,7 @@ CREATE POLICY "Users can delete own documents"
 -- ─── 3d. embeddings ────────────────────────────────────────
 ALTER TABLE public.embeddings ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can select own embeddings" ON public.embeddings;
 CREATE POLICY "Users can select own embeddings"
   ON public.embeddings FOR SELECT
   USING (
@@ -245,6 +259,7 @@ CREATE POLICY "Users can select own embeddings"
 -- ─── 3e. conversations ─────────────────────────────────────
 ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can select conversations for own bots" ON public.conversations;
 CREATE POLICY "Users can select conversations for own bots"
   ON public.conversations FOR SELECT
   USING (
@@ -256,6 +271,7 @@ CREATE POLICY "Users can select conversations for own bots"
   );
 
 -- Widget loads conversation history (anon)
+DROP POLICY IF EXISTS "Anon can read conversations for widget" ON public.conversations;
 CREATE POLICY "Anon can read conversations for widget"
   ON public.conversations FOR SELECT
   USING (auth.role() = 'anon');
@@ -263,6 +279,7 @@ CREATE POLICY "Anon can read conversations for widget"
 -- ─── 3f. messages ──────────────────────────────────────────
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can select messages for own bots" ON public.messages;
 CREATE POLICY "Users can select messages for own bots"
   ON public.messages FOR SELECT
   USING (
@@ -275,6 +292,7 @@ CREATE POLICY "Users can select messages for own bots"
   );
 
 -- Widget loads message history (anon)
+DROP POLICY IF EXISTS "Anon can read messages for widget" ON public.messages;
 CREATE POLICY "Anon can read messages for widget"
   ON public.messages FOR SELECT
   USING (auth.role() = 'anon');
@@ -282,6 +300,7 @@ CREATE POLICY "Anon can read messages for widget"
 -- ─── 3g. human_handoffs ────────────────────────────────────
 ALTER TABLE public.human_handoffs ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can select handoffs for own bots" ON public.human_handoffs;
 CREATE POLICY "Users can select handoffs for own bots"
   ON public.human_handoffs FOR SELECT
   USING (
@@ -293,6 +312,7 @@ CREATE POLICY "Users can select handoffs for own bots"
     )
   );
 
+DROP POLICY IF EXISTS "Users can update handoffs for own bots" ON public.human_handoffs;
 CREATE POLICY "Users can update handoffs for own bots"
   ON public.human_handoffs FOR UPDATE
   USING (
@@ -305,10 +325,12 @@ CREATE POLICY "Users can update handoffs for own bots"
   );
 
 -- ─── 3h. profiles ──────────────────────────────────────────
+DROP POLICY IF EXISTS "Users can select own profile" ON public.profiles;
 CREATE POLICY "Users can select own profile"
   ON public.profiles FOR SELECT
   USING (auth.uid() = id);
 
+DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
 CREATE POLICY "Users can update own profile"
   ON public.profiles FOR UPDATE
   USING (auth.uid() = id)
@@ -316,6 +338,7 @@ CREATE POLICY "Users can update own profile"
 
 -- ─── 4. match_documents RPC (version-controlled) ───────────
 
+DROP FUNCTION IF EXISTS public.match_documents(uuid, vector, float, int);
 CREATE OR REPLACE FUNCTION public.match_documents(
   bot_id_param uuid,
   query_embedding vector(1536),
@@ -379,6 +402,7 @@ $$;
 DROP POLICY IF EXISTS "Service role can insert usage logs" ON public.usage_logs;
 DROP POLICY IF EXISTS "Service role can insert usage" ON public.usage_logs;
 
+DROP POLICY IF EXISTS "Users can insert own usage logs" ON public.usage_logs;
 CREATE POLICY "Users can insert own usage logs"
   ON public.usage_logs FOR INSERT
   WITH CHECK (auth.uid() = user_id);
@@ -389,6 +413,7 @@ INSERT INTO storage.buckets (id, name, public)
 VALUES ('bot-documents', 'bot-documents', false)
 ON CONFLICT (id) DO UPDATE SET public = false;
 
+DROP POLICY IF EXISTS "Users can upload own documents" ON storage.objects;
 CREATE POLICY "Users can upload own documents"
   ON storage.objects FOR INSERT
   WITH CHECK (
@@ -396,6 +421,7 @@ CREATE POLICY "Users can upload own documents"
     AND auth.uid()::text = (storage.foldername(name))[1]
   );
 
+DROP POLICY IF EXISTS "Users can download own documents" ON storage.objects;
 CREATE POLICY "Users can download own documents"
   ON storage.objects FOR SELECT
   USING (
@@ -403,6 +429,7 @@ CREATE POLICY "Users can download own documents"
     AND auth.uid()::text = (storage.foldername(name))[1]
   );
 
+DROP POLICY IF EXISTS "Users can delete own documents" ON storage.objects;
 CREATE POLICY "Users can delete own documents"
   ON storage.objects FOR DELETE
   USING (

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS bot_actions (
 -- RLS for bot_actions
 ALTER TABLE bot_actions ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can manage their bot actions" ON bot_actions;
 CREATE POLICY "Users can manage their bot actions"
     ON bot_actions FOR ALL
     USING (bot_id IN (SELECT id FROM bots WHERE user_id = auth.uid()))

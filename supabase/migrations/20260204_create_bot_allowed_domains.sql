@@ -8,6 +8,7 @@ create table if not exists public.bot_allowed_domains (
 -- RLS
 alter table public.bot_allowed_domains enable row level security;
 
+drop policy if exists "Users can view domains for their bots" on public.bot_allowed_domains;
 create policy "Users can view domains for their bots"
 on public.bot_allowed_domains for select
 using (
@@ -18,6 +19,7 @@ using (
     )
 );
 
+drop policy if exists "Users can insert domains for their bots" on public.bot_allowed_domains;
 create policy "Users can insert domains for their bots"
 on public.bot_allowed_domains for insert
 with check (
@@ -28,6 +30,7 @@ with check (
     )
 );
 
+drop policy if exists "Users can delete domains for their bots" on public.bot_allowed_domains;
 create policy "Users can delete domains for their bots"
 on public.bot_allowed_domains for delete
 using (

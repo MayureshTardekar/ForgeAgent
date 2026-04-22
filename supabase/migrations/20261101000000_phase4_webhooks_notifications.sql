@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS webhooks (
 
 ALTER TABLE webhooks ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can manage own webhooks" ON webhooks;
 CREATE POLICY "Users can manage own webhooks"
   ON webhooks FOR ALL
   USING (auth.uid() = user_id);
