@@ -106,8 +106,8 @@ export function ChatWidget({
       // Same contract as Embed.tsx: widget mode uses the bot owner's quota and
       // accepts the anon key. Dashboard-only mode (no `widget`) requires a user
       // JWT — that breaks preview when session is missing or extensions block auth APIs.
-      const baseUrl = (supabase as any).supabaseUrl as string;
-      const apiKey = (supabase as any).supabaseKey as string;
+      const baseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://spmxctqgsgrjntbjeaxa.supabase.co';
+      const apiKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwbXhjdHFnc2dyam50YmplYXhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk5NTE4MDgsImV4cCI6MjA4NTUyNzgwOH0.qVGGZmNujnbmBLBD1W6u4iTeFGwW_Zyb5dnbPN2z_JQ';
 
       const res = await fetch(`${baseUrl}/functions/v1/chat-response`, {
         method: 'POST',

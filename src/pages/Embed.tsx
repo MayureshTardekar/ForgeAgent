@@ -66,10 +66,8 @@ async function postEmbedContext(
     widgetSecret?: string | null;
   },
 ): Promise<{ res: Response; data: EmbedContextResponse | null }> {
-  const { supabaseUrl: baseUrl, supabaseKey: apiKey } = supabase as unknown as {
-    supabaseUrl: string;
-    supabaseKey: string;
-  };
+  const baseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://spmxctqgsgrjntbjeaxa.supabase.co';
+  const apiKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwbXhjdHFnc2dyam50YmplYXhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk5NTE4MDgsImV4cCI6MjA4NTUyNzgwOH0.qVGGZmNujnbmBLBD1W6u4iTeFGwW_Zyb5dnbPN2z_JQ';
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${apiKey}`,
@@ -317,8 +315,8 @@ export default function Embed() {
     setIsTyping(true);
 
     try {
-      const baseUrl = (supabase as any).supabaseUrl as string;
-      const apiKey = (supabase as any).supabaseKey as string;
+      const baseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://spmxctqgsgrjntbjeaxa.supabase.co';
+      const apiKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwbXhjdHFnc2dyam50YmplYXhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk5NTE4MDgsImV4cCI6MjA4NTUyNzgwOH0.qVGGZmNujnbmBLBD1W6u4iTeFGwW_Zyb5dnbPN2z_JQ';
 
       const res = await fetch(`${baseUrl}/functions/v1/chat-response`, {
         method: 'POST',
