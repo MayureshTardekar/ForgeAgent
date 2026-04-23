@@ -16,19 +16,8 @@ export function requireValidAnonApikey(
     const provided = req.headers.get("apikey")?.trim() ?? "";
     
     if (provided !== internalExpected && provided !== expectedAnon) {
-        return new Response(
-            JSON.stringify({ 
-                error: "Invalid or missing apikey",
-                debug: {
-                    expectedLen: internalExpected.length,
-                    providedLen: provided.length,
-                    expectedPrefix: internalExpected.substring(0, 10),
-                    providedPrefix: provided.substring(0, 10),
-                    authHeaderStart: req.headers.get("authorization")?.substring(0, 15)
-                }
-            }),
-            { status: 401, headers: { ...cors, 'Content-Type': 'application/json' } }
-        );
+        console.error(`[edge-auth] Auth failure: API key mismatch.`);
+        return errorResponse("Invalid or missing apikey", 401, cors);
     }
     return null;
 }
