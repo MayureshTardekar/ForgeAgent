@@ -1,5 +1,5 @@
 import { themeConfigs, type WidgetThemeConfig } from '@/components/chat/widget-themes';
-import { supabase } from '@/integrations/supabase/client';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';

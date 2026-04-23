@@ -3,7 +3,7 @@ import { ChatMessage } from '@/components/chat/ChatMessage';
 import { ChatWidgetHeader } from '@/components/chat/ChatWidgetHeader';
 import { ThemedChatWidget } from '@/components/chat/ThemedChatWidget';
 import { Button } from '@/components/ui/button';
-import { supabase } from '@/integrations/supabase/client';
+
 import type { WidgetTheme } from '@/components/chat/widget-themes';
 import { MessageCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
