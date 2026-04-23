@@ -3,7 +3,7 @@ import { ChatMessage } from '@/components/chat/ChatMessage';
 import { ChatWidgetHeader } from '@/components/chat/ChatWidgetHeader';
 import { ThemedChatWidget } from '@/components/chat/ThemedChatWidget';
 import { Button } from '@/components/ui/button';
-
+import { supabase } from '@/integrations/supabase/client';
 import type { WidgetTheme } from '@/components/chat/widget-themes';
 import { MessageCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -103,46 +103,49 @@ export function ChatWidget({
     setIsTyping(true);
 
     try {
-      // Same contract as Embed.tsx: widget mode uses the bot owner's quota and
-      // accepts the anon key. Dashboard-only mode (no `widget`) requires a user
-      // JWT — that breaks preview when session is missing or extensions block auth APIs.
-      const baseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://spmxctqgsgrjntbjeaxa.supabase.co';
-      const apiKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwbXhjdHFnc2dyam50YmplYXhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk5NTE4MDgsImV4cCI6MjA4NTUyNzgwOH0.qVGGZmNujnbmBLBD1W6u4iTeFGwW_Zyb5dnbPN2z_JQ';
-
-      const res = await fetch(`${baseUrl}/functions/v1/chat-response`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
-          'apikey': apiKey,
-        },
-        body: JSON.stringify({
+      const { data, error } = await supabase.functions.invoke('chat-response', {
+        body: {
           bot_id: botId,
           query: content,
           conversation_id: conversationIdRef.current,
           stream: true,
           widget: true,
-        }),
+        },
       });
 
-      if (!res.ok) {
-        const raw = await res.text();
-        let parsed: Record<string, unknown> = {};
-        try {
-          if (raw) parsed = JSON.parse(raw) as Record<string, unknown>;
-        } catch {
-          /* not JSON — use raw/status below */
-        }
-        const fromBody =
-          (typeof parsed.error === 'string' && parsed.error.trim()) ||
-          (typeof parsed.message === 'string' && parsed.message.trim()) ||
-          (raw && !raw.startsWith('{') ? raw.trim() : '');
-        const msg =
-          fromBody ||
-          (res.statusText?.trim() ? res.statusText.trim() : '') ||
-          `Request failed (HTTP ${res.status})`;
+      if (error) {
+        const msg = error.status 
+          ? `Edge Function Error (${error.status}): ${error.message}`
+          : error.message || 'Function invocation failed';
         throw new Error(msg);
       }
+
+      // Check if it's a Response object (streaming) or parsed data
+      const res = data instanceof Response ? data : null;
+      if (!res && !data) throw new Error('No response from function');
+
+      // If we got parsed JSON data instead of a stream
+      if (!res && data) {
+        const payload = data as any;
+        if (payload.conversation_id && !conversationIdRef.current) {
+          conversationIdRef.current = payload.conversation_id;
+          setConversationId(payload.conversation_id);
+        }
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: 'assistant',
+            content: payload.answer || 'Sorry, I encountered an error processing your request.',
+            timestamp: new Date().toISOString(),
+          },
+        ]);
+        return;
+      }
+
+      // At this point res must be defined
+      if (!res) throw new Error('Unexpected non-response data');
 
       const contentType = res.headers.get('Content-Type') || '';
 
@@ -197,11 +200,11 @@ export function ChatWidget({
       }
 
       // ── Fallback: non-streaming JSON response ──
-      const data = await res.json();
+      const json = await res.json();
 
-      if (data.conversation_id && !conversationIdRef.current) {
-        conversationIdRef.current = data.conversation_id;
-        setConversationId(data.conversation_id);
+      if (json.conversation_id && !conversationIdRef.current) {
+        conversationIdRef.current = json.conversation_id;
+        setConversationId(json.conversation_id);
       }
 
       setMessages((prev) => [
@@ -209,7 +212,7 @@ export function ChatWidget({
         {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: data.answer || 'Sorry, I encountered an error processing your request.',
+          content: json.answer || 'Sorry, I encountered an error processing your request.',
           timestamp: new Date().toISOString(),
         },
       ]);

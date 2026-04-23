@@ -11,14 +11,24 @@ export function requireValidAnonApikey(
     req: Request,
     cors: Record<string, string>,
 ): Response | null {
-    const expected = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-    if (!expected) {
-        console.error("[edge-auth] SUPABASE_ANON_KEY missing");
-        return errorResponse("Server misconfiguration", 500, cors);
-    }
+    const internalExpected = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+    const expectedAnon = Deno.env.get("EXPECTED_ANON_KEY") ?? "";
     const provided = req.headers.get("apikey")?.trim() ?? "";
-    if (provided !== expected) {
-        return errorResponse("Invalid or missing apikey", 401, cors);
+    
+    if (provided !== internalExpected && provided !== expectedAnon) {
+        return new Response(
+            JSON.stringify({ 
+                error: "Invalid or missing apikey",
+                debug: {
+                    expectedLen: internalExpected.length,
+                    providedLen: provided.length,
+                    expectedPrefix: internalExpected.substring(0, 10),
+                    providedPrefix: provided.substring(0, 10),
+                    authHeaderStart: req.headers.get("authorization")?.substring(0, 15)
+                }
+            }),
+            { status: 401, headers: { ...cors, 'Content-Type': 'application/json' } }
+        );
     }
     return null;
 }

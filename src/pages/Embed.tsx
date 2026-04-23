@@ -1,5 +1,5 @@
 import { themeConfigs, type WidgetThemeConfig } from '@/components/chat/widget-themes';
-
+import { supabase } from '@/integrations/supabase/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -66,32 +66,18 @@ async function postEmbedContext(
     widgetSecret?: string | null;
   },
 ): Promise<{ res: Response; data: EmbedContextResponse | null }> {
-  const baseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://spmxctqgsgrjntbjeaxa.supabase.co';
-  const apiKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwbXhjdHFnc2dyam50YmplYXhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk5NTE4MDgsImV4cCI6MjA4NTUyNzgwOH0.qVGGZmNujnbmBLBD1W6u4iTeFGwW_Zyb5dnbPN2z_JQ';
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${apiKey}`,
-    apikey: apiKey,
-  };
-  const ws = opts.widgetSecret?.trim();
-  if (ws) headers['X-Widget-Embed-Secret'] = ws;
-
-  const body: Record<string, unknown> = { bot_id: botId };
-  if (opts.conversationId) body.conversation_id = opts.conversationId;
-  if (opts.afterCreatedAt) body.after_created_at = opts.afterCreatedAt;
-  if (ws) body.widget_secret = ws;
-
-  const res = await fetch(`${baseUrl}/functions/v1/embed-context`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
+  const { data, error } = await supabase.functions.invoke('embed-context', {
+    body: { bot_id: botId, conversation_id: opts.conversationId, after_created_at: opts.afterCreatedAt, widget_secret: opts.widgetSecret },
   });
 
-  if (!res.ok) {
-    return { res, data: null };
+  if (error) {
+    return { res: new Response(error.message, { status: 500 }), data: null };
   }
-  const data = (await res.json()) as EmbedContextResponse;
-  return { res, data };
+
+  const res = data instanceof Response ? data : new Response(JSON.stringify(data), { status: 200 });
+  const parsedData = data instanceof Response ? await data.json() : data;
+  
+  return { res, data: parsedData as EmbedContextResponse };
 }
 
 export default function Embed() {
@@ -315,25 +301,45 @@ export default function Embed() {
     setIsTyping(true);
 
     try {
-      const baseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://spmxctqgsgrjntbjeaxa.supabase.co';
-      const apiKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwbXhjdHFnc2dyam50YmplYXhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk5NTE4MDgsImV4cCI6MjA4NTUyNzgwOH0.qVGGZmNujnbmBLBD1W6u4iTeFGwW_Zyb5dnbPN2z_JQ';
-
-      const res = await fetch(`${baseUrl}/functions/v1/chat-response`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
-          'apikey': apiKey,
-        },
-        body: JSON.stringify({
+      const { data, error } = await supabase.functions.invoke('chat-response', {
+        body: {
           bot_id: botId,
           query: trimmed,
           conversation_id: conversationIdRef.current,
           stream: true,
           widget: true,
           ...(widgetSecret ? { widget_secret: widgetSecret } : {}),
-        }),
+        },
       });
+
+      if (error) {
+        throw new Error(error.message || 'Function invocation failed');
+      }
+
+      const res = data instanceof Response ? data : null;
+      if (!res && !data) throw new Error('No response from function');
+
+      if (!res && data) {
+        const payload = data as any;
+        if (payload.conversation_id && !conversationIdRef.current) {
+          conversationIdRef.current = payload.conversation_id;
+          setConversationId(payload.conversation_id);
+        }
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: 'assistant',
+            content: payload.answer || 'Sorry, I encountered an error processing your request.',
+          },
+        ]);
+        setIsTyping(false);
+        sendLockRef.current = false;
+        return;
+      }
+
+      if (!res) throw new Error('Unexpected non-response data');
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -396,15 +402,15 @@ export default function Embed() {
       }
 
       // Fallback: non-streaming
-      const data = await res.json();
-      if (data.conversation_id && !conversationIdRef.current) {
-        conversationIdRef.current = data.conversation_id;
-        setConversationId(data.conversation_id);
+      const json = await res.json();
+      if (json.conversation_id && !conversationIdRef.current) {
+        conversationIdRef.current = json.conversation_id;
+        setConversationId(json.conversation_id);
       }
-      if (data.handoff_requested) setHandoffPending(true);
+      if (json.handoff_requested) setHandoffPending(true);
       setMessages((prev) => [
         ...prev,
-        { id: (Date.now() + 1).toString(), role: 'assistant', content: data.answer || 'Sorry, something went wrong.' },
+        { id: (Date.now() + 1).toString(), role: 'assistant', content: json.answer || 'Sorry, something went wrong.' },
       ]);
       void reconcileConversationFromServer();
     } catch {
