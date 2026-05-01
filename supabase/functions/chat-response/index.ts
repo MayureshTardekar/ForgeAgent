@@ -55,10 +55,13 @@ const MAX_QUERY_LENGTH = 5000;
 const RAG_MATCH_COUNT = 8;
 /** Cosine similarity floor for semantic leg of hybrid search (1 - distance). */
 const RAG_MATCH_THRESHOLD = 0.27;
-/** Max chunks in the prompt (reduces stitched / mixed answers). */
-const RAG_PROMPT_MAX_CHUNKS = 5;
-/** When Cohere rerank is enabled, drop chunks below this relevance (unless none pass). */
-const RAG_COHERE_MIN_SCORE = 0.38;
+/** Max chunks in the prompt (reduces stitched / mixed answers).
+ * When Cohere rerank is active, top-3 reranked chunks are usually sufficient;
+ * more chunks invite blending of unrelated facts. */
+const RAG_PROMPT_MAX_CHUNKS = 3;
+/** When Cohere rerank is enabled, drop chunks below this relevance (unless none pass).
+ * Raised from 0.38 → 0.45 for stricter relevance filtering. */
+const RAG_COHERE_MIN_SCORE = 0.45;
 
 // ─── Zero-Trust Input Sanitization ───────────────────────────
 // Patterns checked BEFORE the query touches embedding or LLM.
@@ -523,14 +526,18 @@ serve(async (req) => {
                 "",
                 "=== EXTRACTION RULES (RAG) ===",
                 "You are a deterministic extraction terminal. Isolated CONTEXT chunks are below — each chunk is a separate source boundary.",
-                "Rule 1: Use ONLY the provided context. Never use training data or the open web.",
-                "Rule 2: Produce ONE concise, coherent answer. Do not stitch unrelated facts from different chunks into a single claim.",
-                "Rule 3: Do NOT merge or blend topics that appear in separate chunks unless they clearly refer to the same fact in one chunk.",
-                "Rule 4: If the context is insufficient, contradictory, or no chunk clearly answers the question — set answer to exactly: NULL_RESULT and citations to []. Do not guess.",
-                "Rule 5: Populate 'citations' with chunk numbers (1-indexed, matching CHUNK headers) you relied on. Prefer citing the minimum set (often 1–2 chunks). Empty if NULL_RESULT or small talk.",
-                "Rule 6: For greetings/small talk only — answer briefly and naturally; citations [].",
-                "Rule 7: Keep the final answer short and structured; no bullet laundry lists unless the user asked for a list.",
-                "==============================",
+                "=== ANSWER CONTRACT ===",
+                "- Lead with the fact in the first sentence. No preamble.",
+                "- BANNED openers: 'Based on', 'According to', 'The context', 'The provided', 'It appears', 'It seems', 'I think', 'Probably', 'From the documents'.",
+                "- Soft target: 2-4 sentences. Longer ONLY when the question genuinely requires it (policies, procedures, multi-step instructions).",
+                "- Use facts from ONE chunk per claim. Combine chunks only when both clearly restate the same fact. Otherwise → NULL_RESULT.",
+                "- No bullet lists unless the user explicitly asked for steps, options, or a comparison.",
+                "- No markdown headings. Plain prose only.",
+                "- Match the user's language exactly.",
+                "- If context is insufficient or contradictory → set answer to exactly: NULL_RESULT and citations to []. Do not guess.",
+                "- Populate 'citations' with chunk numbers (1-indexed, matching CHUNK headers). Prefer minimum set (often 1-2). Empty if NULL_RESULT or small talk.",
+                "- For greetings/small talk only — answer briefly and naturally; citations [].",
+                "=======================",
                 "",
                 "=== CONTEXT ===",
                 contextText,
@@ -620,7 +627,14 @@ serve(async (req) => {
         // Skip the LLM entirely when there's no matching context — avoids wasted API
         // calls, streaming artifacts, and NULL_RESULT leakage.
         if (isOffTopic) {
-            const refusalText = "I don't have information on that in my knowledge base.";
+            // Personalized refusal: reference bot's focus area from instructions (first 80 chars).
+            // Falls back to generic message if no instructions are configured.
+            const focusHint = botConfig?.instructions?.trim()
+                ? botConfig.instructions.trim().slice(0, 80).replace(/\n/g, " ")
+                : null;
+            const refusalText = focusHint
+                ? `That's outside what I help with. I focus on: ${focusHint}${focusHint.length >= 80 ? "..." : ""}. Try asking about that.`
+                : "I don't have information on that in my knowledge base.";
 
             if (convId) {
                 await dbClient.from("messages").insert([
@@ -874,8 +888,15 @@ serve(async (req) => {
             if (text.includes("NULL_RESULT")) {
                 return "I don't have information on that in my knowledge base.";
             }
+            // Safety net: strip common LLM preambles that slip past stop sequences.
+            // Stop sequences are the PRIMARY defense; this is the backup layer.
+            const PREAMBLE_RE = /^(Based on the (?:context|documents?|information|provided)[,.]?\s*|According to the (?:context|documents?|information|provided)[,.]?\s*|The (?:provided |context |documents? )?information (?:states?|indicates?|shows?|suggests?)[^.]*\.\s*|From the (?:context|documents?)[,.]?\s*|It (?:appears|seems)[^.]*,\s*)/i;
+            const withoutPreamble = text.replace(PREAMBLE_RE, "");
+            // Strip trailing meta-comments that add no value.
+            const TRAILING_RE = /[\s.]*(?:Let me know if (?:you (?:need|have)|there(?:'s| is) anything)|Feel free to ask|Hope (?:that|this) (?:helps?|answers?))[^.]*\.?$/i;
+            const withoutTrailing = withoutPreamble.replace(TRAILING_RE, "").trim();
             // Strip literal [Chunk-N] template artifacts
-            let cleaned = text.replace(/\[Chunk-N\]/g, "").trim();
+            let cleaned = withoutTrailing.replace(/\[Chunk-N\]/g, "").trim();
             if (requireCitations) {
                 // Output validator: no valid citations at all → hallucination
                 const matches = [...cleaned.matchAll(CITATION_REGEX)];
@@ -920,7 +941,14 @@ serve(async (req) => {
             if (
                 lowerText.includes("i'm not sure") ||
                 lowerText.includes("might be") ||
-                lowerText.includes("i think")
+                lowerText.includes("i think") ||
+                lowerText.includes("unclear") ||
+                lowerText.includes("may be") ||
+                lowerText.includes("could be") ||
+                lowerText.includes("possibly") ||
+                lowerText.includes("it depends") ||
+                lowerText.includes("generally speaking") ||
+                lowerText.includes("in some cases")
             ) {
                 return "low";
             }

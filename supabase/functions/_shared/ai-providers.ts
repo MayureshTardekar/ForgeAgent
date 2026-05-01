@@ -135,9 +135,22 @@ function buildGenerationConfig(temperature: number): Record<string, unknown> {
         temperature,
         topP: isRagMode ? 0.1 : 0.95,
         topK: isRagMode ? 1 : 40,
-        maxOutputTokens: 1024,
+        // RAG mode: tighter cap kills rambling. General mode: more headroom for open-ended answers.
+        maxOutputTokens: isRagMode ? 350 : 600,
+        // Stop sequences are the PRIMARY anti-preamble lever — zero latency cost.
+        // Both capitalised and lowercase variants included (Gemini stop sequences are case-sensitive).
         stopSequences: isRagMode
-            ? ["[UNVERIFIED]", "As an AI", "I believe", "I think", "probably"]
+            ? [
+                "[UNVERIFIED]",
+                "As an AI", "as an AI",
+                "I believe", "I think",
+                "probably",
+                "Based on the", "based on the",
+                "According to the", "according to the",
+                "The context", "The provided",
+                "It appears", "It seems",
+                "From the documents", "from the documents",
+            ]
             : [],
     };
 }
@@ -200,7 +213,7 @@ export const RAG_EXTRACTION_SCHEMA = {
         answer: {
             type: "string",
             description:
-                "Plain natural-language sentences only (the user's language). No JSON, no key:value tables, no curly-brace objects, no numbered pseudo-JSON. Single concise answer from context only; do not merge unrelated facts from different chunks. If insufficient or conflicting context, use exactly: NULL_RESULT",
+                "Direct answer leading with the fact — 2-4 sentences typically; longer only for procedural or policy questions. NO 'Based on...' or 'According to...' preambles. NO hedging words (I think, probably, it seems). NO markdown. Same language as user. Exactly NULL_RESULT if context is insufficient.",
         },
         citations: {
             type: "array",
@@ -234,7 +247,8 @@ export async function geminiChatStructured(
             temperature: 0.0,
             topP: 0.1,
             topK: 1,
-            maxOutputTokens: 1024,
+            // Aligned with buildGenerationConfig RAG cap — structured path must match.
+            maxOutputTokens: 350,
             responseMimeType: "application/json",
             responseSchema: RAG_EXTRACTION_SCHEMA,
         },
@@ -804,7 +818,8 @@ async function groqChat(
             model: GROQ_CHAT_MODEL,
             messages: messages.map((m) => ({ role: m.role, content: m.content })),
             temperature,
-            max_tokens: 1024,
+            // Groq is a fallback — apply same output discipline as primary Gemini path.
+            max_tokens: temperature <= 0.1 ? 350 : 600,
         }),
     });
 
