@@ -16,8 +16,9 @@ import {
   type Message,
 } from '@/hooks/useConversations';
 import { formatDistanceToNow } from 'date-fns';
-import { ArrowLeft, Bot, MessageSquare, User } from 'lucide-react';
+import { ArrowLeft, Bot, MessageSquare, User, Download } from 'lucide-react';
 import { useState } from 'react';
+import { exportConversationToTxt, exportConversationToJson } from '@/lib/export-utils';
 
 function MessageBubble({ message }: { message: Message }) {
   const isUser = message.role === 'user';
@@ -74,7 +75,29 @@ function ConversationDetail({
             )}
           </p>
         </div>
-        <Badge variant="outline">{conversation.bot_name}</Badge>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => exportConversationToTxt(conversation, messages)}
+            disabled={messages.length === 0}
+            className="h-8"
+          >
+            <Download className="mr-2 h-3.5 w-3.5" />
+            TXT
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => exportConversationToJson(conversation, messages)}
+            disabled={messages.length === 0}
+            className="h-8"
+          >
+            <Download className="mr-2 h-3.5 w-3.5" />
+            JSON
+          </Button>
+          <Badge variant="outline">{conversation.bot_name}</Badge>
+        </div>
       </div>
 
       {/* Messages */}
