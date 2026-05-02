@@ -91,7 +91,7 @@ serve(async (req) => {
         Authorization: `Bearer ${RESEND_API_KEY}`,
       },
       body: JSON.stringify({
-        from: 'ForgeAgent <notifications@resend.dev>', // Update this to verified domain later
+        from: 'ForgeAgent <onboarding@resend.dev>', // Resend's required default for unverified domains
         to: [profile.email],
         subject: `[Handoff Request] User requested human assistance for bot: ${bot.name}`,
         html: `
@@ -108,7 +108,7 @@ serve(async (req) => {
             <p>You can view this conversation and respond to the user by logging into your ForgeAgent dashboard.</p>
             
             <div style="text-align: center; margin-top: 30px;">
-               <a href="https://your-app-domain.com/dashboard/conversations" style="background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">View Conversations</a>
+               <a href="${Deno.env.get('APP_URL') || 'http://localhost:5173'}/dashboard/conversations" style="background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">View Conversations</a>
             </div>
             
             <p style="margin-top: 40px; font-size: 12px; color: #888; text-align: center;">
