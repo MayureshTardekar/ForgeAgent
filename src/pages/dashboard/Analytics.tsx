@@ -3,6 +3,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { exportAnalyticsCSV, useAnalytics, type DateRange } from '@/hooks/useAnalytics';
 import { useKnowledgeGaps } from '@/hooks/useKnowledgeGaps';
 import {
@@ -59,7 +66,8 @@ const DATE_OPTIONS: { label: string; value: DateRange }[] = [
 
 export default function Analytics() {
   const [dateRange, setDateRange] = useState<DateRange>(7);
-  const { data, isLoading } = useAnalytics(dateRange);
+  const [botId, setBotId] = useState<string>('all');
+  const { data, isLoading } = useAnalytics(dateRange, botId);
   const { data: gapData } = useKnowledgeGaps();
 
   if (isLoading) {
@@ -83,6 +91,9 @@ export default function Analytics() {
     providerBreakdown: [],
     documentStats: [],
     hourlyActivity: [],
+    availableBots: [],
+    handoffRate: 0,
+    topQueries: [],
   };
 
   return (
@@ -113,6 +124,22 @@ export default function Analytics() {
               </button>
             ))}
           </div>
+          {/* Bot Filter Selector */}
+          {data && data.availableBots && data.availableBots.length > 0 && (
+            <Select value={botId} onValueChange={setBotId}>
+              <SelectTrigger className="w-[160px] h-8 text-xs bg-background">
+                <SelectValue placeholder="All Bots" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Bots</SelectItem>
+                {data.availableBots.map((bot) => (
+                  <SelectItem key={bot.id} value={bot.id}>
+                    {bot.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           {/* Export CSV */}
           {data && (
             <Button
@@ -154,10 +181,10 @@ export default function Analytics() {
           description="High confidence answers"
         />
         <StatsCard
-          title="Handoffs"
-          value={stats.pendingHandoffs}
+          title="Handoff Rate"
+          value={`${stats.handoffRate}%`}
           icon={Users}
-          description="Awaiting response"
+          description={`${stats.pendingHandoffs} pending handoffs`}
         />
       </div>
 
@@ -435,46 +462,82 @@ export default function Analytics() {
         </Card>
       </div>
 
-      {/* Top Bots */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Top Performing Bots</CardTitle>
-          <CardDescription>Ranked by number of conversations</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {stats.topBots.length > 0 ? (
-            <div className="space-y-3">
-              {stats.topBots.map((bot, index) => {
-                const maxConv = stats.topBots[0]?.conversations || 1;
-                const pct = (bot.conversations / maxConv) * 100;
-                return (
-                  <div key={bot.name} className="flex items-center gap-4">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-xs shrink-0">
-                      {index + 1}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm font-medium truncate">{bot.name}</span>
-                        <span className="text-xs text-muted-foreground ml-2">{bot.conversations} chats</span>
-                      </div>
-                      <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-primary transition-all duration-500"
-                          style={{ width: `${pct}%` }}
-                        />
+      {/* Charts Row 4: Top Bots + Top Queries */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Top Bots */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Top Performing Bots</CardTitle>
+            <CardDescription>Ranked by number of conversations</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {stats.topBots.length > 0 ? (
+              <div className="space-y-3">
+                {stats.topBots.map((bot, index) => {
+                  const maxConv = stats.topBots[0]?.conversations || 1;
+                  const pct = (bot.conversations / maxConv) * 100;
+                  return (
+                    <div key={bot.name} className="flex items-center gap-4">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-xs shrink-0">
+                        {index + 1}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-sm font-medium truncate">{bot.name}</span>
+                          <span className="text-xs text-muted-foreground ml-2">{bot.conversations} chats</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-primary transition-all duration-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
-              No bot activity yet. Create a bot and start conversations to see analytics.
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
+                No bot activity yet. Create a bot and start conversations to see analytics.
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Top Queries */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Top Queries</CardTitle>
+            <CardDescription>Most frequent user questions</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {stats.topQueries && stats.topQueries.length > 0 ? (
+              <div className="space-y-3">
+                {stats.topQueries.map((q, index) => {
+                  const maxCount = stats.topQueries[0]?.count || 1;
+                  const pct = (q.count / maxCount) * 100;
+                  return (
+                    <div key={index} className="space-y-2">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="font-medium truncate pr-4">{q.query}</span>
+                        <Badge variant="secondary" className="text-xs shrink-0">
+                          {q.count}
+                        </Badge>
+                      </div>
+                      <Progress value={pct} className="h-2" />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
+                No queries available yet
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Knowledge Gaps */}
       <Card>

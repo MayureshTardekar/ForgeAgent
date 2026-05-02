@@ -14,13 +14,16 @@ export interface AnalyticsData {
   providerBreakdown: { provider: string; count: number }[];
   documentStats: { botName: string; totalDocs: number; processed: number }[];
   hourlyActivity: { hour: string; count: number }[];
+  availableBots: { id: string; name: string }[];
+  handoffRate: number;
+  topQueries: { query: string; count: number }[];
 }
 
 export type DateRange = 7 | 30 | 90 | 0;
 
-export function useAnalytics(days: DateRange = 7) {
+export function useAnalytics(days: DateRange = 7, botId?: string | 'all') {
   return useQuery({
-    queryKey: ['analytics', days],
+    queryKey: ['analytics', days, botId],
     queryFn: async (): Promise<AnalyticsData> => {
       const dateFilter = days > 0
         ? new Date(Date.now() - days * 86400000).toISOString()
@@ -29,16 +32,21 @@ export function useAnalytics(days: DateRange = 7) {
       // Build queries with optional date filter
       let convQuery = supabase.from('conversations').select('id, started_at, bot_id');
       let msgQuery = supabase.from('messages').select('id, conversation_id, created_at, role, confidence');
+      
       if (dateFilter) {
         convQuery = convQuery.gte('started_at', dateFilter);
         msgQuery = msgQuery.gte('created_at', dateFilter);
+      }
+
+      if (botId && botId !== 'all') {
+        convQuery = convQuery.eq('bot_id', botId);
       }
 
       // Fetch all data in parallel
       const [convRes, msgRes, handoffRes, botRes, docRes] = await Promise.all([
         convQuery,
         msgQuery,
-        supabase.from('human_handoffs').select('id, status'),
+        supabase.from('human_handoffs').select('id, status, conversation_id'),
         supabase.from('bots').select('id, name'),
         supabase.from('documents').select('id, bot_id, status'),
       ]);
@@ -50,12 +58,20 @@ export function useAnalytics(days: DateRange = 7) {
       if (docRes.error) throw docRes.error;
 
       const conversations = convRes.data ?? [];
-      const messages = msgRes.data ?? [];
-      const handoffs = handoffRes.data ?? [];
+      let messages = msgRes.data ?? [];
+      let handoffs = handoffRes.data ?? [];
       const bots = botRes.data ?? [];
-      const documents = docRes.data ?? [];
+      let documents = docRes.data ?? [];
 
       const botMap = new Map(bots.map((b) => [b.id, b.name]));
+      const convIds = new Set(conversations.map((c) => c.id));
+
+      // If a specific bot is selected, filter messages, handoffs, and documents
+      if (botId && botId !== 'all') {
+        messages = messages.filter((m: any) => convIds.has(m.conversation_id));
+        handoffs = handoffs.filter((h: any) => convIds.has(h.conversation_id));
+        documents = documents.filter((d: any) => d.bot_id === botId);
+      }
 
       // Core metrics
       const totalConversations = conversations.length;
@@ -118,8 +134,8 @@ export function useAnalytics(days: DateRange = 7) {
       });
 
       const messagesByBot = Array.from(messageCountByBot.entries())
-        .map(([botId, count]) => ({
-          botName: botMap.get(botId) || 'Unknown',
+        .map(([bId, count]) => ({
+          botName: botMap.get(bId) || 'Unknown',
           messages: count,
         }))
         .sort((a, b) => b.messages - a.messages)
@@ -132,8 +148,8 @@ export function useAnalytics(days: DateRange = 7) {
       });
 
       const topBots = Array.from(convCountByBot.entries())
-        .map(([botId, count]) => ({
-          name: botMap.get(botId) || 'Unknown',
+        .map(([bId, count]) => ({
+          name: botMap.get(bId) || 'Unknown',
           conversations: count,
         }))
         .sort((a, b) => b.conversations - a.conversations)
@@ -144,9 +160,10 @@ export function useAnalytics(days: DateRange = 7) {
       try {
         let logQuery = (supabase as any)
           .from('usage_logs')
-          .select('provider_used')
+          .select('provider_used, bot_id')
           .eq('request_type', 'chat');
         if (dateFilter) logQuery = logQuery.gte('created_at', dateFilter);
+        if (botId && botId !== 'all') logQuery = logQuery.eq('bot_id', botId);
 
         const { data: logs } = await logQuery;
         if (logs && Array.isArray(logs)) {
@@ -165,7 +182,7 @@ export function useAnalytics(days: DateRange = 7) {
 
       // Document stats per bot
       const docsByBot = new Map<string, { total: number; processed: number }>();
-      documents.forEach((doc) => {
+      documents.forEach((doc: any) => {
         const existing = docsByBot.get(doc.bot_id) ?? { total: 0, processed: 0 };
         existing.total++;
         if (doc.status === 'ready') existing.processed++;
@@ -173,12 +190,31 @@ export function useAnalytics(days: DateRange = 7) {
       });
 
       const documentStats = Array.from(docsByBot.entries())
-        .map(([botId, stats]) => ({
-          botName: botMap.get(botId) || 'Unknown',
+        .map(([bId, stats]) => ({
+          botName: botMap.get(bId) || 'Unknown',
           totalDocs: stats.total,
           processed: stats.processed,
         }))
         .sort((a, b) => b.totalDocs - a.totalDocs);
+
+      // Handoff Rate
+      const handoffRate = totalConversations > 0 
+        ? Math.round((handoffs.length / totalConversations) * 100)
+        : 0;
+
+      // Top Queries
+      const userMsgs = messages.filter((m: any) => m.role === 'user');
+      const queryCount = new Map<string, number>();
+      userMsgs.forEach((m: any) => {
+        const text = m.content.toLowerCase().trim();
+        if (text.length > 3) {
+          queryCount.set(text, (queryCount.get(text) ?? 0) + 1);
+        }
+      });
+      const topQueries = Array.from(queryCount.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([query, count]) => ({ query, count }));
 
       return {
         totalConversations,
@@ -193,6 +229,9 @@ export function useAnalytics(days: DateRange = 7) {
         providerBreakdown,
         documentStats,
         hourlyActivity,
+        availableBots: bots,
+        handoffRate,
+        topQueries,
       };
     },
   });
