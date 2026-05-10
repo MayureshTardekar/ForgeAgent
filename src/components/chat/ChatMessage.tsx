@@ -8,9 +8,10 @@ interface ChatMessageProps {
   content: string;
   timestamp?: string;
   themed?: boolean;
+  citations?: { chunk: number; filename?: string; document_id?: string }[];
 }
 
-export function ChatMessage({ role, content, timestamp, themed }: ChatMessageProps) {
+export function ChatMessage({ role, content, timestamp, themed, citations }: ChatMessageProps) {
   const isUser = role === 'user';
 
   // Handoff notification — show as banner instead of chat bubble
@@ -47,6 +48,21 @@ export function ChatMessage({ role, content, timestamp, themed }: ChatMessagePro
           <ReactMarkdown>{content}</ReactMarkdown>
         </div>
         
+        {citations && citations.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5 pt-2 border-t border-primary/10 dark:border-primary/20">
+            {citations.map((c, i) => (
+              <div 
+                key={i} 
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-background/50 text-foreground/70 border border-border/50"
+                title={c.filename || 'Source Document'}
+              >
+                <span className="opacity-50">[{c.chunk}]</span>
+                <span className="truncate max-w-[120px]">{c.filename || 'Source'}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {timestamp && (
           <span className="text-[10px] mt-1 block opacity-70">
             {new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

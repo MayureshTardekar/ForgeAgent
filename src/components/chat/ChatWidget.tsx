@@ -13,6 +13,7 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  citations?: { chunk: number; filename?: string; document_id?: string }[];
 }
 
 interface ChatWidgetProps {
@@ -139,6 +140,7 @@ export function ChatWidget({
             role: 'assistant',
             content: payload.answer || 'Sorry, I encountered an error processing your request.',
             timestamp: new Date().toISOString(),
+            citations: payload.citations,
           },
         ]);
         return;
@@ -191,6 +193,16 @@ export function ChatWidget({
                 conversationIdRef.current = payload.conversation_id;
                 setConversationId(payload.conversation_id);
               }
+
+              if (payload.done && payload.citations) {
+                setMessages((prev) =>
+                  prev.map((msg) =>
+                    msg.id === assistantId
+                      ? { ...msg, citations: payload.citations }
+                      : msg,
+                  ),
+                );
+              }
             } catch {
               // skip malformed SSE lines
             }
@@ -214,6 +226,7 @@ export function ChatWidget({
           role: 'assistant',
           content: json.answer || 'Sorry, I encountered an error processing your request.',
           timestamp: new Date().toISOString(),
+          citations: json.citations,
         },
       ]);
     } catch (err) {
@@ -274,6 +287,7 @@ export function ChatWidget({
             content={msg.content}
             timestamp={msg.timestamp}
             themed={!!theme}
+            citations={msg.citations}
           />
         ))}
         {isTyping && (

@@ -11,6 +11,7 @@ interface Message {
   content: string;
   error?: boolean;
   retryQuery?: string;
+  citations?: { chunk: number; filename?: string; document_id?: string }[];
   /** Set for server-backed rows (used for embed-context polling cursor). */
   created_at?: string;
 }
@@ -332,6 +333,7 @@ export default function Embed() {
             id: (Date.now() + 1).toString(),
             role: 'assistant',
             content: payload.answer || 'Sorry, I encountered an error processing your request.',
+            citations: payload.citations,
           },
         ]);
         setIsTyping(false);
@@ -393,6 +395,15 @@ export default function Embed() {
                 if (payload.handoff_requested) {
                   setHandoffPending(true);
                 }
+                if (payload.citations) {
+                  setMessages((prev) =>
+                    prev.map((msg) =>
+                      msg.id === assistantId
+                        ? { ...msg, citations: payload.citations }
+                        : msg,
+                    ),
+                  );
+                }
                 void reconcileConversationFromServer();
               }
             } catch { /* skip malformed SSE lines */ }
@@ -410,7 +421,12 @@ export default function Embed() {
       if (json.handoff_requested) setHandoffPending(true);
       setMessages((prev) => [
         ...prev,
-        { id: (Date.now() + 1).toString(), role: 'assistant', content: json.answer || 'Sorry, something went wrong.' },
+        {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          content: json.answer || 'Sorry, something went wrong.',
+          citations: json.citations,
+        },
       ]);
       void reconcileConversationFromServer();
     } catch {
@@ -555,6 +571,36 @@ export default function Embed() {
                   </div>
                 ) : (
                   <span style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</span>
+                )}
+
+                {msg.citations && msg.citations.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10, paddingTop: 8, borderTop: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}` }}>
+                    {msg.citations.map((c, i) => (
+                      <span
+                        key={`${c.chunk}-${i}`}
+                        title={c.filename || 'Source Document'}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          maxWidth: 140,
+                          padding: '2px 6px',
+                          borderRadius: 6,
+                          fontSize: 10,
+                          fontWeight: 600,
+                          color: t['--wt-bot-text'] || '#1a1a2e',
+                          background: t['--wt-body-bg'] || '#fff',
+                          border: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`,
+                          opacity: 0.8,
+                        }}
+                      >
+                        <span>[{c.chunk}]</span>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {c.filename || 'Source'}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
                 )}
 
                 {/* CTA button — welcome message only */}

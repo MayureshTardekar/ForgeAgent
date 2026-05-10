@@ -104,6 +104,7 @@ export type Database = {
           avatar_url: string | null
           instructions: string | null
           quick_replies: Json | null
+          sensitive_mode: boolean
           cta_button_label: string | null
           cta_button_url: string | null
           widget_embed_secret: string | null
@@ -121,6 +122,7 @@ export type Database = {
           avatar_url?: string | null
           instructions?: string | null
           quick_replies?: Json | null
+          sensitive_mode?: boolean
           cta_button_label?: string | null
           cta_button_url?: string | null
           widget_embed_secret?: string | null
@@ -138,6 +140,7 @@ export type Database = {
           avatar_url?: string | null
           instructions?: string | null
           quick_replies?: Json | null
+          sensitive_mode?: boolean
           cta_button_label?: string | null
           cta_button_url?: string | null
           widget_embed_secret?: string | null

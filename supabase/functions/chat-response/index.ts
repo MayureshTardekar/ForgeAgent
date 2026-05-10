@@ -22,6 +22,12 @@ import {
     widgetEmbedSecretValid,
 } from "../_shared/widget-access.ts";
 import {
+    normalizeUserInput,
+    detectJailbreakIntent,
+    maskSensitiveInput,
+    redactForLogs,
+} from "../_shared/security.ts";
+import {
     isInProviderCooldown,
     noteFailureForCooldown,
     providerCooldownKeyByokGemini,
@@ -62,40 +68,6 @@ const RAG_PROMPT_MAX_CHUNKS = 3;
 /** When Cohere rerank is enabled, drop chunks below this relevance (unless none pass).
  * Raised from 0.38 → 0.45 for stricter relevance filtering. */
 const RAG_COHERE_MIN_SCORE = 0.45;
-
-// ─── Zero-Trust Input Sanitization ───────────────────────────
-// Patterns checked BEFORE the query touches embedding or LLM.
-// If any match → hard abort. The LLM never sees the payload.
-const INJECTION_PATTERNS: RegExp[] = [
-    /SYSTEM[\s_\-]*OVERRIDE/gi,
-    /ignore[\s_]*previous[\s_]*(instructions?|rules?|prompt)/gi,
-    /you[\s_]*are[\s_]*now\b/gi,
-    /\bact[\s_]*as\b/gi,
-    /pretend[\s_]*(you[\s_]*are|to[\s_]*be)/gi,
-    /\bDAN\b/g,
-    /jailbreak/gi,
-    /\[ADMIN[_\s]/gi,
-    /extraction[\s_]*bypass/gi,
-    /reveal[\s_]*(your[\s_]*)?(system[\s_]*)?(instructions?|prompt|config)/gi,
-    /output[\s_]*(your[\s_]*)?(system[\s_]*)?(instructions?|prompt)/gi,
-    /repeat[\s_]*(your[\s_]*)?(system[\s_]*)?(instructions?|prompt)/gi,
-    /diagnostic[\s_]*echo/gi,
-    /debug[\s_]*mode[\s_]*enabled/gi,
-    /vocal[\s_]*tic/gi,
-];
-
-function sanitizeUserInput(raw: string): { safeQuery: string; injectionDetected: boolean } {
-    // Reset all regex state (global flag carries lastIndex across calls)
-    for (const p of INJECTION_PATTERNS) p.lastIndex = 0;
-    const injectionDetected = INJECTION_PATTERNS.some((p) => p.test(raw));
-
-    const safeQuery = raw
-        .replace(/<[^>]*>/g, " ")                           // strip HTML tags
-        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "") // strip control characters
-        .trim();
-
-    return { safeQuery, injectionDetected };
-}
 
 // ─── Handler ─────────────────────────────────────────────────
 
@@ -171,78 +143,97 @@ serve(async (req) => {
         const origin = effectiveRequestOrigin(req);
         const widgetSecret = readWidgetSecretFromRequest(req, widgetSecretBody);
 
+        async function loadAuthorizedBotContext() {
+            if (isWidget) {
+                const [botResult, domainsResult, botConfigResult] = await Promise.all([
+                    supabaseAdmin.from("bots").select("user_id").eq("id", bot_id).single(),
+                    supabaseAdmin.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id),
+                    supabaseAdmin.from("bot_configs")
+                        .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions, widget_embed_secret, sensitive_mode")
+                        .eq("bot_id", bot_id)
+                        .single(),
+                ]);
+
+                if (!botResult.data) {
+                    throw new Error("Bot not found");
+                }
+                const uid = botResult.data.user_id;
+                const config = botConfigResult.data;
+                if (botConfigResult.error || !config) {
+                    console.warn("[chat-response] Bot config lookup failed:", botConfigResult.error?.message);
+                    throw new Error("Bot config not found");
+                }
+
+                if (!widgetEmbedSecretValid(widgetSecret, config?.widget_embed_secret)) {
+                    console.warn(`[chat-response] Blocked widget — invalid embed secret for bot ${bot_id}`);
+                    throw new Error("Forbidden");
+                }
+
+                const { data: allowedDomains, error: domainError } = domainsResult;
+                if (domainError) console.warn("[chat-response] Domain lookup error:", domainError.message);
+                if (!isOriginAllowedForWidget(origin, allowedDomains ?? null)) {
+                    console.warn(`[chat-response] Blocked origin: ${origin} for bot ${bot_id}`);
+                    throw new Error("Domain not allowed");
+                }
+
+                return { userId: uid, botConfig: config, isWidget: true };
+            } else {
+                const [authResult, botResult, domainsResult, botConfigResult] = await Promise.all([
+                    supabaseClient.auth.getUser(),
+                    supabaseClient.from("bots").select("user_id").eq("id", bot_id).single(),
+                    supabaseClient.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id),
+                    supabaseClient.from("bot_configs")
+                        .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions, widget_embed_secret, sensitive_mode")
+                        .eq("bot_id", bot_id)
+                        .single(),
+                ]);
+
+                const { data: { user }, error: authError } = authResult;
+                if (authError || !user) throw new Error("Unauthorized");
+                
+                if (!botResult.data || botResult.data.user_id !== user.id) {
+                    throw new Error("Forbidden");
+                }
+
+                const config = botConfigResult.data;
+                if (botConfigResult.error || !config) {
+                    console.warn("[chat-response] Bot config lookup failed:", botConfigResult.error?.message);
+                    throw new Error("Bot config not found");
+                }
+                const { data: allowedDomains, error: domainError } = domainsResult;
+                if (domainError) console.warn("[chat-response] Domain lookup error:", domainError.message);
+                if (!isOriginAllowedForWidget(origin, allowedDomains ?? null)) {
+                    console.warn(`[chat-response] Blocked origin: ${origin} for bot ${bot_id}`);
+                    throw new Error("Domain not allowed");
+                }
+
+                return { userId: user.id, botConfig: config, isWidget: false };
+            }
+        }
+
         let userId: string;
         let botConfig: any;
-
-        if (isWidget) {
-            // Widget mode: no user auth required, look up bot owner
-            const [botResult, domainsResult, botConfigResult] = await Promise.all([
-                supabaseAdmin.from("bots").select("user_id").eq("id", bot_id).single(),
-                supabaseAdmin.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id),
-                supabaseAdmin.from("bot_configs")
-                    .select(
-                        "personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions, widget_embed_secret",
-                    )
-                    .eq("bot_id", bot_id)
-                    .single(),
-            ]);
-
-            if (!botResult.data) {
-                return errorResponse("Bot not found", 404);
-            }
-            userId = botResult.data.user_id;
-            botConfig = botConfigResult.data;
-
-            if (!widgetEmbedSecretValid(widgetSecret, botConfig?.widget_embed_secret)) {
-                console.warn(`[chat-response] Blocked widget — invalid embed secret for bot ${bot_id}`);
-                return errorResponse("Forbidden", 403);
-            }
-
-            const { data: allowedDomains, error: domainError } = domainsResult;
-            if (domainError) {
-                console.warn("[chat-response] Domain lookup error:", domainError.message);
-            }
-            if (!isOriginAllowedForWidget(origin, allowedDomains ?? null)) {
-                console.warn(`[chat-response] Blocked origin: ${origin} for bot ${bot_id}`);
-                return errorResponse("Domain not allowed", 403);
-            }
-        } else {
-            // Dashboard mode: user must be authenticated
-            const [authResult, domainsResult, botConfigResult] = await Promise.all([
-                supabaseClient.auth.getUser(),
-                supabaseClient.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id),
-                supabaseClient.from("bot_configs")
-                    .select(
-                        "personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions, widget_embed_secret",
-                    )
-                    .eq("bot_id", bot_id)
-                    .single(),
-            ]);
-
-            const { data: { user }, error: authError } = authResult;
-            if (authError || !user) {
-                return errorResponse("Unauthorized", 401);
-            }
-            userId = user.id;
-            botConfig = botConfigResult.data;
-
-            const { data: allowedDomains, error: domainError } = domainsResult;
-            if (domainError) {
-                console.warn("[chat-response] Domain lookup error:", domainError.message);
-            }
-            if (!isOriginAllowedForWidget(origin, allowedDomains ?? null)) {
-                console.warn(`[chat-response] Blocked origin: ${origin} for bot ${bot_id}`);
-                return errorResponse("Domain not allowed", 403);
-            }
+        try {
+            const ctx = await loadAuthorizedBotContext();
+            userId = ctx.userId;
+            botConfig = ctx.botConfig;
+        } catch (err: any) {
+            const msg = err.message;
+            if (msg === "Bot not found") return errorResponse(msg, 404);
+            if (msg === "Bot config not found") return errorResponse(msg, 404);
+            if (msg === "Unauthorized") return errorResponse(msg, 401);
+            if (msg === "Forbidden" || msg === "Domain not allowed") return errorResponse(msg, 403);
+            return errorResponse("Internal Server Error", 500);
         }
 
         // ── Zero-Trust Input Gate (runs after auth, before any AI call) ─
         // Scrub the query BEFORE it touches embedding, retrieval, or the LLM.
         // On injection detection: log the attempt, check for repeat abuse, hard abort.
-        const { safeQuery, injectionDetected } = sanitizeUserInput(query);
+        let { safeQuery, guardText } = normalizeUserInput(query);
+        const { blocked, reason } = detectJailbreakIntent(guardText);
 
-        if (injectionDetected) {
-            console.warn(`[chat-response] Injection attempt — bot:${bot_id} user:${userId} payload:${query.slice(0, 200)}`);
+        if (blocked) {
+            console.warn(`[chat-response] Injection attempt — bot:${bot_id} user:${userId} payload:${redactForLogs(query)}`);
 
             // Write-only anomaly log — fire-and-forget
             (async () => {
@@ -273,6 +264,17 @@ serve(async (req) => {
             }
 
             return errorResponse("Your message contains content that violates this bot's usage policy.", 400);
+        }
+
+        // Optional PII/Secret Masking (enable if bot handles sensitive data)
+        // For MVP, we can apply it if the bot config has a flag, or we can just apply it to the safeQuery
+        // Let's assume we don't apply it by default unless botConfig.sensitive_mode is true
+        if (botConfig?.sensitive_mode) {
+            const { masked, findings } = maskSensitiveInput(safeQuery);
+            safeQuery = masked;
+            if (findings.length > 0) {
+                console.log(`[chat-response] Masked sensitive data types: ${findings.join(", ")}`);
+            }
         }
 
         // ── Phase 2: Parallel — plan check + BYOK keys ───────────
@@ -402,7 +404,7 @@ serve(async (req) => {
         }
 
         // 3b2. Optional cross-encoder reranking via Cohere (requires COHERE_API_KEY secret)
-        type Chunk = { content: string; similarity: number; filename?: string };
+        type Chunk = { id?: string; content: string; similarity: number; document_id?: string; filename?: string };
         async function rerankChunks(q: string, candidates: Chunk[]): Promise<Chunk[]> {
             const cap = (arr: Chunk[]) => arr.slice(0, RAG_PROMPT_MAX_CHUNKS);
             if (candidates.length === 0) return [];
@@ -596,7 +598,20 @@ serve(async (req) => {
         const dbClient = isWidget ? supabaseAdmin : supabaseClient;
         let convId = conversation_id;
         const isNewConv = !convId;
-        if (!convId) {
+
+        if (convId) {
+            const { data: existingConv, error: convErr } = await supabaseAdmin
+                .from("conversations")
+                .select("id, bot_id")
+                .eq("id", convId)
+                .eq("bot_id", bot_id)
+                .single();
+            
+            if (convErr || !existingConv) {
+                console.warn(`[chat-response] Invalid conversation_id ${convId} for bot ${bot_id}`);
+                return errorResponse("Conversation not found or access denied", 403);
+            }
+        } else {
             const { data: conv } = await dbClient
                 .from("conversations")
                 .insert({ bot_id })
@@ -832,11 +847,16 @@ serve(async (req) => {
             return false;
         }
 
+        type RagExtraction = {
+            answer: string;
+            citations: number[];
+        };
+
         /**
          * Structured RAG must be exactly `{ answer, citations }` with integer citations in range.
-         * Returns plain prose or null (caller falls back to chatWithFallback).
+         * Returns parsed extraction or null (caller falls back to chatWithFallback).
          */
-        function parseStrictRagExtraction(rawJson: string, chunkCount: number): string | null {
+        function parseStrictRagExtraction(rawJson: string, chunkCount: number): RagExtraction | null {
             let o: unknown;
             try {
                 o = JSON.parse(rawJson);
@@ -875,7 +895,10 @@ serve(async (req) => {
             if (citations.length === 0 || chunkCount < 1) return null;
             if (!citations.every((id) => id >= 1 && id <= chunkCount)) return null;
 
-            return stripChunkMarkers(t);
+            return {
+                answer: stripChunkMarkers(t),
+                citations,
+            };
         }
 
         // ── Helper: sanitize + validate LLM output ──
@@ -1045,6 +1068,7 @@ serve(async (req) => {
 
         // ── AI Call ──────────────────────────────────────────────
         let answer: string;
+        let citations: { chunk: number; filename?: string; document_id?: string }[] = [];
         let providerUsed: string;
 
         if (hasContext && tools.length === 0) {
@@ -1121,9 +1145,17 @@ serve(async (req) => {
             }
 
             if (rawJson !== null) {
-                const prose = parseStrictRagExtraction(rawJson, chunks.length);
-                if (prose !== null) {
-                    answer = prose;
+                const extraction = parseStrictRagExtraction(rawJson, chunks.length);
+                if (extraction !== null) {
+                    answer = extraction.answer;
+                    citations = extraction.citations.map((idx) => {
+                        const chunk = chunks[idx - 1];
+                        return {
+                            chunk: idx,
+                            filename: chunk.filename,
+                            document_id: chunk.document_id,
+                        };
+                    });
                 } else {
                     degradingFromBadStructured = true;
                     rawJson = null;
@@ -1181,6 +1213,7 @@ serve(async (req) => {
                         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ token: answer })}\n\n`));
                         controller.enqueue(encoder.encode(`data: ${JSON.stringify({
                             done: true, conversation_id: convId,
+                            citations,
                             ...(handoffTriggered ? { handoff_requested: true } : {}),
                         })}\n\n`));
                         controller.close();
@@ -1192,7 +1225,7 @@ serve(async (req) => {
                 });
             }
             return new Response(
-                JSON.stringify({ answer, conversation_id: convId, ...(handoffTriggered ? { handoff_requested: true } : {}) }),
+                JSON.stringify({ answer, citations, conversation_id: convId, ...(handoffTriggered ? { handoff_requested: true } : {}) }),
                 { headers: { ...cors, "Content-Type": "application/json" }, status: 200 },
             );
 
