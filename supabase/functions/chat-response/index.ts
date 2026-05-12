@@ -97,46 +97,6 @@ function sanitizeUserInput(raw: string): { safeQuery: string; injectionDetected:
     return { safeQuery, injectionDetected };
 }
 
-function isCasualMessage(raw: string): boolean {
-    const text = raw
-        .normalize("NFKC")
-        .replace(/[\u200B-\u200D\uFEFF]/g, " ")
-        .replace(/[^\p{L}\p{N}\s]/gu, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .toLowerCase();
-
-    if (!text || text.length > 80) return false;
-
-    // Avoid swallowing real questions like "hi what is ethereum".
-    if (/\b(what|why|how|when|where|who|explain|define|tell|ethereum|eth|blockchain|token|smart|contract|whitepaper|paper)\b/i.test(text)) {
-        return false;
-    }
-
-    return /^(?:(oye|arey|arre|abe|bhai|bro|yaar|ji|sir)\s+)*(hi+|hii+|hello+|hey+|yo+|sup|wassup|whats up|namaste|namaskar|gm|good morning|good afternoon|good evening|thanks?|thank you|thanku|ok|okay|cool|great|bye|goodbye|kya haal|kaise ho|kese ho|kem cho|bhai|bro|oye)(\s+(there|dear|sir|bro|bhai|friend|bot|buddy|ji|yaar))*$/i.test(text);
-}
-
-function casualMessageResponse(raw: string, botConfig: any): string {
-    const text = raw.toLowerCase();
-    const focus = botConfig?.instructions?.trim()
-        ? "this knowledge base"
-        : "the uploaded documents";
-
-    if (/\b(thanks?|thank you|thanku)\b/i.test(text)) {
-        return `You're welcome! Ask me anything else from ${focus}.`;
-    }
-    if (/\b(bye|goodbye)\b/i.test(text)) {
-        return "Bye! I'll be here whenever you want to continue.";
-    }
-    if (/\b(namaste|namaskar)\b/i.test(text)) {
-        return `Namaste! Ask me anything from ${focus}.`;
-    }
-    if (/\b(kaise ho|kese ho|kya haal|kem cho)\b/i.test(text)) {
-        return `I'm doing well. Ask me anything from ${focus}.`;
-    }
-    return `Hi! Ask me anything from ${focus}.`;
-}
-
 // ─── Handler ─────────────────────────────────────────────────
 
 serve(async (req) => {
@@ -372,73 +332,6 @@ serve(async (req) => {
                     429,
                 );
             }
-        }
-
-        // Casual/slang messages should not enter embedding or vector search. Short-circuit
-        // them here after auth/rate-limit/injection checks, before any AI call.
-        if (isCasualMessage(safeQuery)) {
-            let casualConvId = conversation_id;
-
-            if (casualConvId) {
-                const { data: existingConv, error: convErr } = await supabaseAdmin
-                    .from("conversations")
-                    .select("id, bot_id")
-                    .eq("id", casualConvId)
-                    .eq("bot_id", bot_id)
-                    .single();
-
-                if (convErr || !existingConv) {
-                    console.warn(`[chat-response] Invalid conversation_id ${casualConvId} for bot ${bot_id}`);
-                    return errorResponse("Conversation not found or access denied", 403);
-                }
-            } else {
-                const dbClient = isWidget ? supabaseAdmin : supabaseClient;
-                const { data: conv } = await dbClient
-                    .from("conversations")
-                    .insert({ bot_id })
-                    .select()
-                    .single();
-                casualConvId = conv?.id;
-            }
-
-            const casualText = casualMessageResponse(safeQuery, botConfig);
-            const dbClient = isWidget ? supabaseAdmin : supabaseClient;
-
-            if (casualConvId) {
-                await dbClient.from("messages").insert([
-                    { conversation_id: casualConvId, role: "user", content: query },
-                    { conversation_id: casualConvId, role: "assistant", content: casualText, confidence: "high" },
-                ]);
-            }
-            (async () => {
-                try {
-                    await supabaseAdmin.from("usage_logs").insert({
-                        user_id: userId, bot_id, request_type: "chat", provider_used: "none",
-                    });
-                } catch (e) {
-                    console.error("[chat-response] Usage log error:", e);
-                }
-            })();
-
-            if (wantStream) {
-                const encoder = new TextEncoder();
-                const body = new ReadableStream({
-                    start(controller) {
-                        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ token: casualText })}\n\n`));
-                        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true, conversation_id: casualConvId })}\n\n`));
-                        controller.close();
-                    },
-                });
-                return new Response(body, {
-                    headers: { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive" },
-                    status: 200,
-                });
-            }
-
-            return new Response(
-                JSON.stringify({ answer: casualText, conversation_id: casualConvId }),
-                { headers: { ...cors, "Content-Type": "application/json" }, status: 200 },
-            );
         }
 
         // Resolve BYOK keys (decrypt from DB)
