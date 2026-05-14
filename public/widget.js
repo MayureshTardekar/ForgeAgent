@@ -6,6 +6,7 @@
  *   data-bot-id="UUID"              — Your bot's unique ID
  *
  * Optional attributes:
+ *   data-avatar-url="https://..."   - Optional launcher logo/avatar URL
  *   data-position="bottom-left"     — Widget position: "bottom-right" (default) or "bottom-left"
  *   data-color="#6366f1"            — Floating button color (hex)
  *   data-offset-x="20"             — Horizontal offset in px (default: 20)
@@ -50,6 +51,7 @@
   var BOT_ID = scriptTag ? scriptTag.dataset.botId : null;
   var POSITION = (scriptTag && scriptTag.dataset.position) || 'bottom-right';
   var COLOR = (scriptTag && scriptTag.dataset.color) || '#6366f1';
+  var AVATAR_URL = (scriptTag && scriptTag.dataset.avatarUrl) || '';
   var OFFSET_X = parseInt((scriptTag && scriptTag.dataset.offsetX) || '20', 10);
   var OFFSET_Y = parseInt((scriptTag && scriptTag.dataset.offsetY) || '20', 10);
   var BTN_SIZE = parseInt((scriptTag && scriptTag.dataset.size) || '56', 10);
@@ -92,7 +94,49 @@
     'stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
     '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
-  btn.innerHTML = chatIcon;
+  var launcherAvatarUrl = AVATAR_URL;
+
+  function setButtonChrome(hasAvatar) {
+    if (hasAvatar) {
+      btn.style.setProperty('background', 'transparent', 'important');
+      btn.style.setProperty('box-shadow', 'none', 'important');
+      btn.style.setProperty('overflow', 'visible', 'important');
+      return;
+    }
+
+    btn.style.setProperty('background', COLOR, 'important');
+    btn.style.setProperty('box-shadow', '0 4px 14px rgba(0,0,0,0.25)', 'important');
+    btn.style.setProperty('overflow', 'hidden', 'important');
+  }
+
+  function renderLauncher() {
+    btn.textContent = '';
+
+    if (isOpen) {
+      setButtonChrome(false);
+      btn.innerHTML = closeIcon;
+      return;
+    }
+
+    if (launcherAvatarUrl) {
+      setButtonChrome(true);
+      var img = document.createElement('img');
+      img.src = launcherAvatarUrl;
+      img.alt = 'Open chat';
+      img.draggable = false;
+      img.style.cssText =
+        'display:block !important;width:100% !important;height:100% !important;' +
+        'object-fit:contain !important;border:none !important;border-radius:0 !important;' +
+        'background:transparent !important;pointer-events:none !important;margin:0 !important;padding:0 !important;';
+      btn.appendChild(img);
+      return;
+    }
+
+    setButtonChrome(false);
+    btn.innerHTML = chatIcon;
+  }
+
+  renderLauncher();
   btn.onmouseenter = function () { btn.style.transform = 'scale(1.1)'; };
   btn.onmouseleave = function () { btn.style.transform = 'scale(1)'; };
 
@@ -117,7 +161,7 @@
     if (isOpen) return;
     isOpen = true;
     frame.style.setProperty('display', 'block', 'important');
-    btn.innerHTML = closeIcon;
+    renderLauncher();
     btn.setAttribute('aria-label', 'Close chat');
     if (!HIDE_BTN) btn.style.setProperty('display', 'flex', 'important');
   }
@@ -126,7 +170,7 @@
     if (!isOpen) return;
     isOpen = false;
     frame.style.setProperty('display', 'none', 'important');
-    btn.innerHTML = chatIcon;
+    renderLauncher();
     btn.setAttribute('aria-label', 'Open chat');
     if (HIDE_BTN) btn.style.setProperty('display', 'none', 'important');
   }
@@ -147,6 +191,22 @@
   window.addEventListener('message', function (e) {
     if (e.data === 'forgeagent:close') {
       closeWidget();
+      return;
+    }
+
+    if (
+      e.source === frame.contentWindow &&
+      e.data &&
+      e.data.type === 'forgeagent:config' &&
+      (!e.data.botId || e.data.botId === BOT_ID)
+    ) {
+      if (typeof e.data.avatarUrl === 'string') {
+        launcherAvatarUrl = e.data.avatarUrl;
+      }
+      if (typeof e.data.primaryColor === 'string' && !(scriptTag && scriptTag.dataset.color)) {
+        COLOR = e.data.primaryColor || COLOR;
+      }
+      renderLauncher();
     }
   });
 

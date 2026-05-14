@@ -4,7 +4,7 @@ import { ChatWidgetHeader } from '@/components/chat/ChatWidgetHeader';
 import { ThemedChatWidget } from '@/components/chat/ThemedChatWidget';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
-import type { WidgetTheme } from '@/components/chat/widget-themes';
+import { getThemeConfig, type WidgetTheme } from '@/components/chat/widget-themes';
 import { MessageCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -23,6 +23,10 @@ interface ChatWidgetProps {
   primaryColor?: string;
   theme?: WidgetTheme | string | null;
   suggestedMessages?: string[];
+  quickReplies?: string[];
+  avatarUrl?: string;
+  ctaButtonLabel?: string | null;
+  ctaButtonUrl?: string | null;
 }
 
 export function ChatWidget({
@@ -32,6 +36,10 @@ export function ChatWidget({
   primaryColor,
   theme,
   suggestedMessages = [],
+  quickReplies = [],
+  avatarUrl,
+  ctaButtonLabel,
+  ctaButtonUrl,
 }: ChatWidgetProps) {
   const storageKey = `forgeagent_conv_${botId}`;
   const [isOpen, setIsOpen] = useState(false);
@@ -49,6 +57,7 @@ export function ChatWidget({
   const sendLockRef = useRef(false);
   const queuedSendsRef = useRef<string[]>([]);
   const MAX_QUEUED_SENDS = 5;
+  const themedLauncher = theme ? getThemeConfig(theme).vars['--wt-user-bubble'] : undefined;
 
   useEffect(() => {
     if (isOpen && messages.length === 0) {
@@ -259,10 +268,24 @@ export function ChatWidget({
     return (
       <Button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-4 right-4 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 z-50"
-        style={primaryColor ? { backgroundColor: primaryColor } : undefined}
+        className={
+          avatarUrl
+            ? 'fixed bottom-4 right-4 h-14 w-14 rounded-full !bg-transparent p-0 shadow-none hover:!bg-transparent hover:shadow-none transition-transform duration-300 hover:scale-105 z-50 overflow-visible'
+            : 'fixed bottom-4 right-4 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 z-50'
+        }
+        style={!avatarUrl && (primaryColor || themedLauncher) ? { background: primaryColor || themedLauncher } : undefined}
+        title={`Open ${botName}`}
       >
-        <MessageCircle className="h-6 w-6 text-white" />
+        {avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt={botName}
+            className="h-full w-full object-contain"
+            draggable={false}
+          />
+        ) : (
+          <MessageCircle className="h-6 w-6 text-white" />
+        )}
       </Button>
     );
   }
@@ -274,6 +297,8 @@ export function ChatWidget({
         onMinimize={() => setIsOpen(false)}
         primaryColor={!theme ? primaryColor : undefined}
         themed={!!theme}
+        avatarUrl={avatarUrl}
+        subtitle="Business assistant"
       />
 
       <div
@@ -288,6 +313,10 @@ export function ChatWidget({
             timestamp={msg.timestamp}
             themed={!!theme}
             citations={msg.citations}
+            avatarUrl={avatarUrl}
+            isWelcome={msg.id === 'welcome'}
+            ctaButtonLabel={ctaButtonLabel || undefined}
+            ctaButtonUrl={ctaButtonUrl || undefined}
           />
         ))}
         {isTyping && (
@@ -312,6 +341,30 @@ export function ChatWidget({
           ))}
         </div>
       )}
+
+      {(() => {
+        const lastAssistant = [...messages].reverse().find((msg) => msg.role === 'assistant');
+        const hasSuggestedIntro = messages.length === 1 && suggestedMessages.length > 0;
+        if (!lastAssistant || quickReplies.length === 0 || isTyping || hasSuggestedIntro) return null;
+        return (
+          <div className="flex flex-wrap gap-2 px-4 pb-3">
+            {quickReplies.map((reply) => (
+              <button
+                key={reply}
+                onClick={() => handleSend(reply)}
+                className="max-w-full rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
+                style={{
+                  borderColor: 'var(--wt-user-bubble, hsl(var(--primary)))',
+                  color: 'var(--wt-user-bubble, hsl(var(--primary)))',
+                  background: 'transparent',
+                }}
+              >
+                <span className="block truncate">{reply}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
 
       <ChatInput onSend={handleSend} disabled={isTyping} themed={!!theme} />
     </ThemedChatWidget>

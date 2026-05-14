@@ -18,6 +18,10 @@ export interface Bot {
         embedding_provider: string | null;
         use_own_key: boolean | null;
         widget_theme: string | null;
+        business_context: string | null;
+        brand_voice: string | null;
+        response_style: string | null;
+        handoff_guidance: string | null;
     };
 }
 
@@ -173,6 +177,10 @@ export function useUpdateBotConfig() {
                 quick_replies?: string[];
                 cta_button_label?: string | null;
                 cta_button_url?: string | null;
+                business_context?: string;
+                brand_voice?: string;
+                response_style?: string;
+                handoff_guidance?: string;
             }
         }) => {
             const { error } = await supabase

@@ -17,7 +17,8 @@ import { WidgetThemePicker } from '@/components/bot/WidgetThemePicker';
 import type { WidgetTheme } from '@/components/chat/widget-themes';
 import type { Database } from '@/integrations/supabase/types';
 import { supabase } from '@/integrations/supabase/client';
-import { AlertTriangle, Bot, Key, Loader2, Plus, Trash2, Upload } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Bot, Briefcase, Key, Loader2, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -39,6 +40,10 @@ export interface BotConfigData {
   quick_replies: string[];
   cta_button_label: string | null;
   cta_button_url: string | null;
+  business_context: string;
+  brand_voice: string;
+  response_style: string;
+  handoff_guidance: string;
 }
 
 interface BotConfigFormProps {
@@ -63,14 +68,82 @@ const EMBEDDING_PROVIDERS = [
 
 const PAID_PROVIDERS = ['openai', 'claude'];
 
+const RESPONSE_STYLES = [
+  { value: 'balanced', label: 'Balanced', helper: 'Helpful answers with light guidance' },
+  { value: 'support', label: 'Support', helper: 'Diagnose, clarify, then resolve' },
+  { value: 'sales', label: 'Sales', helper: 'Qualify intent and guide to conversion' },
+  { value: 'education', label: 'Education', helper: 'Teach in steps with examples' },
+  { value: 'compliance', label: 'Compliance', helper: 'Careful, sourced, low-risk responses' },
+] as const;
+
+const BUSINESS_PRESETS = [
+  {
+    label: 'Support Desk',
+    response_style: 'support',
+    widget_theme: 'enterprise' as WidgetTheme,
+    business_context:
+      'B2B product support team. Help customers troubleshoot account, billing, setup, and workflow questions using uploaded documentation before escalating.',
+    brand_voice:
+      'Calm, precise, practical, and reassuring. Ask one clarifying question when needed.',
+    handoff_guidance:
+      'Share the issue summary and tell the user a support specialist will join shortly.',
+  },
+  {
+    label: 'Sales Concierge',
+    response_style: 'sales',
+    widget_theme: 'marketplace' as WidgetTheme,
+    business_context:
+      'Revenue assistant for a client website. Understand buyer intent, recommend the right offer from the knowledge base, and guide qualified leads toward the CTA.',
+    brand_voice:
+      'Confident, helpful, concise, and benefit-led. Do not sound pushy.',
+    handoff_guidance:
+      'Offer to connect the user with the sales team for pricing, demos, or custom requirements.',
+  },
+  {
+    label: 'Learning Coach',
+    response_style: 'education',
+    widget_theme: 'academy' as WidgetTheme,
+    business_context:
+      'Education and training assistant. Build learning paths, explain concepts from uploaded material, and suggest the next practical step.',
+    brand_voice:
+      'Encouraging, clear, and beginner-friendly. Use short steps and examples.',
+    handoff_guidance:
+      'Offer to connect the learner with a mentor or course advisor.',
+  },
+  {
+    label: 'Premium Service',
+    response_style: 'support',
+    widget_theme: 'concierge' as WidgetTheme,
+    business_context:
+      'High-touch client service assistant. Understand intent, answer from verified content, and make the next action feel personal.',
+    brand_voice:
+      'Polished, warm, discreet, and action-oriented.',
+    handoff_guidance:
+      'Let the user know a specialist can take over with the context already captured.',
+  },
+] as const;
+
 // ─── Component ────────────────────────────────────────────────
 
 export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
+  const queryClient = useQueryClient();
   const [welcomeMessage, setWelcomeMessage] = useState(
     bot.bot_configs?.welcome_message ?? '',
   );
   const [instructions, setInstructions] = useState(
     (bot.bot_configs as { instructions?: string | null } | null)?.instructions ?? '',
+  );
+  const [businessContext, setBusinessContext] = useState(
+    (bot.bot_configs as { business_context?: string | null } | null)?.business_context ?? '',
+  );
+  const [brandVoice, setBrandVoice] = useState(
+    (bot.bot_configs as { brand_voice?: string | null } | null)?.brand_voice ?? '',
+  );
+  const [responseStyle, setResponseStyle] = useState(
+    (bot.bot_configs as { response_style?: string | null } | null)?.response_style ?? 'balanced',
+  );
+  const [handoffGuidance, setHandoffGuidance] = useState(
+    (bot.bot_configs as { handoff_guidance?: string | null } | null)?.handoff_guidance ?? '',
   );
   const [personality, setPersonality] = useState(
     bot.bot_configs?.personality ?? 'professional',
@@ -139,8 +212,19 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
         .from('avatars')
         .getPublicUrl(path);
 
+      const { error: updateError } = await supabase
+        .from('bot_configs')
+        .update({ avatar_url: publicUrl })
+        .eq('bot_id', bot.id);
+
+      if (updateError) throw updateError;
+
       setAvatarUrl(publicUrl);
-      toast.success('Avatar uploaded!');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['bot', bot.id] }),
+        queryClient.invalidateQueries({ queryKey: ['bots'] }),
+      ]);
+      toast.success('Avatar uploaded and saved!');
     } catch (err: any) {
       console.error('Avatar upload failed:', err);
       toast.error(`Avatar upload failed: ${err?.message ?? 'Check Supabase Storage policies'}`);
@@ -148,6 +232,14 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
     } finally {
       setIsUploadingAvatar(false);
     }
+  };
+
+  const applyBusinessPreset = (preset: typeof BUSINESS_PRESETS[number]) => {
+    setBusinessContext(preset.business_context);
+    setBrandVoice(preset.brand_voice);
+    setResponseStyle(preset.response_style);
+    setHandoffGuidance(preset.handoff_guidance);
+    setWidgetTheme(preset.widget_theme);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -166,6 +258,10 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
       quick_replies: quickReplies.filter(r => r.trim().length > 0),
       cta_button_label: ctaButtonLabel.trim() || null,
       cta_button_url: ctaButtonUrl.trim() || null,
+      business_context: businessContext.trim(),
+      brand_voice: brandVoice.trim(),
+      response_style: responseStyle,
+      handoff_guidance: handoffGuidance.trim(),
     });
   };
 
@@ -245,6 +341,88 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
               onChange={(e) => setInstructions(e.target.value)}
               rows={3}
             />
+          </div>
+
+          {/* Business Adaptation */}
+          <div className="space-y-4 rounded-lg border bg-muted/20 p-4">
+            <div className="flex items-start gap-3">
+              <div className="rounded-md bg-primary/10 p-2 text-primary">
+                <Briefcase className="h-4 w-4" />
+              </div>
+              <div>
+                <Label className="text-base font-semibold">Business Adaptation</Label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Teach the bot how this client works, sounds, sells, and escalates.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              {BUSINESS_PRESETS.map((preset) => (
+                <Button
+                  key={preset.label}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="justify-start"
+                  onClick={() => applyBusinessPreset(preset)}
+                >
+                  <Sparkles className="mr-2 h-3.5 w-3.5" />
+                  {preset.label}
+                </Button>
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="response-style">Response Style</Label>
+              <Select value={responseStyle} onValueChange={setResponseStyle}>
+                <SelectTrigger id="response-style">
+                  <SelectValue placeholder="Select response style" />
+                </SelectTrigger>
+                <SelectContent>
+                  {RESPONSE_STYLES.map((style) => (
+                    <SelectItem key={style.value} value={style.value} textValue={style.label}>
+                      <div className="flex flex-col">
+                        <span>{style.label}</span>
+                        <span className="text-xs text-muted-foreground">{style.helper}</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="business-context">Client Business Context</Label>
+              <Textarea
+                id="business-context"
+                placeholder="e.g. AWS learning academy for beginners. Users are students and founders who need a practical roadmap, verified resources, and course guidance."
+                value={businessContext}
+                onChange={(e) => setBusinessContext(e.target.value)}
+                rows={4}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="brand-voice">Brand Voice</Label>
+              <Textarea
+                id="brand-voice"
+                placeholder="e.g. Friendly, direct, Hinglish-friendly, no jargon unless the user asks for depth."
+                value={brandVoice}
+                onChange={(e) => setBrandVoice(e.target.value)}
+                rows={2}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="handoff-guidance">Human Handoff Guidance</Label>
+              <Input
+                id="handoff-guidance"
+                placeholder="e.g. Connect the user with an AWS mentor and include their goal."
+                value={handoffGuidance}
+                onChange={(e) => setHandoffGuidance(e.target.value)}
+              />
+            </div>
           </div>
 
           {/* Suggested Messages */}

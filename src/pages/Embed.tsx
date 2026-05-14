@@ -1,5 +1,7 @@
 import { themeConfigs, type WidgetThemeConfig } from '@/components/chat/widget-themes';
+import '@/components/chat/widget-effects.css';
 import { supabase } from '@/integrations/supabase/client';
+import { linkifyBareUrls } from '@/lib/markdown';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -208,6 +210,16 @@ export default function Embed() {
         ctaButtonLabel: data.config.cta_button_label || undefined,
         ctaButtonUrl: data.config.cta_button_url || undefined,
       });
+      window.parent?.postMessage(
+        {
+          type: 'forgeagent:config',
+          botId,
+          name: data.bot?.name || 'AI Assistant',
+          avatarUrl,
+          primaryColor,
+        },
+        '*',
+      );
 
       if (data.messages.length > 0) {
         const restored: Message[] = data.messages.map((m) => ({
@@ -474,7 +486,19 @@ export default function Embed() {
   const lastBotMsgId = [...messages].reverse().find(m => m.role === 'assistant' && !m.error)?.id;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily, background: t['--wt-body-bg'] || '#fff' }}>
+    <div
+      className={botConfig.theme.effectClass}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100vh',
+        fontFamily,
+        background: t['--wt-body-bg'] || '#fff',
+        color: t['--wt-body-text'] || '#1a1a2e',
+        position: 'relative',
+        overflow: 'hidden',
+      }}
+    >
       {/* Header */}
       <div style={{ padding: '14px 16px', background: t['--wt-header-bg'] || botConfig.primaryColor, color: t['--wt-header-text'] || '#fff', display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, overflow: 'hidden', flexShrink: 0 }}>
@@ -567,7 +591,18 @@ export default function Embed() {
               >
                 {msg.role === 'assistant' && !msg.error ? (
                   <div className="embed-markdown">
-                    <Markdown remarkPlugins={[remarkGfm]}>{msg.content}</Markdown>
+                    <Markdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        a: ({ href, children }) => (
+                          <a href={href} target="_blank" rel="noopener noreferrer">
+                            {children}
+                          </a>
+                        ),
+                      }}
+                    >
+                      {linkifyBareUrls(msg.content)}
+                    </Markdown>
                   </div>
                 ) : (
                   <span style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</span>
@@ -739,7 +774,7 @@ export default function Embed() {
           margin: 6px 0;
         }
         .embed-markdown pre code { background: transparent; padding: 0; }
-        .embed-markdown a { color: #6366f1; text-decoration: underline; }
+        .embed-markdown a { color: #2563eb !important; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
         .embed-markdown blockquote {
           border-left: 3px solid rgba(0,0,0,0.2);
           margin: 6px 0;

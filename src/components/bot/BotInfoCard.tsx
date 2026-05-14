@@ -35,6 +35,14 @@ export function BotInfoCard({ bot }: BotInfoCardProps) {
           </p>
         </div>
         <div>
+          <h4 className="text-sm font-medium mb-2">Business Adaptation</h4>
+          <p className="text-sm text-muted-foreground">
+            {(bot.bot_configs as any)?.business_context
+              ? (bot.bot_configs as any).business_context
+              : 'No business profile configured yet'}
+          </p>
+        </div>
+        <div>
           <h4 className="text-sm font-medium mb-2">Primary Color</h4>
           <div className="flex items-center gap-2">
             <div

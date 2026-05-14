@@ -108,6 +108,10 @@ export type Database = {
           cta_button_label: string | null
           cta_button_url: string | null
           widget_embed_secret: string | null
+          business_context: string
+          brand_voice: string
+          response_style: string
+          handoff_guidance: string
         }
         Insert: {
           bot_id: string
@@ -126,6 +130,10 @@ export type Database = {
           cta_button_label?: string | null
           cta_button_url?: string | null
           widget_embed_secret?: string | null
+          business_context?: string
+          brand_voice?: string
+          response_style?: string
+          handoff_guidance?: string
         }
         Update: {
           bot_id?: string
@@ -144,6 +152,10 @@ export type Database = {
           cta_button_label?: string | null
           cta_button_url?: string | null
           widget_embed_secret?: string | null
+          business_context?: string
+          brand_voice?: string
+          response_style?: string
+          handoff_guidance?: string
         }
         Relationships: [
           {

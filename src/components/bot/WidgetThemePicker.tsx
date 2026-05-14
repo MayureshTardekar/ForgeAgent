@@ -13,7 +13,7 @@ export function WidgetThemePicker({ value, onChange }: WidgetThemePickerProps) {
     <div className="space-y-3">
       <Label className="text-base font-semibold">Widget Theme</Label>
       <p className="text-xs text-muted-foreground">
-        Choose the visual style for your chat widget.
+        Choose the visual style your client will see in the embedded widget.
       </p>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
         {WIDGET_THEMES.map((id) => {

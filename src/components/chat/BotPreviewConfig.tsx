@@ -33,6 +33,12 @@ export function BotPreviewConfig({ bot }: BotPreviewConfigProps) {
               <dd className="font-medium capitalize">{bot.bot_configs?.personality || 'Professional'}</dd>
             </div>
             <div className="flex justify-between">
+              <dt className="text-muted-foreground">Response Style:</dt>
+              <dd className="font-medium capitalize">
+                {(bot.bot_configs as any)?.response_style || 'Balanced'}
+              </dd>
+            </div>
+            <div className="flex justify-between">
               <dt className="text-muted-foreground">Primary Color:</dt>
               <dd className="flex items-center gap-2">
                 <div
@@ -44,6 +50,15 @@ export function BotPreviewConfig({ bot }: BotPreviewConfigProps) {
             </div>
           </dl>
         </div>
+
+        {(bot.bot_configs as any)?.business_context && (
+          <div className="pt-4 border-t">
+            <h3 className="font-semibold mb-2">Business Context</h3>
+            <p className="text-sm text-muted-foreground line-clamp-5">
+              {(bot.bot_configs as any).business_context}
+            </p>
+          </div>
+        )}
 
         <div className="pt-4 border-t">
           <p className="text-sm text-muted-foreground">

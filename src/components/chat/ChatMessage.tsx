@@ -1,7 +1,9 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { linkifyBareUrls } from '@/lib/markdown';
 import { cn } from '@/lib/utils';
 import { Bot, User, UserCheck } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 interface ChatMessageProps {
   role: 'user' | 'assistant';
@@ -9,9 +11,23 @@ interface ChatMessageProps {
   timestamp?: string;
   themed?: boolean;
   citations?: { chunk: number; filename?: string; document_id?: string }[];
+  avatarUrl?: string;
+  isWelcome?: boolean;
+  ctaButtonLabel?: string;
+  ctaButtonUrl?: string;
 }
 
-export function ChatMessage({ role, content, timestamp, themed, citations }: ChatMessageProps) {
+export function ChatMessage({
+  role,
+  content,
+  timestamp,
+  themed,
+  citations,
+  avatarUrl,
+  isWelcome,
+  ctaButtonLabel,
+  ctaButtonUrl,
+}: ChatMessageProps) {
   const isUser = role === 'user';
 
   // Handoff notification — show as banner instead of chat bubble
@@ -28,7 +44,7 @@ export function ChatMessage({ role, content, timestamp, themed, citations }: Cha
     <div className={cn('flex w-full gap-2 mb-4', isUser ? 'justify-end' : 'justify-start')}>
       {!isUser && (
         <Avatar className="h-8 w-8">
-          <AvatarImage src="/bot-avatar.png" />
+          <AvatarImage src={avatarUrl || '/bot-avatar.png'} />
           <AvatarFallback className="bg-primary/10">
             <Bot className="h-4 w-4" />
           </AvatarFallback>
@@ -44,9 +60,35 @@ export function ChatMessage({ role, content, timestamp, themed, citations }: Cha
         )}
         style={{ borderRadius: 'var(--wt-bubble-radius, 1rem)' }}
       >
-        <div className="text-sm leading-relaxed prose prose-sm dark:prose-invert max-w-none [&>p]:m-0 [&>ul]:my-1 [&>ol]:my-1 [&>pre]:my-1 [&>pre]:rounded [&>pre]:bg-black/10 [&>pre]:p-2">
-          <ReactMarkdown>{content}</ReactMarkdown>
+        <div className="text-sm leading-relaxed prose prose-sm dark:prose-invert max-w-none [&>p]:m-0 [&>ul]:my-1 [&>ol]:my-1 [&>pre]:my-1 [&>pre]:rounded [&>pre]:bg-black/10 [&>pre]:p-2 [&_a]:font-medium [&_a]:text-blue-600 [&_a]:underline [&_a]:underline-offset-2 dark:[&_a]:text-blue-400">
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              a: ({ href, children }) => (
+                <a href={href} target="_blank" rel="noopener noreferrer">
+                  {children}
+                </a>
+              ),
+            }}
+          >
+            {linkifyBareUrls(content)}
+          </ReactMarkdown>
         </div>
+
+        {isWelcome && ctaButtonLabel && ctaButtonUrl && (
+          <a
+            href={ctaButtonUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 inline-flex max-w-full items-center justify-center rounded-full px-3 py-1.5 text-xs font-semibold no-underline transition-transform hover:scale-[1.02]"
+            style={{
+              background: 'var(--wt-user-bubble, hsl(var(--primary)))',
+              color: 'var(--wt-user-text, hsl(var(--primary-foreground)))',
+            }}
+          >
+            <span className="truncate">{ctaButtonLabel}</span>
+          </a>
+        )}
         
         {citations && citations.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5 pt-2 border-t border-primary/10 dark:border-primary/20">

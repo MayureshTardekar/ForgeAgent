@@ -85,6 +85,10 @@ export default function BotPreview() {
             primaryColor={bot.bot_configs?.primary_color || undefined}
             theme={bot.bot_configs?.widget_theme || undefined}
             suggestedMessages={(bot.bot_configs as any)?.suggested_messages ?? []}
+            quickReplies={Array.isArray((bot.bot_configs as any)?.quick_replies) ? (bot.bot_configs as any).quick_replies : []}
+            avatarUrl={(bot.bot_configs as any)?.avatar_url || undefined}
+            ctaButtonLabel={(bot.bot_configs as any)?.cta_button_label || undefined}
+            ctaButtonUrl={(bot.bot_configs as any)?.cta_button_url || undefined}
           />
         </div>
       </div>
