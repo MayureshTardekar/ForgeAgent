@@ -57,7 +57,12 @@
   var BTN_SIZE = parseInt((scriptTag && scriptTag.dataset.size) || '56', 10);
   var FRAME_W = parseInt((scriptTag && scriptTag.dataset.width) || '380', 10);
   var FRAME_H = parseInt((scriptTag && scriptTag.dataset.height) || '560', 10);
+  var RESIZABLE = !scriptTag || scriptTag.dataset.resizable !== 'false';
   var HIDE_BTN = (scriptTag && scriptTag.dataset.hideButton) === 'true';
+  var MIN_FRAME_W = 320;
+  var MIN_FRAME_H = 420;
+  var MAX_FRAME_W = 720;
+  var MAX_FRAME_H = 820;
 
   if (!BOT_ID) {
     console.error('[ForgeAgent] Missing data-bot-id attribute on widget script tag.');
@@ -156,11 +161,99 @@
   frame.allow = 'clipboard-write';
 
   var isOpen = false;
+  var resizeHandle = null;
+
+  function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), max);
+  }
+
+  function maxFrameWidth() {
+    return Math.min(MAX_FRAME_W, window.innerWidth - (OFFSET_X * 2) - 16);
+  }
+
+  function maxFrameHeight() {
+    return Math.min(MAX_FRAME_H, window.innerHeight - frameBtnGap - 24);
+  }
+
+  function positionResizeHandle() {
+    if (!resizeHandle) return;
+
+    if (!isOpen || window.innerWidth < 500) {
+      resizeHandle.style.setProperty('display', 'none', 'important');
+      return;
+    }
+
+    var handleSize = 24;
+    var sideOffset = OFFSET_X + FRAME_W - Math.round(handleSize / 2);
+    var bottomOffset = frameBtnGap + FRAME_H - Math.round(handleSize / 2);
+
+    resizeHandle.style.cssText =
+      'position:fixed !important;bottom:' + bottomOffset + 'px !important;' +
+      (isLeft ? 'left:' : 'right:') + sideOffset + 'px !important;' +
+      'z-index:2147483647 !important;width:' + handleSize + 'px !important;height:' + handleSize + 'px !important;' +
+      'display:flex !important;align-items:center !important;justify-content:center !important;' +
+      'border-radius:999px !important;background:rgba(15,23,42,0.72) !important;' +
+      'border:1px solid rgba(255,255,255,0.28) !important;color:#fff !important;' +
+      'box-shadow:0 4px 14px rgba(0,0,0,0.25) !important;cursor:' + (isLeft ? 'nesw-resize' : 'nwse-resize') + ' !important;' +
+      'padding:0 !important;margin:0 !important;user-select:none !important;';
+  }
+
+  function createResizeHandle() {
+    if (!RESIZABLE) return null;
+
+    var handle = document.createElement('div');
+    handle.id = 'forgeagent-resize-handle';
+    handle.setAttribute('role', 'button');
+    handle.setAttribute('aria-label', 'Resize chat');
+    handle.title = 'Drag to resize';
+    handle.innerHTML =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M7 17V7h10"/><path d="M11 17v-6h6"/></svg>';
+
+    handle.onmousedown = function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+
+      var startX = event.clientX;
+      var startY = event.clientY;
+      var startW = FRAME_W;
+      var startH = FRAME_H;
+
+      frame.style.setProperty('pointer-events', 'none', 'important');
+      document.body.style.cursor = isLeft ? 'nesw-resize' : 'nwse-resize';
+      document.body.style.userSelect = 'none';
+
+      function onMove(moveEvent) {
+        var dx = moveEvent.clientX - startX;
+        var dy = moveEvent.clientY - startY;
+        FRAME_W = clamp(isLeft ? startW + dx : startW - dx, MIN_FRAME_W, maxFrameWidth());
+        FRAME_H = clamp(startH - dy, MIN_FRAME_H, maxFrameHeight());
+        applyResponsive();
+      }
+
+      function onUp() {
+        document.removeEventListener('mousemove', onMove, true);
+        document.removeEventListener('mouseup', onUp, true);
+        frame.style.setProperty('pointer-events', 'auto', 'important');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+      }
+
+      document.addEventListener('mousemove', onMove, true);
+      document.addEventListener('mouseup', onUp, true);
+    };
+
+    return handle;
+  }
+
+  resizeHandle = createResizeHandle();
 
   function openWidget() {
     if (isOpen) return;
     isOpen = true;
     frame.style.setProperty('display', 'block', 'important');
+    positionResizeHandle();
     renderLauncher();
     btn.setAttribute('aria-label', 'Close chat');
     if (!HIDE_BTN) btn.style.setProperty('display', 'flex', 'important');
@@ -170,6 +263,7 @@
     if (!isOpen) return;
     isOpen = false;
     frame.style.setProperty('display', 'none', 'important');
+    if (resizeHandle) resizeHandle.style.setProperty('display', 'none', 'important');
     renderLauncher();
     btn.setAttribute('aria-label', 'Open chat');
     if (HIDE_BTN) btn.style.setProperty('display', 'none', 'important');
@@ -182,6 +276,7 @@
   function destroyWidget() {
     if (btn.parentNode) btn.parentNode.removeChild(btn);
     if (frame.parentNode) frame.parentNode.removeChild(frame);
+    if (resizeHandle && resizeHandle.parentNode) resizeHandle.parentNode.removeChild(resizeHandle);
     window.ForgeAgent = undefined;
   }
 
@@ -220,12 +315,15 @@
       frame.style.setProperty('right', '0', 'important');
       frame.style.setProperty('border-radius', '0', 'important');
     } else {
+      FRAME_W = clamp(FRAME_W, MIN_FRAME_W, maxFrameWidth());
+      FRAME_H = clamp(FRAME_H, MIN_FRAME_H, maxFrameHeight());
       frame.style.setProperty('width', FRAME_W + 'px', 'important');
       frame.style.setProperty('height', FRAME_H + 'px', 'important');
       frame.style.setProperty('bottom', frameBtnGap + 'px', 'important');
       frame.style.setProperty(posH, OFFSET_X + 'px', 'important');
       frame.style.setProperty('border-radius', '16px', 'important');
     }
+    positionResizeHandle();
   }
 
   applyResponsive();
@@ -233,6 +331,7 @@
 
   document.body.appendChild(frame);
   document.body.appendChild(btn);
+  if (resizeHandle) document.body.appendChild(resizeHandle);
 
   // ── Expose JS API ──
   window.ForgeAgent = {

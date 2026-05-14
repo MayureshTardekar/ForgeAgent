@@ -183,3 +183,70 @@
   background: var(--wt-input-bg);
   border-color: var(--wt-input-border);
 }
+
+.forgeagent-scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.forgeagent-scrollbar-hidden::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.forgeagent-chat-input::placeholder {
+  color: color-mix(in srgb, var(--wt-body-text, #111827) 58%, transparent);
+  opacity: 1;
+}
+
+.forgeagent-chat-input::selection {
+  background: var(--wt-user-bubble, #2563eb);
+  color: var(--wt-user-text, #ffffff);
+}
+
+.forgeagent-resize-grip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  width: 28px;
+  height: 28px;
+  cursor: nwse-resize;
+  opacity: 0.42;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.forgeagent-resize-grip::before,
+.forgeagent-resize-grip::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  border-left: 2px solid var(--wt-header-text, #ffffff);
+  border-top: 2px solid var(--wt-header-text, #ffffff);
+  border-top-left-radius: 3px;
+  opacity: 0.9;
+}
+
+.forgeagent-resize-grip::before {
+  width: 14px;
+  height: 14px;
+}
+
+.forgeagent-resize-grip::after {
+  width: 8px;
+  height: 8px;
+}
+
+.forgeagent-resize-grip:hover,
+.forgeagent-resize-grip:focus-visible {
+  opacity: 0.85;
+  transform: scale(1.04);
+}
+
+@media (max-width: 640px) {
+  .forgeagent-resize-grip {
+    display: none;
+  }
+}

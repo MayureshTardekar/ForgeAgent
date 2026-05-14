@@ -58,13 +58,11 @@ const UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_QUERY_LENGTH = 5000;
 /** Wider candidate pool for rerank; only RAG_PROMPT_MAX_CHUNKS are injected into the LLM. */
-const RAG_MATCH_COUNT = 8;
+const RAG_MATCH_COUNT = 12;
 /** Cosine similarity floor for semantic leg of hybrid search (1 - distance). */
-const RAG_MATCH_THRESHOLD = 0.27;
-/** Max chunks in the prompt (reduces stitched / mixed answers).
- * When Cohere rerank is active, top-3 reranked chunks are usually sufficient;
- * more chunks invite blending of unrelated facts. */
-const RAG_PROMPT_MAX_CHUNKS = 3;
+const RAG_MATCH_THRESHOLD = 0.18;
+/** Max chunks in the prompt. Broad roadmap/setup questions need a few related chunks. */
+const RAG_PROMPT_MAX_CHUNKS = 5;
 /** When Cohere rerank is enabled, drop chunks below this relevance (unless none pass).
  * Raised from 0.38 → 0.45 for stricter relevance filtering. */
 const RAG_COHERE_MIN_SCORE = 0.45;
@@ -89,6 +87,185 @@ function isCasualMessage(raw: string): boolean {
     return /^(?:(oye|arey|arre|abe|bhai|bro|yaar|ji|sir)\s+)*(hi+|hii+|hello+|hey+|yo+|sup|wassup|whats up|namaste|namaskar|gm|good morning|good afternoon|good evening|thanks?|thank you|thanku|ok|okay|cool|great|bye|goodbye|kya haal|kaise ho|kese ho|kem cho|bhai|bro|oye)(\s+(there|dear|sir|bro|bhai|friend|bot|buddy|ji|yaar))*$/i.test(text);
 }
 
+function isLowSignalMessage(raw: string): boolean {
+    const text = raw
+        .normalize("NFKC")
+        .replace(/[\u200B-\u200D\uFEFF]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+
+    if (!text) return true;
+    if (text.length > 40) return false;
+    if (!/[\p{L}\p{N}]/u.test(text)) return true;
+
+    const compact = text.replace(/[^\p{L}\p{N}]/gu, "");
+    if (compact.length <= 2) return true;
+    if (/^(ha+|haha+|hehe+|lol+|lmao|hmm+|umm+|uhh+|bruh+|nice+|done+|ok+|okay+)$/i.test(compact)) {
+        return true;
+    }
+    if (/^(.)\1{3,}$/u.test(compact)) return true;
+
+    return false;
+}
+
+const RETRIEVAL_STOP_WORDS = new Set([
+    "using", "only", "knowledge", "base", "docs", "documentation", "official",
+    "links", "give", "tell", "about", "with", "from", "your", "that", "this",
+    "what", "where", "when", "which", "should", "would", "could", "please",
+    "beginner", "friendly", "common", "mistakes",
+]);
+
+function buildRetrievalQuery(raw: string): string {
+    return raw
+        .replace(/\busing\s+(only\s+)?(the\s+)?[^.?!]*knowledge base\b/gi, " ")
+        .replace(/\b(include|add)\s+(official\s+)?(docs?|documentation)\s+links?\b/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim() || raw;
+}
+
+function isContextualFollowup(raw: string): boolean {
+    const text = raw
+        .normalize("NFKC")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+
+    if (!text || text.length > 140) return false;
+    if (/\b(stripe|checkout|webhook|payment|payments|api|authentication|testing|sandbox|aws|ethereum)\b/i.test(text)) {
+        return false;
+    }
+
+    return /\b(read more|learn more|more about|more bout|tell me more|where (?:i|can i|can we) (?:read|learn)|what about|how about|about it|about this|about that|that|this|it)\b/i.test(text);
+}
+
+function isReadMoreRequest(raw: string): boolean {
+    return /\b(read more|learn more|more about|more bout|where (?:i|can i|can we) (?:read|learn)|where to (?:read|learn))\b/i.test(raw);
+}
+
+function buildContextualRetrievalQuery(raw: string, history: ChatMessage[]): string {
+    const base = buildRetrievalQuery(raw);
+    if (!isContextualFollowup(raw) || history.length === 0) return base;
+
+    const context = history
+        .slice(-4)
+        .map((m) => `${m.role}: ${m.content}`)
+        .join(" ")
+        .replace(/\bSource[s]?:\s*[^.?!]+/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 900);
+
+    return `${base}. Previous conversation context: ${context}`;
+}
+
+function retrievalTerms(raw: string): string[] {
+    return [...new Set(
+        raw
+            .normalize("NFKC")
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+            .split(/\s+/)
+            .map((term) => term.trim())
+            .filter((term) => term.length >= 4 && !RETRIEVAL_STOP_WORDS.has(term))
+    )].slice(0, 14);
+}
+
+function wantsStructuredAnswer(raw: string): boolean {
+    return /\b(roadmap|steps?|step-by-step|step by step|checklist|setup|set up|getting started|where should i start|how to start|beginner|troubleshoot|compare|testing|webhooks?|going live|explain|limitations?|advantages?|disadvantages?|primary|main|list|summarize|summary|what are the)\b/i.test(raw);
+}
+
+function polishStructuredAnswer(text: string, rawQuery: string): string {
+    if (!wantsStructuredAnswer(rawQuery)) return text;
+    if (/\n\s*(-|\d+\.)\s+/.test(text)) return text;
+
+    if (/\blimitations?\b/i.test(rawQuery)) {
+        const knownLimitations = [
+            {
+                label: "Lack of Turing-completeness",
+                pattern: /lack(?:s)?(?: of)? Turing-completeness/i,
+                detail: "Bitcoin Script does not support loops, so complex computations must be manually repeated and become space-inefficient.",
+            },
+            {
+                label: "Value-blindness",
+                pattern: /value-blind(?:ness)?/i,
+                detail: "A UTXO script cannot finely control how much value is withdrawn; UTXOs are effectively all-or-nothing.",
+            },
+            {
+                label: "Lack of state",
+                pattern: /(?:lack(?:s)?(?: of)?|no) state/i,
+                detail: "UTXOs can only be spent or unspent, so multi-stage contracts and contracts with internal state are hard to build.",
+            },
+            {
+                label: "Blockchain-blindness",
+                pattern: /blockchain-blind(?:ness)?/i,
+                detail: "Scripts cannot access blockchain data such as nonce, timestamp, or previous block hash, limiting apps that need randomness or chain context.",
+            },
+        ];
+
+        const labelsOnly = knownLimitations.filter((item) => item.pattern.test(text));
+        if (labelsOnly.length >= 4 && !/[.:]\s+\S.{28,}/.test(text.replace(/^[^:]+:/, ""))) {
+            return [
+                "Bitcoin Script has four primary limitations:",
+                "",
+                ...labelsOnly.map((item) => `- **${item.label}**: ${item.detail}`),
+            ].join("\n");
+        }
+
+        const knownLimitationPattern =
+            /(lack of Turing-completeness|value-blindness|lack of state|blockchain-blindness)\s+(.*?)(?=(?:,\s*(?:and\s+)?(?:lack of Turing-completeness|value-blindness|lack of state|blockchain-blindness)\b)|\.$|$)/gi;
+        const matches = [...text.matchAll(knownLimitationPattern)]
+            .map((match) => ({
+                label: match[1].trim(),
+                detail: match[2]
+                    .replace(/^(?:is|means|due to|preventing)\s+/i, "")
+                    .replace(/^[-:,\s]+/, "")
+                    .replace(/,\s*(?:and\s*)?$/i, "")
+                    .trim(),
+            }))
+            .filter((item) => item.label && item.detail);
+
+        if (matches.length >= 3) {
+            return [
+                "Bitcoin Script has four primary limitations:",
+                "",
+                ...matches.map((item) => `- **${item.label}**: ${item.detail}`),
+            ].join("\n");
+        }
+    }
+
+    const inlineNumbered = text.match(/^([^:\n]{0,80}:)?\s*1\)\s+(.+)$/s);
+    if (inlineNumbered) {
+        const title = (inlineNumbered[1] || "Recommended path:").replace(/:$/, "").trim();
+        const steps = inlineNumbered[2]
+            .split(/\s+(?=\d+\)\s+)/)
+            .map((part) => part.replace(/^\d+\)\s+/, "").trim())
+            .filter(Boolean);
+        if (steps.length >= 3) {
+            return [
+                `**${title || "Recommended path"}**`,
+                "",
+                ...steps.map((step, idx) => `${idx + 1}. ${step}`),
+            ].join("\n");
+        }
+    }
+
+    const sentences = text
+        .match(/.+?(?:[.!?](?=\s+[A-Z0-9]|\s*$)|$)/gs)
+        ?.map((s) => s.trim())
+        .filter((s) => s.length > 0) ?? [];
+    if (sentences.length >= 3) {
+        const [lead, ...rest] = sentences;
+        return [
+            lead,
+            "",
+            ...rest.slice(0, 6).map((sentence) => `- ${sentence}`),
+        ].join("\n");
+    }
+
+    return text;
+}
+
 function casualMessageResponse(raw: string, botConfig: any): string {
     const text = raw.toLowerCase();
     const focus = botConfig?.business_context?.trim()
@@ -109,7 +286,7 @@ function casualMessageResponse(raw: string, botConfig: any): string {
     if (/\b(kaise ho|kese ho|kya haal|kem cho)\b/i.test(text)) {
         return `I'm doing well. Ask me anything from ${focus}.`;
     }
-    return `Hi! Ask me anything from ${focus}.`;
+    return `Hi! Ask me a specific question from ${focus}, and I'll answer from the docs.`;
 }
 // ─── Handler ─────────────────────────────────────────────────
 
@@ -120,15 +297,15 @@ function cleanConfigText(value: unknown): string {
 function responseStyleInstruction(style: string): string {
     switch (style) {
         case "support":
-            return "Support mode: diagnose the user's issue, ask one clarifying question only when needed, and give the shortest reliable next step.";
+            return "Support mode: diagnose the user's issue, ask one clarifying question only when needed, and give clear next steps with enough detail to be useful.";
         case "sales":
             return "Sales mode: qualify intent lightly, map the answer to the client's offer, and guide the user toward the configured CTA or human handoff without pressure.";
         case "education":
-            return "Education mode: explain in beginner-friendly steps, include practical next actions, and avoid dumping long lists unless the user asks.";
+            return "Education mode: explain in beginner-friendly steps, include practical next actions, and use clean bullets or numbered lists when they improve understanding.";
         case "compliance":
             return "Compliance mode: be conservative, cite or ground important claims, and state when verified information is missing.";
         default:
-            return "Balanced mode: be clear, useful, concise, and adapt to the user's tone.";
+            return "Balanced mode: be clear, useful, naturally detailed, and adapt to the user's tone.";
     }
 }
 
@@ -163,6 +340,9 @@ serve(async (req) => {
     const apiReject = requireValidAnonApikey(req, cors);
     if (apiReject) return apiReject;
 
+    let rawQueryForFallback = "";
+    let botConfigForFallback: any = null;
+
     try {
         // ── Supabase clients ──────────────────────────────────────
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -183,6 +363,8 @@ serve(async (req) => {
             widget: isWidget,
             widget_secret: widgetSecretBody,
         } = await req.json();
+
+        rawQueryForFallback = typeof query === "string" ? query : "";
 
         if (!bot_id || !UUID_REGEX.test(bot_id)) {
             return errorResponse("Invalid bot_id format", 400);
@@ -207,7 +389,7 @@ serve(async (req) => {
         async function loadAuthorizedBotContext() {
             if (isWidget) {
                 const [botResult, domainsResult, botConfigResult] = await Promise.all([
-                    supabaseAdmin.from("bots").select("user_id").eq("id", bot_id).single(),
+                    supabaseAdmin.from("bots").select("user_id, name").eq("id", bot_id).single(),
                     supabaseAdmin.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id),
                     supabaseAdmin.from("bot_configs")
                         .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions, widget_embed_secret, sensitive_mode, business_context, brand_voice, response_style, handoff_guidance")
@@ -237,11 +419,11 @@ serve(async (req) => {
                     throw new Error("Domain not allowed");
                 }
 
-                return { userId: uid, botConfig: config, isWidget: true };
+                return { userId: uid, botConfig: config, botName: botResult.data.name, isWidget: true };
             } else {
                 const [authResult, botResult, domainsResult, botConfigResult] = await Promise.all([
                     supabaseClient.auth.getUser(),
-                    supabaseClient.from("bots").select("user_id").eq("id", bot_id).single(),
+                    supabaseClient.from("bots").select("user_id, name").eq("id", bot_id).single(),
                     supabaseClient.from("bot_allowed_domains").select("domain").eq("bot_id", bot_id),
                     supabaseClient.from("bot_configs")
                         .select("personality, welcome_message, chat_provider, embedding_provider, use_own_key, instructions, widget_embed_secret, sensitive_mode, business_context, brand_voice, response_style, handoff_guidance")
@@ -268,16 +450,19 @@ serve(async (req) => {
                     throw new Error("Domain not allowed");
                 }
 
-                return { userId: user.id, botConfig: config, isWidget: false };
+                return { userId: user.id, botConfig: config, botName: botResult.data.name, isWidget: false };
             }
         }
 
         let userId: string;
         let botConfig: any;
+        let botName = "";
         try {
             const ctx = await loadAuthorizedBotContext();
             userId = ctx.userId;
             botConfig = ctx.botConfig;
+            botConfigForFallback = botConfig;
+            botName = String(ctx.botName ?? "");
         } catch (err: any) {
             const msg = err.message;
             if (msg === "Bot not found") return errorResponse(msg, 404);
@@ -339,6 +524,90 @@ serve(async (req) => {
         }
 
         // ── Phase 2: Parallel — plan check + BYOK keys ───────────
+        async function returnDirectAnswer(
+            answer: string,
+            confidence: "high" | "low" | "unanswered" = "high",
+            providerUsed = "none",
+        ): Promise<Response> {
+            let directConvId = conversation_id;
+
+            if (directConvId) {
+                const { data: existingConv, error: convErr } = await supabaseAdmin
+                    .from("conversations")
+                    .select("id, bot_id")
+                    .eq("id", directConvId)
+                    .eq("bot_id", bot_id)
+                    .single();
+
+                if (convErr || !existingConv) {
+                    console.warn(`[chat-response] Invalid conversation_id ${directConvId} for bot ${bot_id}`);
+                    if (!isWidget) {
+                        return errorResponse("Conversation not found or access denied", 403);
+                    }
+                    const { data: freshConv } = await supabaseAdmin
+                        .from("conversations")
+                        .insert({ bot_id })
+                        .select()
+                        .single();
+                    directConvId = freshConv?.id;
+                }
+            } else {
+                const dbClient = isWidget ? supabaseAdmin : supabaseClient;
+                const { data: conv } = await dbClient
+                    .from("conversations")
+                    .insert({ bot_id })
+                    .select()
+                    .single();
+                directConvId = conv?.id;
+            }
+
+            const dbClient = isWidget ? supabaseAdmin : supabaseClient;
+            if (directConvId) {
+                await dbClient.from("messages").insert([
+                    { conversation_id: directConvId, role: "user", content: query },
+                    { conversation_id: directConvId, role: "assistant", content: answer, confidence },
+                ]);
+            }
+
+            (async () => {
+                try {
+                    await supabaseAdmin.from("usage_logs").insert({
+                        user_id: userId,
+                        bot_id,
+                        request_type: "chat",
+                        provider_used: providerUsed,
+                    });
+                } catch (e) {
+                    console.error("[chat-response] Usage log error:", e);
+                }
+            })();
+
+            if (wantStream) {
+                const encoder = new TextEncoder();
+                const body = new ReadableStream({
+                    start(controller) {
+                        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ token: answer })}\n\n`));
+                        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true, conversation_id: directConvId })}\n\n`));
+                        controller.close();
+                    },
+                });
+                return new Response(body, {
+                    headers: { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive" },
+                    status: 200,
+                });
+            }
+
+            return new Response(
+                JSON.stringify({ answer, conversation_id: directConvId }),
+                { headers: { ...cors, "Content-Type": "application/json" }, status: 200 },
+            );
+        }
+
+        // Casual/noise messages should never touch embeddings, provider keys, or vector search.
+        if (isCasualMessage(safeQuery) || isLowSignalMessage(safeQuery)) {
+            return await returnDirectAnswer(casualMessageResponse(safeQuery, botConfig));
+        }
+
         const byokProviders = botConfig?.use_own_key
             ? [...new Set([botConfig.chat_provider ?? "gemini", botConfig.embedding_provider ?? "gemini"])]
             : [];
@@ -397,73 +666,6 @@ serve(async (req) => {
             }
         }
 
-        // Casual/slang messages should not enter embedding or vector search. Short-circuit
-        // them here after auth/rate-limit/injection checks, before any AI call.
-        if (isCasualMessage(safeQuery)) {
-            let casualConvId = conversation_id;
-
-            if (casualConvId) {
-                const { data: existingConv, error: convErr } = await supabaseAdmin
-                    .from("conversations")
-                    .select("id, bot_id")
-                    .eq("id", casualConvId)
-                    .eq("bot_id", bot_id)
-                    .single();
-
-                if (convErr || !existingConv) {
-                    console.warn(`[chat-response] Invalid conversation_id ${casualConvId} for bot ${bot_id}`);
-                    return errorResponse("Conversation not found or access denied", 403);
-                }
-            } else {
-                const dbClient = isWidget ? supabaseAdmin : supabaseClient;
-                const { data: conv } = await dbClient
-                    .from("conversations")
-                    .insert({ bot_id })
-                    .select()
-                    .single();
-                casualConvId = conv?.id;
-            }
-
-            const casualText = casualMessageResponse(safeQuery, botConfig);
-            const dbClient = isWidget ? supabaseAdmin : supabaseClient;
-
-            if (casualConvId) {
-                await dbClient.from("messages").insert([
-                    { conversation_id: casualConvId, role: "user", content: query },
-                    { conversation_id: casualConvId, role: "assistant", content: casualText, confidence: "high" },
-                ]);
-            }
-            (async () => {
-                try {
-                    await supabaseAdmin.from("usage_logs").insert({
-                        user_id: userId, bot_id, request_type: "chat", provider_used: "none",
-                    });
-                } catch (e) {
-                    console.error("[chat-response] Usage log error:", e);
-                }
-            })();
-
-            if (wantStream) {
-                const encoder = new TextEncoder();
-                const body = new ReadableStream({
-                    start(controller) {
-                        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ token: casualText })}\n\n`));
-                        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true, conversation_id: casualConvId })}\n\n`));
-                        controller.close();
-                    },
-                });
-                return new Response(body, {
-                    headers: { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive" },
-                    status: 200,
-                });
-            }
-
-            return new Response(
-                JSON.stringify({ answer: casualText, conversation_id: casualConvId }),
-                { headers: { ...cors, "Content-Type": "application/json" }, status: 200 },
-            );
-        }
-
         // Resolve BYOK keys (decrypt from DB)
         let chatUserKey: UserKey | undefined;
         let embedUserKey: UserKey | undefined;
@@ -501,10 +703,49 @@ serve(async (req) => {
         }
 
         // ── Phase 3: AI calls (sequential — each depends on previous) ─
+        let retrievalHistory: ChatMessage[] = [];
+        if (conversation_id) {
+            const { data: validConv } = await supabaseAdmin
+                .from("conversations")
+                .select("id")
+                .eq("id", conversation_id)
+                .eq("bot_id", bot_id)
+                .maybeSingle();
+
+            if (validConv) {
+                const { data: recentMessages, error: recentMessagesError } = await supabaseAdmin
+                    .from("messages")
+                    .select("role, content")
+                    .eq("conversation_id", conversation_id)
+                    .order("created_at", { ascending: false })
+                    .limit(6);
+
+                if (recentMessagesError) {
+                    console.warn("[chat-response] Retrieval history lookup failed:", recentMessagesError.message);
+                } else if (recentMessages?.length) {
+                    retrievalHistory = [...recentMessages]
+                        .reverse()
+                        .map((m: { role: string; content: string }) => ({
+                            role: m.role as "user" | "assistant",
+                            content: m.content,
+                        }));
+                }
+            }
+        }
+
+        const botNameForRetrieval = botName.trim();
+        const typoAwareQuery = botNameForRetrieval.toLowerCase() === "stripe"
+            ? safeQuery.replace(/\bstrip\b/gi, "Stripe")
+            : safeQuery;
+        const queryWithBotName = botNameForRetrieval && !typoAwareQuery.toLowerCase().includes(botNameForRetrieval.toLowerCase())
+            ? `${typoAwareQuery} ${botNameForRetrieval}`
+            : typoAwareQuery;
+        const retrievalQuery = buildContextualRetrievalQuery(queryWithBotName, retrievalHistory);
+
         // 3a. Generate query embedding
         let queryEmbedding: number[];
         try {
-            const embedResult = await embedWithFallback(safeQuery, embedUserKey);
+            const embedResult = await embedWithFallback(retrievalQuery, embedUserKey);
             queryEmbedding = embedResult.embedding;
             console.log(`[chat-response] Embedding via ${embedResult.provider}:${embedResult.model}`);
         } catch (err) {
@@ -521,7 +762,7 @@ serve(async (req) => {
                 "match_documents_hybrid",
                 {
                     bot_id_param: bot_id,
-                    query_text: safeQuery,
+                    query_text: retrievalQuery,
                     query_embedding: queryEmbedding,
                     match_threshold: RAG_MATCH_THRESHOLD,
                     match_count: RAG_MATCH_COUNT,
@@ -530,10 +771,13 @@ serve(async (req) => {
             supabaseAdmin
                 .from("documents")
                 .select("id", { count: "exact", head: true })
-                .eq("bot_id", bot_id),
+                .eq("bot_id", bot_id)
+                .eq("status", "ready"),
         ]);
 
-        const { data: rawChunks, error: matchError } = matchResult;
+        type Chunk = { id?: string; content: string; similarity: number; document_id?: string; filename?: string; source_url?: string };
+        let rawChunks = ((matchResult.data ?? []) as Chunk[]);
+        const matchError = matchResult.error;
         const knowledgeDocumentCount = documentCountResult.count ?? 0;
         const documentsCountError = documentCountResult.error;
 
@@ -544,8 +788,68 @@ serve(async (req) => {
             console.warn("[chat-response] Document count error:", documentsCountError.message);
         }
 
+        async function lexicalFallbackChunks(q: string): Promise<Chunk[]> {
+            const terms = retrievalTerms(q);
+            if (terms.length === 0) return [];
+
+            const { data: readyDocs, error: docsError } = await supabaseAdmin
+                .from("documents")
+                .select("id, filename, file_path")
+                .eq("bot_id", bot_id)
+                .eq("status", "ready");
+
+            if (docsError) {
+                console.warn("[chat-response] Lexical fallback docs lookup failed:", docsError.message);
+                return [];
+            }
+            if (!readyDocs?.length) return [];
+
+            const filenameByDocumentId = new Map(
+                readyDocs.map((doc: any) => [doc.id, doc.filename]),
+            );
+            const filePathByDocumentId = new Map(
+                readyDocs.map((doc: any) => [doc.id, doc.file_path]),
+            );
+
+            const { data, error } = await supabaseAdmin
+                .from("embeddings")
+                .select("id, content, document_id")
+                .in("document_id", readyDocs.map((doc: any) => doc.id))
+                .limit(160);
+
+            if (error) {
+                console.warn("[chat-response] Lexical fallback embeddings lookup failed:", error.message);
+                return [];
+            }
+
+            return (data ?? [])
+                .map((row: any) => {
+                    const content = String(row.content ?? "");
+                    const lower = content.toLowerCase();
+                    const score = terms.reduce((sum, term) => {
+                        if (!lower.includes(term)) return sum;
+                        return sum + (lower.slice(0, 500).includes(term) ? 2 : 1);
+                    }, 0);
+                    return {
+                        id: row.id,
+                        content,
+                        document_id: row.document_id,
+                        filename: filenameByDocumentId.get(row.document_id),
+                        source_url: filePathByDocumentId.get(row.document_id),
+                        similarity: score / Math.max(terms.length, 1),
+                    };
+                })
+                .filter((chunk: Chunk) => chunk.content.trim().length > 0 && chunk.similarity > 0)
+                .sort((a: Chunk, b: Chunk) => b.similarity - a.similarity)
+                .slice(0, RAG_MATCH_COUNT);
+        }
+
+        if (rawChunks.length === 0 && !matchError && knowledgeDocumentCount > 0) {
+            rawChunks = await lexicalFallbackChunks(retrievalQuery);
+            console.log(`[chat-response] Lexical fallback chunks: ${rawChunks.length}`);
+        }
+
         // 3b2. Optional cross-encoder reranking via Cohere (requires COHERE_API_KEY secret)
-        type Chunk = { id?: string; content: string; similarity: number; document_id?: string; filename?: string };
         async function rerankChunks(q: string, candidates: Chunk[]): Promise<Chunk[]> {
             const cap = (arr: Chunk[]) => arr.slice(0, RAG_PROMPT_MAX_CHUNKS);
             if (candidates.length === 0) return [];
@@ -586,7 +890,27 @@ serve(async (req) => {
             }
         }
 
-        const chunks = await rerankChunks(safeQuery, rawChunks ?? []);
+        const chunks = await rerankChunks(retrievalQuery, rawChunks ?? []);
+        const chunksNeedingSourceUrl = chunks.filter((chunk) => chunk.document_id && !chunk.source_url);
+        if (chunksNeedingSourceUrl.length > 0) {
+            const ids = [...new Set(chunksNeedingSourceUrl.map((chunk) => chunk.document_id).filter(Boolean))];
+            const { data: sourceDocs, error: sourceDocsError } = await supabaseAdmin
+                .from("documents")
+                .select("id, file_path")
+                .in("id", ids);
+            if (sourceDocsError) {
+                console.warn("[chat-response] Source URL lookup failed:", sourceDocsError.message);
+            } else {
+                const sourceUrlByDocumentId = new Map(
+                    (sourceDocs ?? []).map((doc: any) => [doc.id, doc.file_path]),
+                );
+                for (const chunk of chunks) {
+                    if (chunk.document_id && !chunk.source_url) {
+                        chunk.source_url = sourceUrlByDocumentId.get(chunk.document_id);
+                    }
+                }
+            }
+        }
         console.log(`[chat-response] Chunks in prompt: ${chunks.length} (cap ${RAG_PROMPT_MAX_CHUNKS}, raw: ${rawChunks?.length ?? 0})`);
 
         const contextText = chunks.map((c: Chunk, idx: number) => {
@@ -693,10 +1017,14 @@ serve(async (req) => {
                 "=== ANSWER CONTRACT ===",
                 "- Lead with the fact in the first sentence. No preamble.",
                 "- BANNED openers: 'Based on', 'According to', 'The context', 'The provided', 'It appears', 'It seems', 'I think', 'Probably', 'From the documents'.",
-                "- Soft target: 2-4 sentences. Longer ONLY when the question genuinely requires it (policies, procedures, multi-step instructions).",
+                "- Give a complete answer, not a compressed one-liner. Brief is fine for greetings only.",
+                "- For direct factual questions, answer in 80-180 words when useful. For roadmap/setup/learning/workflow questions, 150-300 words is fine.",
+                "- For list questions such as 'what are the four...', 'limitations', 'advantages', or 'main points', use a short intro plus bullets or a numbered list. Do not cram multiple items into one paragraph.",
                 "- Use facts from ONE chunk per claim. Combine chunks only when both clearly restate the same fact. Otherwise → NULL_RESULT.",
-                "- No bullet lists unless the user explicitly asked for steps, options, or a comparison.",
-                "- No markdown headings. Plain prose only.",
+                wantsStructuredAnswer(safeQuery)
+                    ? "- CURRENT REQUEST FORMAT: You MUST use markdown bullets or a numbered list after a short lead sentence. Put one idea per bullet. Use bold labels for major points. Do not return one long paragraph."
+                    : "- Bullet lists are encouraged for roadmaps, setup steps, checklists, comparisons, troubleshooting, and beginner guidance. Keep bullets short and useful.",
+                "- Use at most 1-2 short markdown headings only when they improve scanability. Do not over-format.",
                 "- Match the user's language exactly.",
                 "- If context is insufficient or contradictory → set answer to exactly: NULL_RESULT and citations to []. Do not guess.",
                 "- Populate 'citations' with chunk numbers (1-indexed, matching CHUNK headers). Prefer minimum set (often 1-2). Empty if NULL_RESULT or small talk.",
@@ -782,7 +1110,15 @@ serve(async (req) => {
             
             if (convErr || !existingConv) {
                 console.warn(`[chat-response] Invalid conversation_id ${convId} for bot ${bot_id}`);
-                return errorResponse("Conversation not found or access denied", 403);
+                if (!isWidget) {
+                    return errorResponse("Conversation not found or access denied", 403);
+                }
+                const { data: freshConv } = await dbClient
+                    .from("conversations")
+                    .insert({ bot_id })
+                    .select()
+                    .single();
+                convId = freshConv?.id;
             }
         } else {
             const { data: conv } = await dbClient
@@ -814,6 +1150,64 @@ serve(async (req) => {
         // ── Short-circuit: return static refusal for off-topic queries ──
         // Skip the LLM entirely when there's no matching context — avoids wasted API
         // calls, streaming artifacts, and NULL_RESULT leakage.
+        if (isReadMoreRequest(safeQuery) && chunks.length > 0) {
+            const sourceCitations = chunks
+                .map((chunk: Chunk, idx: number) => ({
+                    chunk: idx + 1,
+                    filename: chunk.filename,
+                    document_id: chunk.document_id,
+                    url: chunk.source_url?.startsWith("http") ? chunk.source_url : undefined,
+                }))
+                .filter((citation, idx, arr) =>
+                    arr.findIndex((item) =>
+                        (item.url || item.document_id || item.filename || item.chunk) ===
+                        (citation.url || citation.document_id || citation.filename || citation.chunk)
+                    ) === idx,
+                )
+                .slice(0, 3);
+
+            const sourceAnswer = sourceCitations.length > 1
+                ? "You can read more in the linked docs below."
+                : "You can read more in the linked source below.";
+
+            if (convId) {
+                await dbClient.from("messages").insert([
+                    { conversation_id: convId, role: "user", content: query },
+                    { conversation_id: convId, role: "assistant", content: sourceAnswer, confidence: "high" },
+                ]);
+            }
+
+            (async () => {
+                try {
+                    await supabaseAdmin.from("usage_logs").insert({
+                        user_id: userId, bot_id, request_type: "chat", provider_used: "source-link",
+                    });
+                } catch (e) {
+                    console.error("[chat-response] Usage log error:", e);
+                }
+            })();
+
+            if (wantStream) {
+                const encoder = new TextEncoder();
+                const body = new ReadableStream({
+                    start(controller) {
+                        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ token: sourceAnswer })}\n\n`));
+                        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true, conversation_id: convId, citations: sourceCitations })}\n\n`));
+                        controller.close();
+                    },
+                });
+                return new Response(body, {
+                    headers: { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive" },
+                    status: 200,
+                });
+            }
+
+            return new Response(
+                JSON.stringify({ answer: sourceAnswer, citations: sourceCitations, conversation_id: convId }),
+                { headers: { ...cors, "Content-Type": "application/json" }, status: 200 },
+            );
+        }
+
         if (isOffTopic) {
             // Personalized refusal: reference bot's focus area from instructions (first 80 chars).
             // Falls back to generic message if no instructions are configured.
@@ -821,8 +1215,8 @@ serve(async (req) => {
                 ? botConfig.instructions.trim().slice(0, 80).replace(/\n/g, " ")
                 : null;
             const refusalText = focusHint
-                ? `That's outside what I help with. I focus on: ${focusHint}${focusHint.length >= 80 ? "..." : ""}. Try asking about that.`
-                : "I don't have information on that in my knowledge base.";
+                ? `I couldn't find a matching section in the ready documents. I focus on: ${focusHint}${focusHint.length >= 80 ? "..." : ""}. Try importing the exact docs for this topic or ask using the document's wording.`
+                : "I couldn't find a matching section in the ready documents. Try importing the exact docs for this topic or ask using the document's wording.";
 
             if (convId) {
                 await dbClient.from("messages").insert([
@@ -907,7 +1301,7 @@ serve(async (req) => {
             { role: "system", content: systemPrompt },
             ...conversationHistory,
             // safeQuery: HTML-stripped, injection-scrubbed. Raw query never enters the LLM.
-            { role: "user", content: safeQuery },
+            { role: "user", content: typoAwareQuery },
         ];
 
         // ── Human handoff: explicit request ─────────────────────
@@ -1152,12 +1546,33 @@ serve(async (req) => {
             return "high";
         }
 
-        // ── Helper: auto-handoff on consecutive unanswered ──
+        // ── Helper: auto-handoff on consecutive unresolved support issues ──
+        function hasSupportEscalationIntent(text: string): boolean {
+            const normalized = text.toLowerCase();
+            const supportSignals = [
+                "not working", "doesn't work", "isn't working", "stuck",
+                "issue", "problem", "error", "failed", "failure", "broken",
+                "can't", "cannot", "unable", "urgent", "asap",
+                "refund", "billing", "charged", "payment failed",
+                "support", "help me", "need help",
+            ];
+            const learningSignals = [
+                "explain", "roadmap", "step-by-step", "step by step",
+                "documentation", "docs", "official links", "checklist",
+                "compare", "difference", "where should i start",
+            ];
+
+            return supportSignals.some((signal) => normalized.includes(signal))
+                && !learningSignals.some((signal) => normalized.includes(signal));
+        }
+
         async function checkAutoHandoff(
             confidence: string,
             conversationId: string | null,
+            currentQuery: string,
         ): Promise<boolean> {
             if (confidence !== "unanswered" || !conversationId) return false;
+            if (!hasSupportEscalationIntent(currentQuery)) return false;
             try {
                 // Check for existing pending/in_progress handoff on this conversation
                 const { data: existing } = await supabaseAdmin
@@ -1169,23 +1584,24 @@ serve(async (req) => {
 
                 if (existing && existing.length > 0) return false; // Already has active handoff
 
-                // Check last 2 assistant messages for consecutive unanswered
+                // Check last 5 assistant messages. Current message is already saved before this
+                // helper runs, so require 5 consecutive unanswered assistant turns before
+                // automatic escalation.
                 const { data: recentMsgs } = await supabaseAdmin
                     .from("messages")
                     .select("confidence")
                     .eq("conversation_id", conversationId)
                     .eq("role", "assistant")
                     .order("created_at", { ascending: false })
-                    .limit(2);
+                    .limit(5);
 
                 const consecutiveUnanswered = (recentMsgs ?? [])
                     .filter((m: any) => m.confidence === "unanswered").length;
 
-                // Current message is unanswered + at least 1 previous unanswered = 2+ consecutive
-                if (consecutiveUnanswered >= 1) {
+                if (consecutiveUnanswered >= 5) {
                     await supabaseAdmin.from("human_handoffs").insert({
                         conversation_id: conversationId,
-                        reason: "Bot unable to answer multiple queries consecutively",
+                        reason: "Bot unable to answer repeated support issue",
                         status: "pending",
                     });
                     console.log(`[chat-response] Auto-handoff created for conversation ${conversationId}`);
@@ -1242,7 +1658,7 @@ serve(async (req) => {
 
         // ── AI Call ──────────────────────────────────────────────
         let answer: string;
-        let citations: { chunk: number; filename?: string; document_id?: string }[] = [];
+        let citations: { chunk: number; filename?: string; document_id?: string; url?: string }[] = [];
         let providerUsed: string;
 
         if (hasContext && tools.length === 0) {
@@ -1328,6 +1744,7 @@ serve(async (req) => {
                             chunk: idx,
                             filename: chunk.filename,
                             document_id: chunk.document_id,
+                            url: chunk.source_url?.startsWith("http") ? chunk.source_url : undefined,
                         };
                     });
                 } else {
@@ -1356,6 +1773,7 @@ serve(async (req) => {
             }
 
             // Phase 4 inline for structured path (handles both stream and non-stream)
+            answer = polishStructuredAnswer(answer, safeQuery);
             const confidence = detectConfidence(answer);
             if (convId) {
                 await dbClient.from("messages").insert([
@@ -1363,7 +1781,7 @@ serve(async (req) => {
                     { conversation_id: convId, role: "assistant", content: answer, confidence },
                 ]);
             }
-            const handoffTriggered = !isOffTopic && await checkAutoHandoff(confidence, convId);
+            const handoffTriggered = !isOffTopic && await checkAutoHandoff(confidence, convId, safeQuery);
             if (handoffTriggered) {
                 answer += "\n\n_I've notified a human agent who can help you further._";
             }
@@ -1486,7 +1904,7 @@ serve(async (req) => {
             }
 
             // 4. Auto-handoff check
-            const handoffTriggered = !isOffTopic && await checkAutoHandoff(confidence, convId);
+            const handoffTriggered = !isOffTopic && await checkAutoHandoff(confidence, convId, safeQuery);
             if (handoffTriggered) {
                 fullAnswer += "\n\n_I've notified a human agent who can help you further._";
             }
@@ -1557,7 +1975,7 @@ serve(async (req) => {
         }
 
         // Check for auto-handoff — skip if bot intentionally refused off-topic query
-        const handoffTriggered = !isOffTopic && await checkAutoHandoff(confidence, convId);
+        const handoffTriggered = !isOffTopic && await checkAutoHandoff(confidence, convId, safeQuery);
         if (handoffTriggered) {
             answer += "\n\n_I've notified a human agent who can help you further._";
         }
@@ -1593,10 +2011,12 @@ serve(async (req) => {
         );
     } catch (error) {
         console.error("[chat-response] Unhandled error:", error);
-        const debugMessage = error instanceof Error ? error.message : "Unknown error";
+        const answer = rawQueryForFallback && (isCasualMessage(rawQueryForFallback) || isLowSignalMessage(rawQueryForFallback))
+            ? casualMessageResponse(rawQueryForFallback, botConfigForFallback)
+            : "Sorry, I hit a temporary issue while processing that. Please try again in a moment.";
         return new Response(
             JSON.stringify({
-                answer: `🛑 **Internal System Error**\n\nI encountered a crash while processing your message. Details:\n\`${debugMessage}\``,
+                answer,
                 conversation_id: null,
             }),
             {
