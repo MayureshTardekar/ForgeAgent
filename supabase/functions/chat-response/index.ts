@@ -124,6 +124,55 @@ function buildRetrievalQuery(raw: string): string {
         .trim() || raw;
 }
 
+function expandKnownShortQuery(raw: string, botName: string): string {
+    const text = raw
+        .normalize("NFKC")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    const bot = botName.trim().toLowerCase();
+
+    if ((bot.includes("eth") || /\b(eth|ether|ethereum|rth)\b/i.test(text)) && text.length <= 80) {
+        return `${raw} What is ETH Ether native cryptocurrency of Ethereum transaction fees gas blockchain whitepaper`;
+    }
+
+    return raw;
+}
+
+function normalizeShortEntityQuestion(raw: string, botName: string): string {
+    const text = raw
+        .normalize("NFKC")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    const bot = botName.trim().toLowerCase();
+
+    if ((bot.includes("eth") || /\b(eth|ether|ethereum|rth)\b/i.test(text)) && /^(eth|ether|ethereum|rth)$/i.test(text)) {
+        return "What is ETH (Ether) in Ethereum?";
+    }
+
+    return raw;
+}
+
+function fallbackEntityRetrievalQuery(raw: string, botName: string): string | null {
+    const text = raw
+        .normalize("NFKC")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    const bot = botName.trim().toLowerCase();
+
+    if (bot.includes("eth") || /\b(eth|ether|ethereum|rth)\b/i.test(text)) {
+        return [
+            raw,
+            "Ethereum ether ETH native cryptocurrency decentralized application platform",
+            "Bitcoin scripting smart contracts rapid development security interaction whitepaper",
+        ].join(" ");
+    }
+
+    return null;
+}
+
 function isContextualFollowup(raw: string): boolean {
     const text = raw
         .normalize("NFKC")
@@ -140,7 +189,12 @@ function isContextualFollowup(raw: string): boolean {
 }
 
 function isReadMoreRequest(raw: string): boolean {
-    return /\b(read more|learn more|more about|more bout|where (?:i|can i|can we) (?:read|learn)|where to (?:read|learn))\b/i.test(raw);
+    return /\b(read more|learn more|more about|more bout|where (?:i can|we can|i|can i|can we) (?:read|learn)|where to (?:read|learn))\b/i.test(raw);
+}
+
+function isStandaloneReadMoreRequest(raw: string): boolean {
+    if (!isReadMoreRequest(raw)) return false;
+    return !/\b(what|why|how|explain|define|compare|roadmap|steps?|build|built|created?|made)\b/i.test(raw);
 }
 
 function buildContextualRetrievalQuery(raw: string, history: ChatMessage[]): string {
@@ -737,9 +791,11 @@ serve(async (req) => {
         const typoAwareQuery = botNameForRetrieval.toLowerCase() === "stripe"
             ? safeQuery.replace(/\bstrip\b/gi, "Stripe")
             : safeQuery;
-        const queryWithBotName = botNameForRetrieval && !typoAwareQuery.toLowerCase().includes(botNameForRetrieval.toLowerCase())
-            ? `${typoAwareQuery} ${botNameForRetrieval}`
-            : typoAwareQuery;
+        const llmUserQuery = normalizeShortEntityQuestion(typoAwareQuery, botNameForRetrieval);
+        const expandedQuery = expandKnownShortQuery(typoAwareQuery, botNameForRetrieval);
+        const queryWithBotName = botNameForRetrieval && !expandedQuery.toLowerCase().includes(botNameForRetrieval.toLowerCase())
+            ? `${expandedQuery} ${botNameForRetrieval}`
+            : expandedQuery;
         const retrievalQuery = buildContextualRetrievalQuery(queryWithBotName, retrievalHistory);
 
         // 3a. Generate query embedding
@@ -890,7 +946,15 @@ serve(async (req) => {
             }
         }
 
-        const chunks = await rerankChunks(retrievalQuery, rawChunks ?? []);
+        let chunks = await rerankChunks(retrievalQuery, rawChunks ?? []);
+        if (chunks.length === 0 && knowledgeDocumentCount > 0) {
+            const entityFallbackQuery = fallbackEntityRetrievalQuery(safeQuery, botNameForRetrieval);
+            if (entityFallbackQuery) {
+                const lexicalChunks = await lexicalFallbackChunks(entityFallbackQuery);
+                chunks = lexicalChunks.slice(0, RAG_PROMPT_MAX_CHUNKS);
+                console.log(`[chat-response] Entity lexical fallback chunks: ${chunks.length}`);
+            }
+        }
         const chunksNeedingSourceUrl = chunks.filter((chunk) => chunk.document_id && !chunk.source_url);
         if (chunksNeedingSourceUrl.length > 0) {
             const ids = [...new Set(chunksNeedingSourceUrl.map((chunk) => chunk.document_id).filter(Boolean))];
@@ -1150,7 +1214,7 @@ serve(async (req) => {
         // ── Short-circuit: return static refusal for off-topic queries ──
         // Skip the LLM entirely when there's no matching context — avoids wasted API
         // calls, streaming artifacts, and NULL_RESULT leakage.
-        if (isReadMoreRequest(safeQuery) && chunks.length > 0) {
+        if (isStandaloneReadMoreRequest(safeQuery) && chunks.length > 0) {
             const sourceCitations = chunks
                 .map((chunk: Chunk, idx: number) => ({
                     chunk: idx + 1,
@@ -1301,7 +1365,7 @@ serve(async (req) => {
             { role: "system", content: systemPrompt },
             ...conversationHistory,
             // safeQuery: HTML-stripped, injection-scrubbed. Raw query never enters the LLM.
-            { role: "user", content: typoAwareQuery },
+            { role: "user", content: llmUserQuery },
         ];
 
         // ── Human handoff: explicit request ─────────────────────

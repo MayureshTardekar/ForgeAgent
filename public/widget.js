@@ -162,6 +162,8 @@
 
   var isOpen = false;
   var resizeHandle = null;
+  var resizeHandleVisible = false;
+  var isResizing = false;
 
   function clamp(value, min, max) {
     return Math.min(Math.max(value, min), max);
@@ -195,6 +197,9 @@
       'border-radius:999px !important;background:rgba(15,23,42,0.72) !important;' +
       'border:1px solid rgba(255,255,255,0.28) !important;color:#fff !important;' +
       'box-shadow:0 4px 14px rgba(0,0,0,0.25) !important;cursor:' + (isLeft ? 'nesw-resize' : 'nwse-resize') + ' !important;' +
+      'opacity:' + (resizeHandleVisible || isResizing ? '1' : '0') + ' !important;' +
+      'transform:scale(' + (resizeHandleVisible || isResizing ? '1' : '0.86') + ') !important;' +
+      'transition:opacity 0.16s ease, transform 0.16s ease !important;' +
       'padding:0 !important;margin:0 !important;user-select:none !important;';
   }
 
@@ -211,9 +216,34 @@
       'stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="M7 17V7h10"/><path d="M11 17v-6h6"/></svg>';
 
+    handle.onmouseenter = function () {
+      resizeHandleVisible = true;
+      positionResizeHandle();
+    };
+
+    handle.onmouseleave = function () {
+      if (isResizing) return;
+      resizeHandleVisible = false;
+      positionResizeHandle();
+    };
+
+    handle.onfocus = function () {
+      resizeHandleVisible = true;
+      positionResizeHandle();
+    };
+
+    handle.onblur = function () {
+      if (isResizing) return;
+      resizeHandleVisible = false;
+      positionResizeHandle();
+    };
+
     handle.onmousedown = function (event) {
       event.preventDefault();
       event.stopPropagation();
+      isResizing = true;
+      resizeHandleVisible = true;
+      positionResizeHandle();
 
       var startX = event.clientX;
       var startY = event.clientY;
@@ -238,6 +268,9 @@
         frame.style.setProperty('pointer-events', 'auto', 'important');
         document.body.style.cursor = '';
         document.body.style.userSelect = '';
+        isResizing = false;
+        resizeHandleVisible = false;
+        positionResizeHandle();
       }
 
       document.addEventListener('mousemove', onMove, true);

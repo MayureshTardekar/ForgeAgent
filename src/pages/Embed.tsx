@@ -82,15 +82,26 @@ function errorMessageForStatus(status: number, serverMsg?: string): string {
   }
 }
 
-function friendlyFunctionError(error: unknown) {
+async function friendlyFunctionError(error: unknown) {
   const status = typeof (error as { status?: unknown })?.status === 'number'
     ? (error as { status: number }).status
     : typeof (error as { context?: { status?: unknown } })?.context?.status === 'number'
       ? (error as { context: { status: number } }).context.status
       : undefined;
   const message = error instanceof Error ? error.message : String(error || '');
+  const context = (error as { context?: unknown })?.context;
+  let serverMsg: string | undefined;
 
-  if (status) return errorMessageForStatus(status);
+  if (context instanceof Response) {
+    const body = await context.clone().json().catch(() => null);
+    serverMsg = typeof body?.error === 'string'
+      ? body.error
+      : typeof body?.answer === 'string'
+        ? body.answer
+        : undefined;
+  }
+
+  if (status) return errorMessageForStatus(status, serverMsg);
   if (/rate limit/i.test(message)) return errorMessageForStatus(429);
   if (/temporarily unavailable|non-2xx|function invocation|edge function/i.test(message)) {
     return 'I hit a temporary issue while generating the answer. Please try once more.';
@@ -379,14 +390,15 @@ export default function Embed() {
 
       if (error) {
         const canUseCasualFallback = isCasualOrLowSignalInput(trimmed);
+        const errorText = canUseCasualFallback
+          ? casualFallbackMessage(trimmed, botConfig?.name ? `${botConfig.name}'s docs` : 'the uploaded docs')
+          : await friendlyFunctionError(error);
         setMessages((prev) => [
           ...prev,
           {
             id: (Date.now() + 1).toString(),
             role: 'assistant',
-            content: canUseCasualFallback
-              ? casualFallbackMessage(trimmed, botConfig?.name ? `${botConfig.name}'s docs` : 'the uploaded docs')
-              : friendlyFunctionError(error),
+            content: errorText,
             error: canUseCasualFallback ? undefined : true,
             retryQuery: canUseCasualFallback ? undefined : trimmed,
           },
@@ -510,14 +522,15 @@ export default function Embed() {
       void reconcileConversationFromServer();
     } catch (err) {
       const canUseCasualFallback = isCasualOrLowSignalInput(trimmed);
+      const errorText = canUseCasualFallback
+        ? casualFallbackMessage(trimmed, botConfig?.name ? `${botConfig.name}'s docs` : 'the uploaded docs')
+        : await friendlyFunctionError(err);
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: canUseCasualFallback
-            ? casualFallbackMessage(trimmed, botConfig?.name ? `${botConfig.name}'s docs` : 'the uploaded docs')
-            : friendlyFunctionError(err),
+          content: errorText,
           error: canUseCasualFallback ? undefined : true,
           retryQuery: canUseCasualFallback ? undefined : trimmed,
         },

@@ -30,25 +30,36 @@ interface ChatWidgetProps {
   ctaButtonUrl?: string | null;
 }
 
-function friendlyFunctionError(error: unknown) {
+async function friendlyFunctionError(error: unknown) {
   const status = typeof (error as { status?: unknown })?.status === 'number'
     ? (error as { status: number }).status
     : typeof (error as { context?: { status?: unknown } })?.context?.status === 'number'
       ? (error as { context: { status: number } }).context.status
       : undefined;
   const message = error instanceof Error ? error.message : String(error || '');
+  const context = (error as { context?: unknown })?.context;
+  let serverMsg: string | undefined;
+
+  if (context instanceof Response) {
+    const body = await context.clone().json().catch(() => null);
+    serverMsg = typeof body?.error === 'string'
+      ? body.error
+      : typeof body?.answer === 'string'
+        ? body.answer
+        : undefined;
+  }
 
   if (status === 429 || /rate limit/i.test(message)) {
-    return 'The AI service is busy right now. Please try again in a moment.';
+    return serverMsg || 'The AI service is busy right now. Please try again in a moment.';
   }
   if (status === 401 || status === 403) {
-    return 'This chat is not authorized from the current page.';
+    return serverMsg || 'This chat is not authorized from the current page.';
   }
   if (status === 404) {
-    return 'I could not find this bot configuration.';
+    return serverMsg || 'I could not find this bot configuration.';
   }
   if (status === 503 || /temporarily unavailable|non-2xx|function invocation|edge function/i.test(message)) {
-    return 'I hit a temporary issue while generating the answer. Please try once more.';
+    return serverMsg || 'I hit a temporary issue while generating the answer. Please try once more.';
   }
 
   return 'Sorry, I encountered an issue. Please try again.';
@@ -161,7 +172,7 @@ export function ChatWidget({
           ]);
           return;
         }
-        throw new Error(friendlyFunctionError(error));
+        throw new Error(await friendlyFunctionError(error));
       }
 
       // Check if it's a Response object (streaming) or parsed data
@@ -273,7 +284,7 @@ export function ChatWidget({
         },
       ]);
     } catch (err) {
-      const detail = friendlyFunctionError(err);
+      const detail = await friendlyFunctionError(err);
       const contentForError = isCasualOrLowSignalInput(content)
         ? casualFallbackMessage(content, botName ? `${botName}'s docs` : 'the uploaded docs')
         : detail;

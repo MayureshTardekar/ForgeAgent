@@ -46,6 +46,7 @@ function readStoredSize(sizeStorageKey?: string) {
 export function ThemedChatWidget({ theme, children, isOpen, onClose, sizeStorageKey }: ThemedChatWidgetProps) {
   const config = useMemo(() => getThemeConfig(theme), [theme]);
   const [floatingSize, setFloatingSize] = useState(() => readStoredSize(sizeStorageKey));
+  const [isResizeActive, setIsResizeActive] = useState(false);
   const resizeRef = useRef<{
     startX: number;
     startY: number;
@@ -88,6 +89,7 @@ export function ThemedChatWidget({ theme, children, isOpen, onClose, sizeStorage
 
     const stopResize = () => {
       resizeRef.current = null;
+      setIsResizeActive(false);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
     };
@@ -111,6 +113,7 @@ export function ThemedChatWidget({ theme, children, isOpen, onClose, sizeStorage
       width: floatingSize.width,
       height: floatingSize.height,
     };
+    setIsResizeActive(true);
     document.body.style.cursor = 'nwse-resize';
     document.body.style.userSelect = 'none';
   };
@@ -148,7 +151,7 @@ export function ThemedChatWidget({ theme, children, isOpen, onClose, sizeStorage
     >
       <button
         type="button"
-        className="forgeagent-resize-grip"
+        className={`forgeagent-resize-grip${isResizeActive ? ' is-resizing' : ''}`}
         aria-label="Resize chat window"
         title="Drag to resize"
         onMouseDown={startResize}

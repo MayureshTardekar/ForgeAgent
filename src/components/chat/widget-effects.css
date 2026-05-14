@@ -213,7 +213,8 @@
   width: 28px;
   height: 28px;
   cursor: nwse-resize;
-  opacity: 0.42;
+  opacity: 0;
+  transform: scale(0.86);
   transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
@@ -240,6 +241,8 @@
 }
 
 .forgeagent-resize-grip:hover,
+.forgeagent-resize-grip:active,
+.forgeagent-resize-grip.is-resizing,
 .forgeagent-resize-grip:focus-visible {
   opacity: 0.85;
   transform: scale(1.04);
