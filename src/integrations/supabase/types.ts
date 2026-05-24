@@ -92,55 +92,70 @@ export type Database = {
       }
       bot_configs: {
         Row: {
+          avatar_url: string | null
           bot_id: string
+          brand_voice: string
+          business_context: string
           chat_provider: string | null
+          cta_button_label: string | null
+          cta_button_url: string | null
           embedding_provider: string | null
+          handoff_guidance: string
+          instructions: string | null
           personality: string | null
           primary_color: string | null
+          quick_replies: Json | null
+          response_style: string
+          sensitive_mode: boolean
           suggested_messages: string[] | null
           use_own_key: boolean
           welcome_message: string | null
-          widget_theme: string
-          avatar_url: string | null
-          instructions: string | null
-          quick_replies: Json | null
-          cta_button_label: string | null
-          cta_button_url: string | null
           widget_embed_secret: string | null
+          widget_theme: string
         }
         Insert: {
+          avatar_url?: string | null
           bot_id: string
+          brand_voice?: string
+          business_context?: string
           chat_provider?: string | null
+          cta_button_label?: string | null
+          cta_button_url?: string | null
           embedding_provider?: string | null
+          handoff_guidance?: string
+          instructions?: string | null
           personality?: string | null
           primary_color?: string | null
+          quick_replies?: Json | null
+          response_style?: string
+          sensitive_mode?: boolean
           suggested_messages?: string[] | null
           use_own_key?: boolean
           welcome_message?: string | null
-          widget_theme?: string
-          avatar_url?: string | null
-          instructions?: string | null
-          quick_replies?: Json | null
-          cta_button_label?: string | null
-          cta_button_url?: string | null
           widget_embed_secret?: string | null
+          widget_theme?: string
         }
         Update: {
+          avatar_url?: string | null
           bot_id?: string
+          brand_voice?: string
+          business_context?: string
           chat_provider?: string | null
+          cta_button_label?: string | null
+          cta_button_url?: string | null
           embedding_provider?: string | null
+          handoff_guidance?: string
+          instructions?: string | null
           personality?: string | null
           primary_color?: string | null
+          quick_replies?: Json | null
+          response_style?: string
+          sensitive_mode?: boolean
           suggested_messages?: string[] | null
           use_own_key?: boolean
           welcome_message?: string | null
-          widget_theme?: string
-          avatar_url?: string | null
-          instructions?: string | null
-          quick_replies?: Json | null
-          cta_button_label?: string | null
-          cta_button_url?: string | null
           widget_embed_secret?: string | null
+          widget_theme?: string
         }
         Relationships: [
           {
@@ -248,6 +263,7 @@ export type Database = {
           content: string
           document_id: string
           embedding: string | null
+          fts_vector: unknown
           id: string
           metadata: Json | null
         }
@@ -255,6 +271,7 @@ export type Database = {
           content: string
           document_id: string
           embedding?: string | null
+          fts_vector?: unknown
           id?: string
           metadata?: Json | null
         }
@@ -262,6 +279,7 @@ export type Database = {
           content?: string
           document_id?: string
           embedding?: string | null
+          fts_vector?: unknown
           id?: string
           metadata?: Json | null
         }
@@ -561,6 +579,39 @@ export type Database = {
             }
             Returns: {
               content: string
+              id: string
+              similarity: number
+            }[]
+          }
+      match_documents_hybrid:
+        | {
+            Args: {
+              bot_id_param: string
+              match_count?: number
+              query_embedding: string
+              query_text: string
+            }
+            Returns: {
+              content: string
+              filename: string
+              similarity: number
+            }[]
+          }
+        | {
+            Args: {
+              bot_id_param: string
+              full_text_weight?: number
+              match_count: number
+              match_threshold: number
+              query_embedding: string
+              query_text: string
+              rrf_k?: number
+              semantic_weight?: number
+            }
+            Returns: {
+              content: string
+              document_id: string
+              filename: string
               id: string
               similarity: number
             }[]
