@@ -10,9 +10,10 @@ import { toast } from 'sonner';
 
 interface EmbedCodeGeneratorProps {
   botId: string;
+  avatarUrl?: string | null;
 }
 
-export function EmbedCodeGenerator({ botId }: EmbedCodeGeneratorProps) {
+export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps) {
   const [copied, setCopied] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -24,9 +25,11 @@ export function EmbedCodeGenerator({ botId }: EmbedCodeGeneratorProps) {
 
   // Use environment variable for widget URL, with fallback for development
   const widgetUrl = import.meta.env.VITE_WIDGET_URL || `${window.location.origin}/widget.js`;
+  const jsString = (value: string) => value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
   // Build data attributes string
-  const dataAttrs: string[] = [`s.dataset.botId = '${botId}';`];
+  const dataAttrs: string[] = [`s.dataset.botId = '${jsString(botId)}';`];
+  if (avatarUrl) dataAttrs.push(`s.dataset.avatarUrl = '${jsString(avatarUrl)}';`);
   if (position !== 'bottom-right') dataAttrs.push(`s.dataset.position = '${position}';`);
   if (color !== '#6366f1') dataAttrs.push(`s.dataset.color = '${color}';`);
   if (offsetX !== '20') dataAttrs.push(`s.dataset.offsetX = '${offsetX}';`);

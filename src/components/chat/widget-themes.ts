@@ -4,7 +4,8 @@
 
 export const WIDGET_THEMES = [
   'classic', 'dark', 'glassmorphic', 'cyberpunk', 'neumorphic', 'brutalist',
-  'minimal', 'synthwave', 'holographic', 'rounded', 'professional', 'overlay',
+  'minimal', 'synthwave', 'holographic', 'rounded', 'professional',
+  'enterprise', 'marketplace', 'academy', 'concierge', 'overlay',
 ] as const;
 
 export type WidgetTheme = typeof WIDGET_THEMES[number];
@@ -294,7 +295,108 @@ export const themeConfigs: Record<WidgetTheme, WidgetThemeConfig> = {
     previewGradient: 'linear-gradient(135deg, hsl(220 15% 20%), hsl(220 15% 95%))',
   },
 
-  // ── 12. Overlay Fullscreen ──────────────────────────────
+  // Client-ready business themes
+  enterprise: {
+    id: 'enterprise',
+    label: 'Enterprise Desk',
+    description: 'Dense, trusted B2B support style',
+    layout: 'floating',
+    vars: {
+      '--wt-header-bg': '#111827',
+      '--wt-header-text': '#f9fafb',
+      '--wt-body-bg': '#f8fafc',
+      '--wt-body-text': '#111827',
+      '--wt-user-bubble': '#2563eb',
+      '--wt-user-text': '#ffffff',
+      '--wt-bot-bubble': '#ffffff',
+      '--wt-bot-text': '#111827',
+      '--wt-input-bg': '#ffffff',
+      '--wt-input-border': '#cbd5e1',
+      '--wt-border': '#cbd5e1',
+      '--wt-shadow': '0 24px 70px rgba(15, 23, 42, 0.25)',
+      '--wt-radius': '0.5rem',
+      '--wt-bubble-radius': '0.625rem',
+    },
+    effectClass: '',
+    previewGradient: 'linear-gradient(135deg, #111827, #2563eb, #f8fafc)',
+  },
+
+  marketplace: {
+    id: 'marketplace',
+    label: 'Commerce Concierge',
+    description: 'Retail assistant with warm CTA contrast',
+    layout: 'floating',
+    vars: {
+      '--wt-header-bg': '#052e2b',
+      '--wt-header-text': '#f7fee7',
+      '--wt-body-bg': '#fffaf2',
+      '--wt-body-text': '#1f2937',
+      '--wt-user-bubble': '#d97706',
+      '--wt-user-text': '#ffffff',
+      '--wt-bot-bubble': '#ffffff',
+      '--wt-bot-text': '#1f2937',
+      '--wt-input-bg': '#fffdf8',
+      '--wt-input-border': '#fed7aa',
+      '--wt-border': '#fed7aa',
+      '--wt-shadow': '0 22px 55px rgba(120, 53, 15, 0.22)',
+      '--wt-radius': '0.75rem',
+      '--wt-bubble-radius': '1rem',
+    },
+    effectClass: '',
+    previewGradient: 'linear-gradient(135deg, #052e2b, #d97706, #fffaf2)',
+  },
+
+  academy: {
+    id: 'academy',
+    label: 'Learning Coach',
+    description: 'Course, docs, and tutorial friendly',
+    layout: 'floating',
+    vars: {
+      '--wt-header-bg': '#1e3a8a',
+      '--wt-header-text': '#eff6ff',
+      '--wt-body-bg': '#fbfdff',
+      '--wt-body-text': '#172554',
+      '--wt-user-bubble': '#7c3aed',
+      '--wt-user-text': '#ffffff',
+      '--wt-bot-bubble': '#eef6ff',
+      '--wt-bot-text': '#172554',
+      '--wt-input-bg': '#ffffff',
+      '--wt-input-border': '#bfdbfe',
+      '--wt-border': '#bfdbfe',
+      '--wt-shadow': '0 24px 70px rgba(30, 58, 138, 0.22)',
+      '--wt-radius': '0.875rem',
+      '--wt-bubble-radius': '1rem',
+    },
+    effectClass: '',
+    previewGradient: 'linear-gradient(135deg, #1e3a8a, #7c3aed, #fbfdff)',
+  },
+
+  concierge: {
+    id: 'concierge',
+    label: 'Premium Concierge',
+    description: 'High-touch advisory and bookings',
+    layout: 'floating',
+    vars: {
+      '--wt-header-bg': '#18181b',
+      '--wt-header-text': '#fafafa',
+      '--wt-body-bg': '#fff7ed',
+      '--wt-body-text': '#292524',
+      '--wt-user-bubble': '#be123c',
+      '--wt-user-text': '#ffffff',
+      '--wt-bot-bubble': '#ffffff',
+      '--wt-bot-text': '#292524',
+      '--wt-input-bg': '#fffaf5',
+      '--wt-input-border': '#fecdd3',
+      '--wt-border': '#fecdd3',
+      '--wt-shadow': '0 24px 70px rgba(63, 23, 23, 0.25)',
+      '--wt-radius': '1rem',
+      '--wt-bubble-radius': '1.125rem',
+    },
+    effectClass: '',
+    previewGradient: 'linear-gradient(135deg, #18181b, #be123c, #fff7ed)',
+  },
+
+  // Overlay Fullscreen
   overlay: {
     id: 'overlay',
     label: 'Overlay Fullscreen',

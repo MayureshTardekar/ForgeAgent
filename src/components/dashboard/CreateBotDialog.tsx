@@ -36,6 +36,8 @@ interface CreateBotDialogProps {
     name: string;
     template_type: TemplateType;
     welcome_message: string;
+    personality: string;
+    primary_color: string;
   }) => void;
 }
 
@@ -107,6 +109,8 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
         name,
         template_type: selectedTemplate,
         welcome_message: welcomeMessage,
+        personality,
+        primary_color: themeColor,
       });
       resetState();
       onOpenChange(false);

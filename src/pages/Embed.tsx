@@ -1,5 +1,8 @@
 import { themeConfigs, type WidgetThemeConfig } from '@/components/chat/widget-themes';
+import '@/components/chat/widget-effects.css';
 import { supabase } from '@/integrations/supabase/client';
+import { casualFallbackMessage, isCasualOrLowSignalInput } from '@/lib/chatFallback';
+import { linkifyBareUrls } from '@/lib/markdown';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -11,8 +14,44 @@ interface Message {
   content: string;
   error?: boolean;
   retryQuery?: string;
+  citations?: Citation[];
   /** Set for server-backed rows (used for embed-context polling cursor). */
   created_at?: string;
+}
+
+interface Citation {
+  chunk: number;
+  filename?: string;
+  document_id?: string;
+  url?: string;
+}
+
+function sourceLabel(citation: Citation) {
+  const raw = citation.filename || 'Source';
+  const cleaned = raw
+    .replace(/^.*docs\.stripe\.com_?/i, '')
+    .replace(/^.*docs\.aws\.amazon\.com_?/i, '')
+    .replace(/^.*[\\\/]/, '')
+    .replace(/\.(md|html?|txt|pdf)$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (/checkout/i.test(cleaned)) return 'Checkout docs';
+  if (/webhook/i.test(cleaned)) return 'Webhook docs';
+  if (/auth/i.test(cleaned)) return 'Auth docs';
+  if (/testing/i.test(cleaned)) return 'Testing docs';
+  if (/development|environment|get started/i.test(cleaned)) return 'Getting started docs';
+  return cleaned.length > 28 ? `${cleaned.slice(0, 25)}...` : `${cleaned || 'Source'} docs`;
+}
+
+function uniqueSources(citations?: Citation[]) {
+  const sources = new Map<string, Citation>();
+  for (const citation of citations ?? []) {
+    const key = citation.url || citation.document_id || citation.filename || String(citation.chunk);
+    if (!sources.has(key)) sources.set(key, citation);
+  }
+  return [...sources.values()].slice(0, 3);
 }
 
 interface BotConfig {
@@ -41,6 +80,33 @@ function errorMessageForStatus(status: number, serverMsg?: string): string {
     default:
       return serverMsg || 'Something went wrong. Please try again.';
   }
+}
+
+async function friendlyFunctionError(error: unknown) {
+  const status = typeof (error as { status?: unknown })?.status === 'number'
+    ? (error as { status: number }).status
+    : typeof (error as { context?: { status?: unknown } })?.context?.status === 'number'
+      ? (error as { context: { status: number } }).context.status
+      : undefined;
+  const message = error instanceof Error ? error.message : String(error || '');
+  const context = (error as { context?: unknown })?.context;
+  let serverMsg: string | undefined;
+
+  if (context instanceof Response) {
+    const body = await context.clone().json().catch(() => null);
+    serverMsg = typeof body?.error === 'string'
+      ? body.error
+      : typeof body?.answer === 'string'
+        ? body.answer
+        : undefined;
+  }
+
+  if (status) return errorMessageForStatus(status, serverMsg);
+  if (/rate limit/i.test(message)) return errorMessageForStatus(429);
+  if (/temporarily unavailable|non-2xx|function invocation|edge function/i.test(message)) {
+    return 'I hit a temporary issue while generating the answer. Please try once more.';
+  }
+  return 'Network error. Check your connection and try again.';
 }
 
 interface EmbedContextResponse {
@@ -207,6 +273,16 @@ export default function Embed() {
         ctaButtonLabel: data.config.cta_button_label || undefined,
         ctaButtonUrl: data.config.cta_button_url || undefined,
       });
+      window.parent?.postMessage(
+        {
+          type: 'forgeagent:config',
+          botId,
+          name: data.bot?.name || 'AI Assistant',
+          avatarUrl,
+          primaryColor,
+        },
+        '*',
+      );
 
       if (data.messages.length > 0) {
         const restored: Message[] = data.messages.map((m) => ({
@@ -306,14 +382,30 @@ export default function Embed() {
           bot_id: botId,
           query: trimmed,
           conversation_id: conversationIdRef.current,
-          stream: true,
+          stream: false,
           widget: true,
           ...(widgetSecret ? { widget_secret: widgetSecret } : {}),
         },
       });
 
       if (error) {
-        throw new Error(error.message || 'Function invocation failed');
+        const canUseCasualFallback = isCasualOrLowSignalInput(trimmed);
+        const errorText = canUseCasualFallback
+          ? casualFallbackMessage(trimmed, botConfig?.name ? `${botConfig.name}'s docs` : 'the uploaded docs')
+          : await friendlyFunctionError(error);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: 'assistant',
+            content: errorText,
+            error: canUseCasualFallback ? undefined : true,
+            retryQuery: canUseCasualFallback ? undefined : trimmed,
+          },
+        ]);
+        setIsTyping(false);
+        sendLockRef.current = false;
+        return;
       }
 
       const res = data instanceof Response ? data : null;
@@ -332,6 +424,7 @@ export default function Embed() {
             id: (Date.now() + 1).toString(),
             role: 'assistant',
             content: payload.answer || 'Sorry, I encountered an error processing your request.',
+            citations: payload.citations,
           },
         ]);
         setIsTyping(false);
@@ -393,6 +486,15 @@ export default function Embed() {
                 if (payload.handoff_requested) {
                   setHandoffPending(true);
                 }
+                if (payload.citations) {
+                  setMessages((prev) =>
+                    prev.map((msg) =>
+                      msg.id === assistantId
+                        ? { ...msg, citations: payload.citations }
+                        : msg,
+                    ),
+                  );
+                }
                 void reconcileConversationFromServer();
               }
             } catch { /* skip malformed SSE lines */ }
@@ -410,13 +512,28 @@ export default function Embed() {
       if (json.handoff_requested) setHandoffPending(true);
       setMessages((prev) => [
         ...prev,
-        { id: (Date.now() + 1).toString(), role: 'assistant', content: json.answer || 'Sorry, something went wrong.' },
+        {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          content: json.answer || 'Sorry, something went wrong.',
+          citations: json.citations,
+        },
       ]);
       void reconcileConversationFromServer();
-    } catch {
+    } catch (err) {
+      const canUseCasualFallback = isCasualOrLowSignalInput(trimmed);
+      const errorText = canUseCasualFallback
+        ? casualFallbackMessage(trimmed, botConfig?.name ? `${botConfig.name}'s docs` : 'the uploaded docs')
+        : await friendlyFunctionError(err);
       setMessages((prev) => [
         ...prev,
-        { id: (Date.now() + 1).toString(), role: 'assistant', content: 'Network error. Check your connection and try again.', error: true, retryQuery: trimmed },
+        {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          content: errorText,
+          error: canUseCasualFallback ? undefined : true,
+          retryQuery: canUseCasualFallback ? undefined : trimmed,
+        },
       ]);
     } finally {
       setIsTyping(false);
@@ -424,7 +541,7 @@ export default function Embed() {
       const next = queuedSendsRef.current.shift();
       if (next) void sendMessage(next);
     }
-  }, [botId, widgetSecret, reconcileConversationFromServer]);
+  }, [botConfig?.name, botId, widgetSecret, reconcileConversationFromServer]);
 
   const handleSend = () => sendMessage(input.trim());
 
@@ -458,12 +575,35 @@ export default function Embed() {
   const lastBotMsgId = [...messages].reverse().find(m => m.role === 'assistant' && !m.error)?.id;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily, background: t['--wt-body-bg'] || '#fff' }}>
+    <div
+      className={botConfig.theme.effectClass}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100vh',
+        fontFamily,
+        background: t['--wt-body-bg'] || '#fff',
+        color: t['--wt-body-text'] || '#1a1a2e',
+        position: 'relative',
+        overflow: 'hidden',
+      }}
+    >
       {/* Header */}
       <div style={{ padding: '14px 16px', background: t['--wt-header-bg'] || botConfig.primaryColor, color: t['--wt-header-text'] || '#fff', display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, overflow: 'hidden', flexShrink: 0 }}>
+        <div style={{
+          width: 32,
+          height: 32,
+          borderRadius: botConfig.avatarUrl ? 0 : '50%',
+          background: botConfig.avatarUrl ? 'transparent' : 'rgba(255,255,255,0.2)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 14,
+          overflow: botConfig.avatarUrl ? 'visible' : 'hidden',
+          flexShrink: 0,
+        }}>
           {botConfig.avatarUrl
-            ? <img src={botConfig.avatarUrl} alt="Bot" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ? <img src={botConfig.avatarUrl} alt="Bot" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
             : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
               </svg>
@@ -471,7 +611,17 @@ export default function Embed() {
         </div>
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 600, fontSize: 14 }}>{botConfig.name}</div>
-          <div style={{ fontSize: 11, opacity: 0.8 }}>Powered by ForgeAgent</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, minWidth: 0 }}>
+            <span style={{ opacity: 0.76, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Business assistant</span>
+            <a
+              href="https://forgeagent.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: 'inherit', opacity: 0.55, fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap' }}
+            >
+              by ForgeAgent.in
+            </a>
+          </div>
         </div>
         <button
           onClick={() => window.parent.postMessage('forgeagent:close', '*')}
@@ -484,7 +634,7 @@ export default function Embed() {
       </div>
 
       {/* Messages */}
-      <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12, background: t['--wt-body-bg'] || '#fff', color: t['--wt-body-text'] || '#1a1a2e' }}>
+      <div ref={scrollRef} className="forgeagent-scrollbar-hidden" style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12, background: t['--wt-body-bg'] || '#fff', color: t['--wt-body-text'] || '#1a1a2e' }}>
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -499,38 +649,36 @@ export default function Embed() {
               style={{
                 display: 'flex',
                 alignItems: 'flex-end',
-                gap: 8,
+                gap: msg.role === 'user' ? 0 : 8,
                 width: '100%',
                 justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
               }}
             >
-              {/* Bot avatar (left of bubble, assistant only) */}
-              {msg.role === 'assistant' && (
+              {msg.role === 'assistant' && !msg.error && (
                 <div style={{
                   width: 28,
                   height: 28,
-                  borderRadius: '50%',
-                  background: t['--wt-bot-bubble'] || 'rgba(0,0,0,0.08)',
-                  border: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`,
+                  borderRadius: botConfig.avatarUrl ? 0 : '50%',
+                  background: botConfig.avatarUrl ? 'transparent' : (t['--wt-bot-bubble'] || 'rgba(0,0,0,0.08)'),
+                  border: botConfig.avatarUrl ? 'none' : `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexShrink: 0,
-                  overflow: 'hidden',
+                  overflow: botConfig.avatarUrl ? 'visible' : 'hidden',
                 }}>
                   {botConfig.avatarUrl
-                    ? <img src={botConfig.avatarUrl} alt="Bot" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ? <img src={botConfig.avatarUrl} alt="Bot" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                     : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={t['--wt-bot-text'] || '#999'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
                       </svg>
                   }
                 </div>
               )}
-
               {/* Bubble */}
               <div
                 style={{
-                  maxWidth: '75%',
+                  maxWidth: '82%',
                   padding: '10px 14px',
                   borderRadius: msg.role === 'user' ? `${bubbleRadius} ${bubbleRadius} 4px ${bubbleRadius}` : `${bubbleRadius} ${bubbleRadius} ${bubbleRadius} 4px`,
                   background: msg.error
@@ -551,10 +699,64 @@ export default function Embed() {
               >
                 {msg.role === 'assistant' && !msg.error ? (
                   <div className="embed-markdown">
-                    <Markdown remarkPlugins={[remarkGfm]}>{msg.content}</Markdown>
+                    <Markdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        a: ({ href, children }) => (
+                          <a href={href} target="_blank" rel="noopener noreferrer">
+                            {children}
+                          </a>
+                        ),
+                      }}
+                    >
+                      {linkifyBareUrls(msg.content)}
+                    </Markdown>
                   </div>
                 ) : (
                   <span style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</span>
+                )}
+
+                {uniqueSources(msg.citations).length > 0 && (
+                  <div style={{ display: 'none', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 10, paddingTop: 8, fontSize: 10, color: t['--wt-bot-text'] || '#1a1a2e', opacity: 0.68 }}>
+                    <span style={{ fontWeight: 700 }}>{uniqueSources(msg.citations).length > 1 ? 'Sources:' : 'Source:'}</span>
+                    {uniqueSources(msg.citations).map((source, i) => {
+                      const commonStyle = {
+                        display: 'inline',
+                        maxWidth: 140,
+                        padding: 0,
+                        fontSize: 10,
+                        fontWeight: 700,
+                        color: t['--wt-bot-text'] || '#1a1a2e',
+                        background: 'transparent',
+                        border: 'none',
+                        textDecoration: source.url ? 'underline' : 'none',
+                        textUnderlineOffset: 2,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap' as const,
+                      };
+                      return source.url ? (
+                        <a
+                          key={`${source.chunk}-${i}`}
+                          href={source.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={source.filename || 'Source Document'}
+                          style={commonStyle}
+                        >
+                          {sourceLabel(source)}
+                        </a>
+                      ) : (
+                        <span
+                          key={`${source.chunk}-${i}`}
+                          title={source.filename || 'Source Document'}
+                          style={commonStyle}
+                        >
+                          {sourceLabel(source)}
+                        </span>
+                      );
+                    })}
+                  </div>
                 )}
 
                 {/* CTA button — welcome message only */}
@@ -644,17 +846,17 @@ export default function Embed() {
             <div style={{
               width: 28,
               height: 28,
-              borderRadius: '50%',
-              background: t['--wt-bot-bubble'] || 'rgba(0,0,0,0.08)',
-              border: `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`,
+              borderRadius: botConfig.avatarUrl ? 0 : '50%',
+              background: botConfig.avatarUrl ? 'transparent' : (t['--wt-bot-bubble'] || 'rgba(0,0,0,0.08)'),
+              border: botConfig.avatarUrl ? 'none' : `1px solid ${t['--wt-input-border'] || '#e5e7eb'}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              overflow: 'hidden',
+              overflow: botConfig.avatarUrl ? 'visible' : 'hidden',
             }}>
               {botConfig.avatarUrl
-                ? <img src={botConfig.avatarUrl} alt="Bot" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ? <img src={botConfig.avatarUrl} alt="Bot" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
                 : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={t['--wt-bot-text'] || '#999'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
                   </svg>
@@ -672,6 +874,8 @@ export default function Embed() {
 
       {/* Markdown styles */}
       <style>{`
+        html, body, #root { width: 100%; height: 100%; overflow: hidden; scrollbar-width: none; }
+        html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; display: none; }
         .embed-markdown p { margin: 0 0 8px 0; }
         .embed-markdown p:last-child { margin-bottom: 0; }
         .embed-markdown strong { font-weight: 700; }
@@ -693,7 +897,7 @@ export default function Embed() {
           margin: 6px 0;
         }
         .embed-markdown pre code { background: transparent; padding: 0; }
-        .embed-markdown a { color: #6366f1; text-decoration: underline; }
+        .embed-markdown a { color: #2563eb !important; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
         .embed-markdown blockquote {
           border-left: 3px solid rgba(0,0,0,0.2);
           margin: 6px 0;

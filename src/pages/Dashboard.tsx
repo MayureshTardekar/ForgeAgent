@@ -131,6 +131,8 @@ export default function Dashboard() {
     name: string;
     template_type: TemplateType;
     welcome_message: string;
+    personality: string;
+    primary_color: string;
   }) => {
     createMutation.mutate(data, {
       onSuccess: () => setCreateDialogOpen(false),

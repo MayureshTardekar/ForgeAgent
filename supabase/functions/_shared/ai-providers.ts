@@ -129,6 +129,13 @@ const GEMINI_BASE_URL =
     "https://generativelanguage.googleapis.com/v1beta/models";
 const GEMINI_CHAT_MODEL = "gemini-2.0-flash";
 
+const GEMINI_SAFETY_SETTINGS = [
+    { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+    { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+    { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+    { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+];
+
 function buildGenerationConfig(temperature: number): Record<string, unknown> {
     const isRagMode = temperature <= 0.1;
     return {
@@ -136,7 +143,7 @@ function buildGenerationConfig(temperature: number): Record<string, unknown> {
         topP: isRagMode ? 0.1 : 0.95,
         topK: isRagMode ? 1 : 40,
         // RAG mode: tighter cap kills rambling. General mode: more headroom for open-ended answers.
-        maxOutputTokens: isRagMode ? 350 : 600,
+        maxOutputTokens: isRagMode ? 900 : 900,
         // Stop sequences are the PRIMARY anti-preamble lever — zero latency cost.
         // Both capitalised and lowercase variants included (Gemini stop sequences are case-sensitive).
         stopSequences: isRagMode
@@ -155,6 +162,28 @@ function buildGenerationConfig(temperature: number): Record<string, unknown> {
     };
 }
 
+function geminiMissingTextError(data: any, message: string): ProviderError {
+    const blockReason = data?.promptFeedback?.blockReason;
+    const finishReason = data?.candidates?.[0]?.finishReason;
+    const safetyRatings = data?.candidates?.[0]?.safetyRatings ?? data?.promptFeedback?.safetyRatings;
+    const wasBlocked = Boolean(blockReason) ||
+        finishReason === "SAFETY" ||
+        finishReason === "PROHIBITED_CONTENT" ||
+        finishReason === "BLOCKLIST";
+
+    if (wasBlocked) {
+        console.warn("[ai-providers] Gemini safety block:", { blockReason, finishReason, safetyRatings });
+        return new ProviderError(
+            `${message}: blocked by Gemini safety settings`,
+            "gemini",
+            400,
+            "I cannot answer that request.",
+        );
+    }
+
+    return new ProviderError(message, "gemini", 500);
+}
+
 async function geminiChat(
     messages: ChatMessage[],
     apiKey: string,
@@ -169,6 +198,7 @@ async function geminiChat(
             parts: [{ text: m.content }],
         })),
         generationConfig: buildGenerationConfig(temperature),
+        safetySettings: GEMINI_SAFETY_SETTINGS,
     };
 
     if (systemMessage) {
@@ -196,7 +226,7 @@ async function geminiChat(
 
     const data = await response.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new ProviderError("Gemini returned empty response", "gemini", 500);
+    if (!text) throw geminiMissingTextError(data, "Gemini returned empty response");
 
     return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
 }
@@ -213,7 +243,7 @@ export const RAG_EXTRACTION_SCHEMA = {
         answer: {
             type: "string",
             description:
-                "Direct answer leading with the fact — 2-4 sentences typically; longer only for procedural or policy questions. NO 'Based on...' or 'According to...' preambles. NO hedging words (I think, probably, it seems). NO markdown. Same language as user. Exactly NULL_RESULT if context is insufficient.",
+                "Direct answer leading with the fact. For steps, lists, limitations, comparisons, or explanations, use markdown bullets or a numbered list with one idea per item. NO 'Based on...' or 'According to...' preambles. NO hedging words (I think, probably, it seems). Same language as user. Exactly NULL_RESULT if context is insufficient.",
         },
         citations: {
             type: "array",
@@ -248,10 +278,11 @@ export async function geminiChatStructured(
             topP: 0.1,
             topK: 1,
             // Aligned with buildGenerationConfig RAG cap — structured path must match.
-            maxOutputTokens: 350,
+            maxOutputTokens: 900,
             responseMimeType: "application/json",
             responseSchema: RAG_EXTRACTION_SCHEMA,
         },
+        safetySettings: GEMINI_SAFETY_SETTINGS,
     };
 
     if (systemMessage) {
@@ -278,7 +309,7 @@ export async function geminiChatStructured(
 
     const data = await response.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new ProviderError("Gemini structured response empty", "gemini", 500);
+    if (!text) throw geminiMissingTextError(data, "Gemini structured response empty");
 
     return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
 }
@@ -303,6 +334,7 @@ export async function geminiChatWithTools(
             parts: [{ text: m.content }],
         })),
         generationConfig: buildGenerationConfig(temperature),
+        safetySettings: GEMINI_SAFETY_SETTINGS,
         tools: [{
             function_declarations: tools.map((t) => ({
                 name: t.name,
@@ -338,7 +370,7 @@ export async function geminiChatWithTools(
     const parts = data?.candidates?.[0]?.content?.parts;
 
     if (!parts?.length) {
-        throw new ProviderError("Gemini returned empty response", "gemini", 500);
+        throw geminiMissingTextError(data, "Gemini returned empty response");
     }
 
     // Check if Gemini wants to call a function
@@ -399,6 +431,7 @@ export async function geminiChatWithFunctionResponse(
     const requestBody: Record<string, unknown> = {
         contents,
         generationConfig: buildGenerationConfig(temperature),
+        safetySettings: GEMINI_SAFETY_SETTINGS,
         tools: [{
             function_declarations: tools.map((t) => ({
                 name: t.name,
@@ -432,7 +465,7 @@ export async function geminiChatWithFunctionResponse(
 
     const data = await response.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new ProviderError("Gemini returned empty after function call", "gemini", 500);
+    if (!text) throw geminiMissingTextError(data, "Gemini returned empty after function call");
 
     return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
 }
@@ -452,6 +485,7 @@ async function geminiChatStream(
             parts: [{ text: m.content }],
         })),
         generationConfig: buildGenerationConfig(temperature),
+        safetySettings: GEMINI_SAFETY_SETTINGS,
     };
 
     if (systemMessage) {
@@ -611,6 +645,7 @@ export async function geminiExtractPdfText(
                     ],
                 },
             ],
+            safetySettings: GEMINI_SAFETY_SETTINGS,
         }),
     });
 
@@ -625,7 +660,7 @@ export async function geminiExtractPdfText(
 
     const data = await response.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new ProviderError("Gemini OCR returned empty result", "gemini", 500);
+    if (!text) throw geminiMissingTextError(data, "Gemini OCR returned empty result");
 
     return text;
 }
@@ -819,7 +854,7 @@ async function groqChat(
             messages: messages.map((m) => ({ role: m.role, content: m.content })),
             temperature,
             // Groq is a fallback — apply same output discipline as primary Gemini path.
-            max_tokens: temperature <= 0.1 ? 350 : 600,
+            max_tokens: temperature <= 0.1 ? 900 : 900,
         }),
     });
 

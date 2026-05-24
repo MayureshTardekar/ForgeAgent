@@ -22,12 +22,29 @@ export function isOriginAllowedForWidget(
     if (!origin) {
         return false;
     }
-    return allowedRows.some(
-        (d) =>
-            d.domain === "*" ||
-            origin === d.domain ||
-            origin.endsWith(d.domain),
-    );
+    
+    let originHost: string;
+    try {
+        originHost = new URL(origin).hostname;
+    } catch {
+        return false;
+    }
+
+    return allowedRows.some((d) => {
+        if (d.domain === "*") return true;
+        
+        let allowedHost = d.domain;
+        try {
+            // If they stored a full URL (e.g. https://example.com), extract hostname
+            if (allowedHost.startsWith("http")) {
+                allowedHost = new URL(allowedHost).hostname;
+            }
+        } catch {
+            // If it's just a domain string, keep it as is
+        }
+        
+        return originHost === allowedHost || originHost.endsWith(`.${allowedHost}`);
+    });
 }
 
 function timingSafeEqual(a: string, b: string): boolean {

@@ -105,7 +105,10 @@ export default function BotSettings() {
         <TabsContent value="overview" className="space-y-4">
           <div className="grid gap-6 lg:grid-cols-2">
             <BotInfoCard bot={bot} />
-            <EmbedCodeGenerator botId={bot.id} />
+            <EmbedCodeGenerator
+              botId={bot.id}
+              avatarUrl={(bot.bot_configs as any)?.avatar_url || null}
+            />
           </div>
         </TabsContent>
 

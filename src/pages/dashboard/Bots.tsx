@@ -16,11 +16,19 @@ export default function Bots() {
   const toggleActiveMutation = useToggleBotActive();
   const deleteBotMutation = useDeleteBot();
 
-  const handleCreateBot = (data: { name: string; template_type: TemplateType; welcome_message: string }) => {
+  const handleCreateBot = (data: {
+    name: string;
+    template_type: TemplateType;
+    welcome_message: string;
+    personality: string;
+    primary_color: string;
+  }) => {
     createBotMutation.mutate({
       name: data.name,
       template_type: data.template_type,
       welcome_message: data.welcome_message,
+      personality: data.personality,
+      primary_color: data.primary_color,
     }, {
       onSuccess: () => setCreateDialogOpen(false),
     });

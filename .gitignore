@@ -126,3 +126,9 @@ docs/
 .lovableignore
 .claude/
 vite.config.ts.timestamp*
+# Added by code-review-graph
+.code-review-graph/
+
+# Supabase local/generated files
+supabase/.temp/
+supabase/schema.sql

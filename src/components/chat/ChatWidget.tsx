@@ -4,7 +4,8 @@ import { ChatWidgetHeader } from '@/components/chat/ChatWidgetHeader';
 import { ThemedChatWidget } from '@/components/chat/ThemedChatWidget';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
-import type { WidgetTheme } from '@/components/chat/widget-themes';
+import { getThemeConfig, type WidgetTheme } from '@/components/chat/widget-themes';
+import { casualFallbackMessage, isCasualOrLowSignalInput } from '@/lib/chatFallback';
 import { MessageCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -13,6 +14,7 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  citations?: { chunk: number; filename?: string; document_id?: string; url?: string }[];
 }
 
 interface ChatWidgetProps {
@@ -22,6 +24,45 @@ interface ChatWidgetProps {
   primaryColor?: string;
   theme?: WidgetTheme | string | null;
   suggestedMessages?: string[];
+  quickReplies?: string[];
+  avatarUrl?: string;
+  ctaButtonLabel?: string | null;
+  ctaButtonUrl?: string | null;
+}
+
+async function friendlyFunctionError(error: unknown) {
+  const status = typeof (error as { status?: unknown })?.status === 'number'
+    ? (error as { status: number }).status
+    : typeof (error as { context?: { status?: unknown } })?.context?.status === 'number'
+      ? (error as { context: { status: number } }).context.status
+      : undefined;
+  const message = error instanceof Error ? error.message : String(error || '');
+  const context = (error as { context?: unknown })?.context;
+  let serverMsg: string | undefined;
+
+  if (context instanceof Response) {
+    const body = await context.clone().json().catch(() => null);
+    serverMsg = typeof body?.error === 'string'
+      ? body.error
+      : typeof body?.answer === 'string'
+        ? body.answer
+        : undefined;
+  }
+
+  if (status === 429 || /rate limit/i.test(message)) {
+    return serverMsg || 'The AI service is busy right now. Please try again in a moment.';
+  }
+  if (status === 401 || status === 403) {
+    return serverMsg || 'This chat is not authorized from the current page.';
+  }
+  if (status === 404) {
+    return serverMsg || 'I could not find this bot configuration.';
+  }
+  if (status === 503 || /temporarily unavailable|non-2xx|function invocation|edge function/i.test(message)) {
+    return serverMsg || 'I hit a temporary issue while generating the answer. Please try once more.';
+  }
+
+  return 'Sorry, I encountered an issue. Please try again.';
 }
 
 export function ChatWidget({
@@ -31,6 +72,10 @@ export function ChatWidget({
   primaryColor,
   theme,
   suggestedMessages = [],
+  quickReplies = [],
+  avatarUrl,
+  ctaButtonLabel,
+  ctaButtonUrl,
 }: ChatWidgetProps) {
   const storageKey = `forgeagent_conv_${botId}`;
   const [isOpen, setIsOpen] = useState(false);
@@ -48,6 +93,7 @@ export function ChatWidget({
   const sendLockRef = useRef(false);
   const queuedSendsRef = useRef<string[]>([]);
   const MAX_QUEUED_SENDS = 5;
+  const themedLauncher = theme ? getThemeConfig(theme).vars['--wt-user-bubble'] : undefined;
 
   useEffect(() => {
     if (isOpen && messages.length === 0) {
@@ -108,16 +154,25 @@ export function ChatWidget({
           bot_id: botId,
           query: content,
           conversation_id: conversationIdRef.current,
-          stream: true,
+          stream: false,
           widget: true,
         },
       });
 
       if (error) {
-        const msg = error.status 
-          ? `Edge Function Error (${error.status}): ${error.message}`
-          : error.message || 'Function invocation failed';
-        throw new Error(msg);
+        if (isCasualOrLowSignalInput(content)) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: (Date.now() + 1).toString(),
+              role: 'assistant',
+              content: casualFallbackMessage(content, botName ? `${botName}'s docs` : 'the uploaded docs'),
+              timestamp: new Date().toISOString(),
+            },
+          ]);
+          return;
+        }
+        throw new Error(await friendlyFunctionError(error));
       }
 
       // Check if it's a Response object (streaming) or parsed data
@@ -139,6 +194,7 @@ export function ChatWidget({
             role: 'assistant',
             content: payload.answer || 'Sorry, I encountered an error processing your request.',
             timestamp: new Date().toISOString(),
+            citations: payload.citations,
           },
         ]);
         return;
@@ -191,6 +247,16 @@ export function ChatWidget({
                 conversationIdRef.current = payload.conversation_id;
                 setConversationId(payload.conversation_id);
               }
+
+              if (payload.done && payload.citations) {
+                setMessages((prev) =>
+                  prev.map((msg) =>
+                    msg.id === assistantId
+                      ? { ...msg, citations: payload.citations }
+                      : msg,
+                  ),
+                );
+              }
             } catch {
               // skip malformed SSE lines
             }
@@ -214,23 +280,20 @@ export function ChatWidget({
           role: 'assistant',
           content: json.answer || 'Sorry, I encountered an error processing your request.',
           timestamp: new Date().toISOString(),
+          citations: json.citations,
         },
       ]);
     } catch (err) {
-      const fallback =
-        'Sorry, I encountered an issue. Please try again or contact support if the problem persists.';
-      const detail =
-        err instanceof Error && err.message.trim().length > 0
-          ? err.message
-          : typeof err === 'string' && err.trim()
-            ? err
-            : fallback;
+      const detail = await friendlyFunctionError(err);
+      const contentForError = isCasualOrLowSignalInput(content)
+        ? casualFallbackMessage(content, botName ? `${botName}'s docs` : 'the uploaded docs')
+        : detail;
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: detail,
+          content: contentForError,
           timestamp: new Date().toISOString(),
         },
       ]);
@@ -246,26 +309,47 @@ export function ChatWidget({
     return (
       <Button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-4 right-4 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 z-50"
-        style={primaryColor ? { backgroundColor: primaryColor } : undefined}
+        className={
+          avatarUrl
+            ? 'fixed bottom-4 right-4 h-14 w-14 rounded-full !bg-transparent p-0 shadow-none hover:!bg-transparent hover:shadow-none transition-transform duration-300 hover:scale-105 z-50 overflow-visible'
+            : 'fixed bottom-4 right-4 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 z-50'
+        }
+        style={!avatarUrl && (primaryColor || themedLauncher) ? { background: primaryColor || themedLauncher } : undefined}
+        title={`Open ${botName}`}
       >
-        <MessageCircle className="h-6 w-6 text-white" />
+        {avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt={botName}
+            className="h-full w-full object-contain"
+            draggable={false}
+          />
+        ) : (
+          <MessageCircle className="h-6 w-6 text-white" />
+        )}
       </Button>
     );
   }
 
   return (
-    <ThemedChatWidget theme={theme} isOpen={isOpen} onClose={() => setIsOpen(false)}>
+    <ThemedChatWidget
+      theme={theme}
+      isOpen={isOpen}
+      onClose={() => setIsOpen(false)}
+      sizeStorageKey={`forgeagent_widget_size_${botId}`}
+    >
       <ChatWidgetHeader
         botName={botName}
         onMinimize={() => setIsOpen(false)}
         primaryColor={!theme ? primaryColor : undefined}
         themed={!!theme}
+        avatarUrl={avatarUrl}
+        subtitle="Business assistant"
       />
 
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto p-4 scroll-smooth wt-body"
+        className="forgeagent-scrollbar-hidden flex-1 overflow-y-auto p-4 scroll-smooth wt-body"
       >
         {messages.map((msg) => (
           <ChatMessage
@@ -274,6 +358,12 @@ export function ChatWidget({
             content={msg.content}
             timestamp={msg.timestamp}
             themed={!!theme}
+            citations={msg.citations}
+            avatarUrl={avatarUrl}
+            isWelcome={msg.id === 'welcome'}
+            ctaButtonLabel={ctaButtonLabel || undefined}
+            ctaButtonUrl={ctaButtonUrl || undefined}
+            showAvatar={msg.role === 'assistant'}
           />
         ))}
         {isTyping && (
@@ -298,6 +388,30 @@ export function ChatWidget({
           ))}
         </div>
       )}
+
+      {(() => {
+        const lastAssistant = [...messages].reverse().find((msg) => msg.role === 'assistant');
+        const hasSuggestedIntro = messages.length === 1 && suggestedMessages.length > 0;
+        if (!lastAssistant || quickReplies.length === 0 || isTyping || hasSuggestedIntro) return null;
+        return (
+          <div className="flex flex-wrap gap-2 px-4 pb-3">
+            {quickReplies.map((reply) => (
+              <button
+                key={reply}
+                onClick={() => handleSend(reply)}
+                className="max-w-full rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
+                style={{
+                  borderColor: 'var(--wt-user-bubble, hsl(var(--primary)))',
+                  color: 'var(--wt-user-bubble, hsl(var(--primary)))',
+                  background: 'transparent',
+                }}
+              >
+                <span className="block truncate">{reply}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
 
       <ChatInput onSend={handleSend} disabled={isTyping} themed={!!theme} />
     </ThemedChatWidget>
