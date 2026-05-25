@@ -1,285 +1,207 @@
-# 🤖 ForgeAgent
-
-**AI-Powered No-Code Chatbot Builder**
-
-Build, train, and deploy intelligent chatbots for your website in minutes. No coding required.
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)](https://reactjs.org/)
-[![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com/)
-
----
-
-## ✨ Features
-
-### 🎨 **No-Code Bot Builder**
-- 8 pre-built templates (Support, Sales, FAQ, Onboarding, etc.)
-- Drag-and-drop document upload
-- Customizable personality and branding
-
-### 🧠 **RAG-Powered Intelligence**
-- Upload PDFs, TXT, and Markdown files
-- Automatic text extraction and embedding
-- Vector similarity search with pgvector
-- Context-aware responses using Gemini AI
-
-### 💬 **Embeddable Chat Widget**
-- Beautiful, responsive chat interface
-- One-line embed code (`<script>` tag)
-- Customizable colors and welcome messages
-- Minimize/maximize functionality
-
-### 📊 **Analytics Dashboard**
-- Real-time conversation tracking
-- Document processing status
-- Bot performance metrics
-- Human handoff queue
-
-### 🔒 **Enterprise-Ready**
-- Row-Level Security (RLS) with Supabase
-- Multi-tenant architecture
-- Role-based access control
-- Secure document storage
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Node.js 18+ and npm
-- Supabase account ([sign up free](https://supabase.com))
-- Gemini API key ([get one here](https://aistudio.google.com/apikey))
-
-### Installation
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/MayureshTardekar/agent-forge.git
-   cd agent-forge
-   ```
-
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
-
-3. **Set up environment variables**
-   
-   Create a `.env` file in the root directory:
-   ```env
-   VITE_SUPABASE_URL=your_supabase_project_url
-   VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-   GEMINI_API_KEY=your_gemini_api_key
-   ```
-
-4. **Run database migrations**
-   
-   Execute the SQL in `supabase/migrations/initial_schema.sql` in your Supabase SQL Editor.
-
-5. **Start the development server**
-   ```bash
-   npm run dev
-   ```
-
-6. **Open your browser**
-   
-   Navigate to `http://localhost:8080`
-
----
-
-## 📁 Project Structure
-
-```
-ForgeAgent/
-├── src/
-│   ├── components/
-│   │   ├── bot/              # Bot settings & embed code
-│   │   ├── chat/             # Chat widget components
-│   │   ├── dashboard/        # Dashboard UI components
-│   │   ├── documents/        # Document upload & management
-│   │   └── layout/           # Layout components (sidebar, header)
-│   ├── hooks/                # React Query hooks
-│   ├── pages/                # Route pages
-│   │   └── dashboard/        # Dashboard sub-pages
-│   ├── integrations/         # Supabase client & types
-│   └── lib/                  # Utilities & mock data
-├── supabase/
-│   ├── functions/            # Edge Functions (serverless API)
-│   │   ├── create-bot/
-│   │   ├── list-bots/
-│   │   ├── delete-bot/
-│   │   ├── upload-document/
-│   │   ├── process-document/
-│   │   └── chat-response/
-│   └── migrations/           # Database schema
-└── public/                   # Static assets
-```
-
----
-
-## 🛠️ Tech Stack
-
-### Frontend
-- **React 18** - UI framework
-- **TypeScript** - Type safety
-- **Vite** - Build tool
-- **TailwindCSS** - Styling
-- **shadcn/ui** - Component library
-- **React Query** - Data fetching
-- **React Router** - Navigation
-
-### Backend
-- **Supabase** - Backend-as-a-Service
-  - PostgreSQL database
-  - Authentication
-  - Storage
-  - Edge Functions (Deno)
-- **pgvector** - Vector similarity search
-- **Gemini AI** - LLM & embeddings
-- **Groq** - LLM fallback (LLaMA 3.3 70B)
-
----
-
-## 📚 How It Works
-
-### 1. **Create a Bot**
-Users select a template (e.g., Customer Support) and customize the bot's name, personality, and branding.
-
-### 2. **Upload Documents**
-Upload knowledge base documents (PDFs, text files). The system:
-- Extracts text content
-- Splits into chunks
-- Generates embeddings using Gemini
-- Stores vectors in PostgreSQL with pgvector
-
-### 3. **Embed on Website**
-Copy the generated `<script>` tag and paste it into your website's HTML.
-
-### 4. **Chat with Visitors**
-When a visitor asks a question:
-- Query is embedded
-- Similar document chunks are retrieved (vector search)
-- Context + query sent to Gemini AI
-- Response displayed in chat widget
-
----
-
-## 🔧 Configuration
-
-### Bot Templates
-
-ForgeAgent supports 8 bot templates:
-
-| Template | Use Case |
-|----------|----------|
-| **Customer Support** | Handle customer inquiries and issues |
-| **Sales Assistant** | Lead qualification and product info |
-| **Onboarding Guide** | Guide new users through setup |
-| **FAQ Bot** | Answer frequently asked questions |
-| **Lead Generation** | Capture and qualify leads |
-| **Feedback Collector** | Gather user feedback and surveys |
-| **Appointment Booking** | Schedule appointments and meetings |
-| **Custom Bot** | Build from scratch |
-
-### Personality Options
-- Professional
-- Friendly
-- Formal
-- Casual
-
----
-
-## 🚢 Deployment
-
-### Deploy to Vercel (Recommended)
-
-1. **Push to GitHub** (already done!)
-2. **Import to Vercel**
-   - Go to [vercel.com](https://vercel.com)
-   - Click "Import Project"
-   - Select your GitHub repo
-3. **Add environment variables**
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-4. **Deploy!**
-
-### Deploy Edge Functions
-
-```bash
-supabase functions deploy create-bot
-supabase functions deploy list-bots
-supabase functions deploy delete-bot
-supabase functions deploy upload-document
-supabase functions deploy process-document
-supabase functions deploy chat-response
-```
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please follow these steps:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 👨‍💻 Author
-
-**Mayuresh Tardekar**
-
-- GitHub: [@MayureshTardekar](https://github.com/MayureshTardekar)
-- Email: mayutardekar1205@gmail.com
-
----
-
-## 🙏 Acknowledgments
-
-- [Supabase](https://supabase.com) - Backend infrastructure
-- [Google Gemini](https://ai.google.dev) - LLM & embeddings
-- [Groq](https://groq.com) - Fast LLM inference
-- [shadcn/ui](https://ui.shadcn.com) - UI components
-
----
-
-## 📊 Project Status
-
-**Current Version:** 1.0.0 (MVP)
-
-**Completed Features:**
-- ✅ Bot creation & management
-- ✅ Document upload & processing
-- ✅ RAG-powered chat responses
-- ✅ Embeddable chat widget
-- ✅ Dashboard analytics
-
-**Upcoming Features:**
-- 🔄 Authentication & user management
-- 🔄 Advanced analytics
-- 🔄 Human handoff system
-- 🔄 Multi-language support
-- 🔄 Custom branding options
-
----
-
-## 📞 Support
-
-For support, email mayutardekar1205@gmail.com or open an issue on GitHub.
-
----
-
 <div align="center">
-  <strong>Built with ❤️ by Mayuresh Tardekar</strong>
+
+# ForgeAgent
+
+### Turn your documents into an AI agent that lives on your website.
+
+Build a custom AI chatbot for your business in under 5 minutes — no code, no AI expertise, no per-message pricing traps. Upload your docs, customize the personality, paste one line of code. Your bot is live.
+
+[Live Demo](#) · [Get Started](#-quick-start) · [Why AgentForge](#why-agentforge)
+
+<br/>
+
+<!-- Replace with hero screenshot of the dashboard or live widget -->
+<img src="docs/screenshots/hero.png" alt="AgentForge hero" width="900"/>
+
 </div>
+
+---
+
+## The Problem
+
+Setting up a real AI chatbot for your business today means picking your poison:
+
+- **Off-the-shelf SaaS bots** — generic, expensive per-message, your customer data lives on their servers.
+- **Build it yourself** — weeks of stitching together LLMs, vector databases, embedding pipelines, and a frontend.
+- **Hire a consultant** — slow, costly, and you're locked in forever.
+
+What's missing: a tool that lets a non-technical owner take their existing knowledge — product docs, FAQs, manuals, policies — and turn it into a chatbot that **actually knows their business**, in the time it takes to brew a coffee.
+
+That's AgentForge.
+
+---
+
+## What AgentForge Does
+
+AgentForge is a no-code AI agent builder. You bring the knowledge — it builds the bot.
+
+1. **Upload your documents** (PDF, Markdown, plain text)
+2. **Pick a template and personality** (Support, Sales, FAQ, Onboarding…)
+3. **Copy one line of HTML** onto your website
+4. **Your bot is live** — answering visitor questions 24/7, grounded in your own content
+
+Think of it as ChatGPT, but one that knows *only* your business and stays completely under your control.
+
+<!-- Screenshot: bot builder / template selection screen -->
+<div align="center">
+  <img src="docs/screenshots/bot-builder.png" alt="Bot builder" width="850"/>
+</div>
+
+---
+
+## Why AgentForge
+
+|                              | Generic SaaS bots | DIY (LangChain, etc.) | **AgentForge** |
+| ---------------------------- | :---------------: | :-------------------: | :------------: |
+| Time to deploy               |      Minutes      |      Days–weeks       |   **Minutes**  |
+| Coding required              |       None        |      A lot of it      |    **None**    |
+| Answers grounded in your docs |    Sometimes      |    If you build it    |    **Always**  |
+| Own your data                |        No         |          Yes          |     **Yes**    |
+| Multi-bot, multi-document    |     Limited       |     Custom build      |  **Built in**  |
+| Analytics included           |    Paid tier      |    Build yourself     |  **Built in**  |
+| Bring your own API keys      |       Rare        |          Yes          |     **Yes**    |
+| Open source                  |        No         |   Pieces of it        |     **Yes**    |
+
+In one line: **the speed of SaaS, the control of DIY, the price of neither.**
+
+---
+
+## Features
+
+### Bring Your Own Knowledge
+Drop in PDFs, Markdown, or text files. AgentForge automatically extracts text, splits it into semantic chunks, and embeds them into a searchable vector store. No preprocessing, no labeling, no schema design.
+
+### RAG That Actually Works
+Every reply is grounded in your documents using retrieval-augmented generation with `pgvector` cosine similarity search. Answers come from *your* content — not the model's imagination. No hallucinations, no off-topic drift.
+
+### Drop-In Chat Widget
+One `<script>` tag and your bot is on any website — Shopify, WordPress, Webflow, plain HTML. Fully themeable: colors, welcome message, position, avatar. Minimizes, remembers conversations, mobile-ready.
+
+### 8 Pre-Built Templates
+Start from one of: Customer Support · Sales Assistant · FAQ Bot · Onboarding Guide · Lead Generation · Feedback Collector · Appointment Booking · Custom. Each ships with sensible defaults so you're never staring at a blank screen.
+
+### Multi-Model AI Engine with Auto-Failover
+Powered by **Gemini 2.0 Flash** with automatic failover to **Groq's LLaMA 3.3 70B** if the primary is rate-limited or down. Multi-key rotation across the Gemini key pool. Bring your own keys (BYOK) and the system will use yours first.
+
+### Real-Time Analytics
+See every conversation, response quality, document health, top user questions, and where your bot is struggling — all in one dashboard. Catch gaps in your knowledge base before customers do.
+
+### Multi-Tenant by Design
+Row-level security on every table. Bots, documents, conversations, and visitors are completely isolated between users. Build an agency offering — every client gets their own walled garden.
+
+<!-- Screenshot: dashboard analytics view -->
+<div align="center">
+  <img src="docs/screenshots/analytics.png" alt="Analytics dashboard" width="850"/>
+</div>
+
+---
+
+## How It Works
+
+```
+   Your Documents             Knowledge Layer            Your Website
+   ──────────────             ───────────────            ────────────
+    PDF · MD · TXT   ─►   Chunked + Embedded   ─►   pgvector Search
+                                                          │
+                                                          ▼
+                                                   Gemini / Groq LLM
+                                                          │
+                                                          ▼
+                                                   Embedded Widget  ─►  Visitor
+```
+
+Under the hood:
+
+1. **Ingest** — Documents are split into semantic chunks and embedded using Gemini's `gemini-embedding-001` model (1536-dim, auto-discovered via the Gemini ListModels API).
+2. **Store** — Embeddings land in Postgres with the `pgvector` extension, indexed for sub-second cosine similarity search.
+3. **Retrieve** — Each visitor question is embedded on the fly; the top-k most relevant chunks for *that bot's namespace* are pulled.
+4. **Respond** — Retrieved context + the visitor's question are sent to Gemini Flash; the answer streams back into the widget in under a second.
+
+The entire pipeline runs on **Supabase Edge Functions** — globally distributed, no servers to manage, scales to zero when idle.
+
+<!-- Screenshot: live chat widget on a sample website -->
+<div align="center">
+  <img src="docs/screenshots/widget.png" alt="Live chat widget" width="850"/>
+</div>
+
+---
+
+## Who It's For
+
+- **SaaS founders** — Onboard new signups with a bot trained on your docs. Replace "Read the docs" with "Ask the docs."
+- **E-commerce stores** — Pre-purchase questions answered instantly from your product catalog and policies.
+- **Agencies** — Stand up branded chatbots for clients in an afternoon. Multi-tenant by default.
+- **Internal tools teams** — Build an HR bot, IT helpdesk, or onboarding assistant from your internal wiki.
+- **Solo operators** — 24/7 customer support without hiring a single person.
+
+---
+
+## Screenshots
+
+<!-- Add screenshots here. Suggested set: -->
+
+**Dashboard — all your bots at a glance**
+<div align="center">
+  <img src="docs/screenshots/dashboard.png" alt="Dashboard" width="850"/>
+</div>
+
+**Bot configuration — personality, branding, templates**
+<div align="center">
+  <img src="docs/screenshots/bot-config.png" alt="Bot config" width="850"/>
+</div>
+
+**Document upload & processing**
+<div align="center">
+  <img src="docs/screenshots/documents.png" alt="Documents" width="850"/>
+</div>
+
+**Embed code — one line, any site**
+<div align="center">
+  <img src="docs/screenshots/embed.png" alt="Embed code" width="850"/>
+</div>
+
+**Live chat in action**
+<div align="center">
+  <img src="docs/screenshots/chat-live.png" alt="Live chat" width="850"/>
+</div>
+
+---
+
+## Tech Stack
+
+A modern, fully serverless architecture chosen for speed, scale, and developer ergonomics:
+
+| Layer        | Choice                                                                |
+| ------------ | --------------------------------------------------------------------- |
+| Frontend     | React 18 · TypeScript · Vite · Tailwind · shadcn/ui · TanStack Query  |
+| Routing      | React Router v6                                                       |
+| Backend      | Supabase (Postgres · Auth · Storage · Edge Functions on Deno)         |
+| Vector DB    | pgvector (1536-dim cosine similarity)                                 |
+| Primary LLM  | Gemini 2.0 Flash                                                      |
+| Fallback LLM | Groq LLaMA 3.3 70B Versatile                                          |
+| Embeddings   | gemini-embedding-001 (auto-discovered)                                |
+| Hosting      | Vercel (frontend) · Supabase (everything else)                        |
+
+---
+
+## Roadmap
+
+**Live now**
+- Multi-bot accounts with auth
+- Document RAG pipeline (PDF / MD / TXT)
+- Embeddable chat widget
+- 8 bot templates + custom
+- Multi-model failover (Gemini + Groq)
+- Analytics dashboard
+- BYOK (backend ready)
+
+**Shipping next**
+- BYOK UI for end-users
+- Visual flow builder for branching conversations
+- Human handoff with live agent inbox
+- Multi-language support
+- Slack / WhatsApp / Discord delivery channels
+- White-label and custom domains for agencies
+
+---
+
