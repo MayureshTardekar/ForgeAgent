@@ -141,7 +141,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
                 key={s}
                 className={cn(
                   'flex items-center gap-1 font-medium transition-colors',
-                  i <= stepIndex ? 'text-primary' : 'text-muted-foreground/50'
+                  i <= stepIndex ? 'text-foreground' : 'text-muted-foreground/50'
                 )}
               >
                 <span
@@ -150,13 +150,13 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
                     i < stepIndex
                       ? 'bg-primary text-primary-foreground border-primary'
                       : i === stepIndex
-                        ? 'border-primary text-primary'
+                        ? 'border-primary bg-primary/20 text-foreground'
                         : 'border-muted-foreground/30 text-muted-foreground/50'
                   )}
                 >
                   {i < stepIndex ? <Check className="h-3 w-3" /> : i + 1}
                 </span>
-                {s}
+                <span className="hidden min-[460px]:inline">{s}</span>
               </span>
             ))}
           </div>
@@ -166,21 +166,21 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
         <DialogHeader>
           <DialogTitle>
             {currentStep === 'Template' && 'Choose a Template'}
-            {currentStep === 'Details' && 'Name Your Bot'}
+            {currentStep === 'Details' && 'Name your agent'}
             {currentStep === 'Personality' && 'Set Personality & Theme'}
             {currentStep === 'Review' && 'Review & Create'}
           </DialogTitle>
           <DialogDescription>
             {currentStep === 'Template' && 'Pick a template to get started quickly.'}
-            {currentStep === 'Details' && 'Give your bot a name and welcome message.'}
-            {currentStep === 'Personality' && 'Choose how your bot communicates and looks.'}
+            {currentStep === 'Details' && 'Give your agent a name and welcome message.'}
+            {currentStep === 'Personality' && 'Choose how your agent communicates and looks.'}
             {currentStep === 'Review' && 'Everything looks good? Hit create!'}
           </DialogDescription>
         </DialogHeader>
 
         {/* ── Step 1: Template ── */}
         {currentStep === 'Template' && (
-          <div className="grid grid-cols-2 gap-3 py-4">
+          <div className="grid grid-cols-1 gap-3 py-4 min-[440px]:grid-cols-2">
             {botTemplates.map((template) => {
               const Icon = iconMap[template.icon];
               return (
@@ -188,12 +188,12 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
                   key={template.id}
                   onClick={() => handleTemplateSelect(template.id)}
                   className={cn(
-                    'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:bg-muted',
+                    'group flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:bg-muted',
                     selectedTemplate === template.id && 'border-primary bg-primary/5'
                   )}
                 >
-                  <div className="rounded-lg bg-primary/10 p-2">
-                    <Icon className="h-5 w-5 text-primary" />
+                  <div className="app-icon-tile rounded-lg bg-primary p-2 text-primary-foreground">
+                    <Icon className="h-5 w-5" />
                   </div>
                   <div>
                     <p className="font-medium">{template.name}</p>
@@ -209,12 +209,12 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
         {currentStep === 'Details' && (
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="bot-name">Bot Name</Label>
+              <Label htmlFor="bot-name">Agent name</Label>
               <Input
                 id="bot-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Customer Support Bot"
+                placeholder="e.g., Customer support agent"
               />
             </div>
             <div className="space-y-2">
@@ -223,7 +223,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
                 id="welcome-message"
                 value={welcomeMessage}
                 onChange={(e) => setWelcomeMessage(e.target.value)}
-                placeholder="The first message your bot will send..."
+                placeholder="The first message your agent will send…"
                 rows={3}
               />
             </div>
@@ -235,7 +235,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
           <div className="space-y-6 py-4">
             <div className="space-y-3">
               <Label>Personality</Label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 min-[440px]:grid-cols-2">
                 {PERSONALITIES.map((p) => (
                   <button
                     key={p.id}
@@ -323,7 +323,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
           {currentStep === 'Review' ? (
             <Button onClick={handleCreate} disabled={!name}>
               <Check className="h-4 w-4 mr-1" />
-              Create Bot
+              Create agent
             </Button>
           ) : currentStep !== 'Template' ? (
             <Button onClick={() => setStepIndex((i) => i + 1)} disabled={!canGoNext}>
