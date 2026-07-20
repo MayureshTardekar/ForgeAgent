@@ -102,7 +102,7 @@ export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps
 
         {showAdvanced && (
           <div className="space-y-4 rounded-2xl border border-border bg-muted/30 p-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label>Position</Label>
                 <Select value={position} onValueChange={setPosition}>
@@ -157,9 +157,9 @@ export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps
               </div>
             </div>
 
-            <div className="rounded-xl bg-foreground p-4 text-background">
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">CSS Override Example</h4>
-              <pre className="whitespace-pre-wrap font-mono text-xs text-background/60">{`/* Reposition the floating button */
+            <div className="overflow-hidden rounded-xl bg-[#0b0d0f] p-4 text-[#f4f1e8]">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#dfff68]">CSS Override Example</h4>
+              <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs text-[#f4f1e8]/60">{`/* Reposition the floating button */
 #forgeagent-widget {
   bottom: 100px !important;
   right: 30px !important;
@@ -172,9 +172,9 @@ export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps
 }`}</pre>
             </div>
 
-            <div className="rounded-xl bg-foreground p-4 text-background">
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">JS API</h4>
-              <pre className="whitespace-pre-wrap font-mono text-xs text-background/60">{`// Open/close chat programmatically
+            <div className="overflow-hidden rounded-xl bg-[#0b0d0f] p-4 text-[#f4f1e8]">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#dfff68]">JS API</h4>
+              <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs text-[#f4f1e8]/60">{`// Open/close chat programmatically
 window.ForgeAgent.open();
 window.ForgeAgent.close();
 window.ForgeAgent.toggle();
