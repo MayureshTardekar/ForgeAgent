@@ -26,13 +26,13 @@
     --input: 43 17% 79%;
     --ring: 74 100% 58%;
     --radius: 1rem;
-    --sidebar-background: 210 15% 5%;
-    --sidebar-foreground: 44 35% 93%;
+    --sidebar-background: 45 43% 97%;
+    --sidebar-foreground: 210 15% 5%;
     --sidebar-primary: 74 100% 70%;
     --sidebar-primary-foreground: 210 15% 5%;
-    --sidebar-accent: 200 12% 11%;
-    --sidebar-accent-foreground: 44 35% 93%;
-    --sidebar-border: 200 10% 14%;
+    --sidebar-accent: 43 25% 89%;
+    --sidebar-accent-foreground: 210 15% 5%;
+    --sidebar-border: 43 17% 82%;
     --sidebar-ring: 74 100% 58%;
   }
 
@@ -84,6 +84,97 @@
   background:
     radial-gradient(circle at 84% 8%, hsl(var(--primary) / 0.1), transparent 26rem),
     hsl(var(--background));
+}
+
+.app-content {
+  container-name: app-content;
+  container-type: inline-size;
+}
+
+.app-sidebar {
+  will-change: width, transform;
+}
+
+.app-icon-tile,
+.app-icon-tile svg {
+  transition-duration: 240ms;
+  transition-property: transform, background-color, color, box-shadow;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .group:hover > .app-icon-tile,
+  .group:hover .app-icon-tile {
+    transform: translateY(-2px);
+  }
+
+  .group:hover > .app-icon-tile svg,
+  .group:hover .app-icon-tile svg {
+    transform: rotate(-5deg) scale(1.08);
+  }
+}
+
+.app-card-grid,
+.app-chart-grid,
+.app-split-grid,
+.app-stats-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container app-content (min-width: 36rem) {
+  .app-card-grid,
+  .app-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container app-content (min-width: 56rem) {
+  .app-page-header {
+    align-items: flex-end;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .app-page-header-actions {
+    flex: 0 1 auto;
+    justify-content: flex-end;
+    width: auto;
+  }
+
+  .app-stats-grid--five {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container app-content (min-width: 64rem) {
+  .app-chart-grid,
+  .app-split-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .app-split-grid--knowledge {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  }
+
+  .app-split-grid--preview {
+    grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+  }
+}
+
+@container app-content (min-width: 72rem) {
+  .app-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .app-stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container app-content (min-width: 80rem) {
+  .app-stats-grid--five {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 .app-main > * {
