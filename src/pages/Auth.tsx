@@ -249,8 +249,8 @@ export default function Auth() {
       <section className="flex min-h-screen items-center bg-background px-5 py-10 sm:px-10 lg:px-12 xl:px-20">
         <div className="mx-auto w-full max-w-md">
           <div className="mb-10 flex items-center justify-between lg:hidden">
-            <Link to="/" className="flex items-center gap-2.5">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-foreground text-primary">
+            <Link to="/" className="group flex items-center gap-2.5">
+              <span className="app-icon-tile grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground">
                 <Bot className="h-4 w-4" />
               </span>
               <span className="text-sm font-semibold">ForgeAgent</span>
