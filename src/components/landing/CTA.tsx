@@ -1,101 +1,99 @@
-import { useRef, useState, useCallback } from 'react';
-import { Button } from '@/components/ui/button';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import { ArrowRight, Check, Copy, Github, Terminal } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { motion, useInView } from 'framer-motion';
 
-const benefits = [
-  'No credit card required',
-  'Set up in under 5 minutes',
-  'Unlimited test conversations',
-  'Free forever plan available',
-];
-
-const containerVariants = {
-  hidden: {},
-  visible: {
-    transition: { staggerChildren: 0.12 },
-  },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, x: -30 },
-  visible: { opacity: 1, x: 0, transition: { duration: 0.5, ease: 'easeOut' } },
-};
+const GITHUB_URL = 'https://github.com/MayureshTardekar/ForgeAgent';
+const cloneCommand = 'git clone https://github.com/MayureshTardekar/ForgeAgent.git';
 
 export function CTA() {
-  const ref = useRef<HTMLElement>(null);
-  const isInView = useInView(ref, { once: true, margin: '-100px' });
-  const buttonRef = useRef<HTMLDivElement>(null);
-  const [magneticOffset, setMagneticOffset] = useState({ x: 0, y: 0 });
+  const [copied, setCopied] = useState(false);
 
-  const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    if (!buttonRef.current) return;
-    const rect = buttonRef.current.getBoundingClientRect();
-    const x = (e.clientX - rect.left - rect.width / 2) * 0.15;
-    const y = (e.clientY - rect.top - rect.height / 2) * 0.15;
-    setMagneticOffset({ x, y });
-  }, []);
-
-  const handleMouseLeave = useCallback(() => {
-    setMagneticOffset({ x: 0, y: 0 });
-  }, []);
+  const copyCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(cloneCommand);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
-    <section ref={ref} className="bg-gradient-to-r from-primary to-accent py-24 overflow-hidden">
-      <div className="mx-auto max-w-7xl px-6 lg:px-8">
-        <motion.div
-          initial={{ opacity: 0, y: 50 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.7, ease: [0.25, 0.46, 0.45, 0.94] }}
-          className="mx-auto max-w-2xl text-center"
-        >
-          <h2 className="text-3xl font-bold tracking-tight text-primary-foreground sm:text-4xl">
-            Ready to build your AI assistant?
-          </h2>
-          <p className="mt-4 text-lg text-primary-foreground/80">
-            Join thousands of businesses using ForgeAgent to automate customer support
-            and boost engagement.
-          </p>
+    <section className="bg-[#f4f1e8] px-4 py-4 sm:px-6 sm:py-6">
+      <div className="relative mx-auto max-w-[1480px] overflow-hidden rounded-[34px] bg-[#dfff68] px-6 py-20 text-[#0b0d0f] sm:px-10 sm:py-24 lg:px-16 lg:py-28">
+        <div aria-hidden="true" className="absolute -right-20 -top-28 h-80 w-80 rounded-full border-[60px] border-black/[0.04]" />
+        <div aria-hidden="true" className="absolute -bottom-28 -left-20 h-72 w-72 rounded-full border-[50px] border-black/[0.04]" />
 
-          {/* Benefits */}
+        <div className="relative grid items-end gap-14 lg:grid-cols-[1fr_0.72fr]">
           <motion.div
-            variants={containerVariants}
-            initial="hidden"
-            animate={isInView ? 'visible' : 'hidden'}
-            className="mt-8 flex flex-wrap items-center justify-center gap-x-8 gap-y-4"
+            initial={{ opacity: 0, y: 26 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '-80px' }}
           >
-            {benefits.map((benefit) => (
-              <motion.div key={benefit} variants={itemVariants} className="flex items-center gap-2 text-primary-foreground">
-                <CheckCircle2 className="h-5 w-5 text-primary-foreground/80" />
-                <span className="text-sm font-medium">{benefit}</span>
-              </motion.div>
-            ))}
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-black/45">Open source, end to end</p>
+            <h2 className="landing-display mt-6 max-w-4xl text-5xl font-semibold leading-[0.9] tracking-[-0.07em] sm:text-6xl lg:text-[5.4rem]">
+              Run it. Own it. Improve it.
+            </h2>
+            <p className="mt-7 max-w-2xl text-base leading-7 text-black/58 sm:text-lg">
+              Start in the hosted builder or inspect the stack yourself. ForgeAgent keeps the path from document to deployed agent visible and adaptable.
+            </p>
+
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              <Link
+                to="/auth"
+                className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-[#0b0d0f] px-6 py-4 text-sm font-semibold text-white transition-transform hover:-translate-y-1"
+              >
+                Build an agent
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              </Link>
+              <a
+                href={GITHUB_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-black/15 px-6 py-4 text-sm font-semibold transition-colors hover:bg-black/[0.05]"
+              >
+                <Github className="h-4 w-4" />
+                Explore the repository
+              </a>
+            </div>
           </motion.div>
 
-          {/* CTA Button with magnetic effect */}
-          <div className="mt-10">
-            <motion.div
-              ref={buttonRef}
-              onMouseMove={handleMouseMove}
-              onMouseLeave={handleMouseLeave}
-              animate={{ x: magneticOffset.x, y: magneticOffset.y }}
-              transition={{ type: 'spring', stiffness: 150, damping: 15 }}
-              className="inline-block"
-            >
-              <Button
-                asChild
-                size="lg"
-                className="bg-background text-foreground hover:bg-background/90 px-8 py-6 text-lg font-semibold shadow-lg"
+          <motion.div
+            initial={{ opacity: 0, y: 26 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '-80px' }}
+            transition={{ delay: 0.1 }}
+            className="rounded-[26px] bg-[#0b0d0f] p-3 text-white shadow-[0_30px_80px_rgba(0,0,0,0.2)] sm:p-4"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 px-2 pb-3">
+              <div className="flex items-center gap-2 text-[10px] text-white/40">
+                <Terminal className="h-3.5 w-3.5 text-[#dfff68]" />
+                Start from source
+              </div>
+              <span className="rounded-full bg-[#dfff68]/10 px-2 py-1 text-[9px] font-medium text-[#dfff68]">GitHub</span>
+            </div>
+            <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white/[0.06] px-4 py-4">
+              <span className="text-[#dfff68]">$</span>
+              <code className="min-w-0 flex-1 truncate text-[10px] text-white/58 sm:text-xs">{cloneCommand}</code>
+              <button
+                type="button"
+                onClick={copyCommand}
+                aria-label={copied ? 'Clone command copied' : 'Copy clone command'}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 text-white/45 transition-colors hover:text-white"
               >
-                <Link to="/dashboard">
-                  Start Building Now
-                  <ArrowRight className="ml-2 h-5 w-5" />
-                </Link>
-              </Button>
-            </motion.div>
-          </div>
-        </motion.div>
+                {copied ? <Check className="h-3.5 w-3.5 text-[#dfff68]" /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2 px-1 pt-3">
+              {['React', 'Supabase', 'pgvector'].map((item) => (
+                <div key={item} className="rounded-xl border border-white/10 px-2 py-2.5 text-center text-[9px] text-white/38">
+                  {item}
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        </div>
       </div>
     </section>
   );
