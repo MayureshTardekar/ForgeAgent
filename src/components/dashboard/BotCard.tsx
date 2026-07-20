@@ -46,7 +46,7 @@ export function BotCard({ bot, onToggleActive, onDelete }: BotCardProps) {
       <div className="h-1 w-full bg-primary" />
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-3">
         <div className="space-y-1">
-          <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl bg-foreground text-primary">
+          <div className="app-icon-tile mb-3 grid h-11 w-11 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/20">
             <MessageSquare className="h-5 w-5" />
           </div>
           <h3 className="text-lg font-semibold leading-none tracking-[-0.025em]">{bot.name}</h3>
@@ -84,7 +84,7 @@ export function BotCard({ bot, onToggleActive, onDelete }: BotCardProps) {
               className="text-destructive"
               onClick={() => onDelete?.(bot.id)}
             >
-              Delete Bot
+              Delete agent
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
