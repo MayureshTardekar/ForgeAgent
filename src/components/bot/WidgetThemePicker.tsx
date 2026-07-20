@@ -15,7 +15,7 @@ export function WidgetThemePicker({ value, onChange }: WidgetThemePickerProps) {
       <p className="text-xs text-muted-foreground">
         Choose the visual style your client will see in the embedded widget.
       </p>
-      <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 min-[440px]:grid-cols-3 sm:grid-cols-4">
         {WIDGET_THEMES.map((id) => {
           const config = themeConfigs[id];
           const isActive = value === id;
@@ -25,7 +25,7 @@ export function WidgetThemePicker({ value, onChange }: WidgetThemePickerProps) {
               type="button"
               onClick={() => onChange(id)}
               className={cn(
-                'relative flex flex-col items-center gap-1.5 rounded-xl border-2 p-3 transition-all hover:scale-105',
+                'group relative flex min-w-0 flex-col items-center gap-1.5 rounded-xl border-2 p-3 transition-all hover:-translate-y-0.5 hover:shadow-md',
                 isActive
                   ? 'border-primary ring-2 ring-primary/20'
                   : 'border-border hover:border-primary/40'
@@ -33,7 +33,7 @@ export function WidgetThemePicker({ value, onChange }: WidgetThemePickerProps) {
             >
               {isActive && (
                 <div className="absolute top-1.5 right-1.5 h-5 w-5 rounded-full bg-primary flex items-center justify-center">
-                  <Check className="h-3 w-3 text-primary-foreground" />
+                  <Check className="h-3 w-3 text-primary-foreground transition-transform duration-200 group-hover:scale-110" />
                 </div>
               )}
               {/* Preview swatch */}
@@ -41,7 +41,7 @@ export function WidgetThemePicker({ value, onChange }: WidgetThemePickerProps) {
                 className="h-12 w-full rounded-lg"
                 style={{ background: config.previewGradient }}
               />
-              <span className="text-[11px] font-medium text-foreground leading-tight text-center">
+              <span className="w-full break-words text-center text-[11px] font-medium leading-tight text-foreground">
                 {config.label}
               </span>
             </button>
