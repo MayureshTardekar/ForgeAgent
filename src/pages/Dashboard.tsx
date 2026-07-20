@@ -11,6 +11,7 @@ import { Bot, FileText, HelpCircle, MessageSquare, Plus, Users } from 'lucide-re
 import { useState } from 'react';
 import Joyride from 'react-joyride';
 import type { TooltipRenderProps } from 'react-joyride';
+import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
 function TourTooltip({
   continuous,
@@ -141,11 +142,7 @@ export default function Dashboard() {
 
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
-      </div>
-    );
+    return <PageLoadingState label="Loading overview" />;
   }
 
   return (
@@ -171,29 +168,27 @@ export default function Dashboard() {
         }}
       />
 
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Dashboard</h1>
-          <p className="text-muted-foreground">
-            Manage your AI chatbots and monitor performance
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        eyebrow="Command center"
+        title="Your agent workspace"
+        description="Build, monitor, and improve every agent from one focused view."
+        actions={
+          <>
           <Button variant="ghost" size="icon" onClick={restartTour} title="Replay tour">
             <HelpCircle className="h-4 w-4" />
           </Button>
           <Button data-tour="create-bot" onClick={() => setCreateDialogOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
-            Create Bot
+            Create agent
           </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Stats */}
       <div data-tour="stats-grid" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatsCard
-          title="Total Bots"
+          title="Total agents"
           value={bots.length}
           icon={Bot}
           trend={calculateBotTrend(bots)}
@@ -207,7 +202,7 @@ export default function Dashboard() {
           title="Documents"
           value={stats?.totalDocuments ?? 0}
           icon={FileText}
-          description="Across all bots"
+          description="Across all agents"
         />
         <StatsCard
           title="Pending Handoffs"
@@ -218,11 +213,14 @@ export default function Dashboard() {
 
       {/* Bots Grid */}
       <div data-tour="bots-section">
-        <h2 className="mb-4 text-xl font-semibold">Your Bots</h2>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-xl font-semibold tracking-[-0.03em]">Active workspace</h2>
+          <span className="text-xs text-muted-foreground">{bots.length} agent{bots.length === 1 ? '' : 's'}</span>
+        </div>
         {bots.length === 0 ? (
           <EmptyState onCreateBot={() => setCreateDialogOpen(true)} />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {bots.map(bot => (
               <BotCard
                 key={bot.id}
