@@ -15,9 +15,9 @@ import { cn } from '@/lib/utils';
 
 const iconMap: Record<Notification['type'], React.ReactNode> = {
   handoff: <HandMetal className="h-4 w-4 text-destructive" />,
-  bot_created: <Bot className="h-4 w-4 text-primary" />,
+  bot_created: <Bot className="h-4 w-4 text-foreground" />,
   document_processed: <FileText className="h-4 w-4 text-accent-foreground" />,
-  system: <Info className="h-4 w-4 text-primary" />,
+  system: <Info className="h-4 w-4 text-foreground" />,
 };
 
 export function NotificationsDropdown() {
@@ -35,7 +35,7 @@ export function NotificationsDropdown() {
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align="end" className="w-[min(20rem,calc(100vw-2rem))]">
         <DropdownMenuLabel className="flex items-center justify-between">
           <span>Notifications</span>
           {unreadCount > 0 && (
