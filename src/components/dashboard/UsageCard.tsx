@@ -127,14 +127,16 @@ export function UsageCard() {
   const isAtLimit = pct >= 100;
 
   return (
-    <Card className={isNearLimit && !isPremium ? 'border-yellow-400/60' : ''}>
+    <Card className={isNearLimit && !isPremium ? 'border-yellow-400/60' : 'bg-foreground text-background'}>
       <CardHeader className="flex flex-row items-start justify-between pb-3">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Cpu className="h-4 w-4 text-primary" />
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
+              <Cpu className="h-4 w-4" />
+            </span>
             AI Usage Today
           </CardTitle>
-          <CardDescription>Daily chat request usage</CardDescription>
+          <CardDescription className={isNearLimit && !isPremium ? '' : 'text-background/45'}>Daily chat request usage</CardDescription>
         </div>
         <Badge variant={PLAN_COLORS[plan]} className="capitalize">
           {PLAN_LABELS[plan]}
@@ -152,12 +154,12 @@ export function UsageCard() {
                     ? 'text-destructive font-medium'
                     : isNearLimit
                       ? 'text-yellow-600 dark:text-yellow-400 font-medium'
-                      : 'text-muted-foreground'
+                      : isNearLimit && !isPremium ? 'text-muted-foreground' : 'text-background/55'
                 }
               >
                 {usedToday} / {dailyLimit} requests
               </span>
-              <span className="text-muted-foreground text-xs">resets daily</span>
+              <span className={isNearLimit && !isPremium ? 'text-muted-foreground text-xs' : 'text-background/35 text-xs'}>resets daily</span>
             </div>
             <Progress
               value={pct}
@@ -182,7 +184,7 @@ export function UsageCard() {
         {/* Provider breakdown */}
         {providerBreakdown.length > 0 && (
           <div className="space-y-1">
-            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">
+            <p className={isNearLimit && !isPremium ? 'text-xs text-muted-foreground font-medium uppercase tracking-wide' : 'text-xs text-background/35 font-medium uppercase tracking-wide'}>
               By Provider
             </p>
             <div className="flex flex-wrap gap-2">
