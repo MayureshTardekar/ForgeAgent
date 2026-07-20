@@ -149,7 +149,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
     bot.bot_configs?.personality ?? 'professional',
   );
   const [primaryColor, setPrimaryColor] = useState(
-    bot.bot_configs?.primary_color ?? '#6366f1',
+    bot.bot_configs?.primary_color ?? '#dfff68',
   );
   const savedAvatarUrl = (bot.bot_configs as { avatar_url?: string | null } | null)?.avatar_url ?? '';
   const [avatarUrl, setAvatarUrl] = useState(savedAvatarUrl);
@@ -344,7 +344,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
           </div>
 
           {/* Business Adaptation */}
-          <div className="space-y-4 rounded-lg border bg-muted/20 p-4">
+          <div className="space-y-4 rounded-2xl border border-border/70 bg-muted/30 p-4">
             <div className="flex items-start gap-3">
               <div className="rounded-md bg-primary/10 p-2 text-primary">
                 <Briefcase className="h-4 w-4" />
