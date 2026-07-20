@@ -19,7 +19,7 @@ export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps
 
   // Advanced options
   const [position, setPosition] = useState('bottom-right');
-  const [color, setColor] = useState('#6366f1');
+  const [color, setColor] = useState('#dfff68');
   const [offsetX, setOffsetX] = useState('20');
   const [offsetY, setOffsetY] = useState('20');
 
@@ -31,7 +31,7 @@ export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps
   const dataAttrs: string[] = [`s.dataset.botId = '${jsString(botId)}';`];
   if (avatarUrl) dataAttrs.push(`s.dataset.avatarUrl = '${jsString(avatarUrl)}';`);
   if (position !== 'bottom-right') dataAttrs.push(`s.dataset.position = '${position}';`);
-  if (color !== '#6366f1') dataAttrs.push(`s.dataset.color = '${color}';`);
+  if (color !== '#dfff68') dataAttrs.push(`s.dataset.color = '${color}';`);
   if (offsetX !== '20') dataAttrs.push(`s.dataset.offsetX = '${offsetX}';`);
   if (offsetY !== '20') dataAttrs.push(`s.dataset.offsetY = '${offsetY}';`);
 
@@ -70,7 +70,7 @@ export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps
           <Textarea
             value={embedCode}
             readOnly
-            className="font-mono text-sm min-h-[150px]"
+            className="min-h-[180px] bg-[#0b0d0f] font-mono text-xs leading-6 text-[#dfff68]"
           />
           <Button
             onClick={handleCopy}
@@ -101,7 +101,7 @@ export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps
         </button>
 
         {showAdvanced && (
-          <div className="space-y-4 border rounded-lg p-4">
+          <div className="space-y-4 rounded-2xl border border-border bg-muted/30 p-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Position</Label>
@@ -128,7 +128,7 @@ export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps
                   <Input
                     value={color}
                     onChange={(e) => setColor(e.target.value)}
-                    placeholder="#6366f1"
+                    placeholder="#dfff68"
                     className="flex-1"
                   />
                 </div>
@@ -157,9 +157,9 @@ export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps
               </div>
             </div>
 
-            <div className="bg-muted p-3 rounded-md">
-              <h4 className="font-semibold text-xs mb-2 text-muted-foreground uppercase tracking-wider">CSS Override Example</h4>
-              <pre className="text-xs font-mono text-muted-foreground whitespace-pre-wrap">{`/* Reposition the floating button */
+            <div className="rounded-xl bg-foreground p-4 text-background">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">CSS Override Example</h4>
+              <pre className="whitespace-pre-wrap font-mono text-xs text-background/60">{`/* Reposition the floating button */
 #forgeagent-widget {
   bottom: 100px !important;
   right: 30px !important;
@@ -172,9 +172,9 @@ export function EmbedCodeGenerator({ botId, avatarUrl }: EmbedCodeGeneratorProps
 }`}</pre>
             </div>
 
-            <div className="bg-muted p-3 rounded-md">
-              <h4 className="font-semibold text-xs mb-2 text-muted-foreground uppercase tracking-wider">JS API</h4>
-              <pre className="text-xs font-mono text-muted-foreground whitespace-pre-wrap">{`// Open/close chat programmatically
+            <div className="rounded-xl bg-foreground p-4 text-background">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">JS API</h4>
+              <pre className="whitespace-pre-wrap font-mono text-xs text-background/60">{`// Open/close chat programmatically
 window.ForgeAgent.open();
 window.ForgeAgent.close();
 window.ForgeAgent.toggle();
@@ -183,7 +183,7 @@ window.ForgeAgent.destroy();`}</pre>
           </div>
         )}
 
-        <div className="bg-muted p-4 rounded-lg">
+        <div className="rounded-xl border border-border/70 bg-muted/45 p-4">
           <h4 className="font-semibold mb-2 text-sm">Installation Instructions:</h4>
           <ol className="text-sm space-y-1 list-decimal list-inside text-muted-foreground">
             <li>Copy the embed code above</li>
