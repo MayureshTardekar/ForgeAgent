@@ -45,7 +45,7 @@ export function ProfileCard({ profile, onSave, isSaving }: ProfileCardProps) {
               id="email"
               value={profile?.email || ''}
               disabled
-              className="bg-muted"
+              className="bg-muted/60"
             />
           </div>
           <div className="grid gap-2">
