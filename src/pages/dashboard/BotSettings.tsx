@@ -9,8 +9,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useUpdateBotConfig } from '@/hooks/useBots';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, FileText, Loader2, MessageSquare } from 'lucide-react';
+import { ArrowLeft, FileText, MessageSquare } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
 export default function BotSettings() {
   const { id } = useParams<{ id: string }>();
@@ -43,11 +44,7 @@ export default function BotSettings() {
   };
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <Loader2 className="h-8 w-8 animate-spin" />
-      </div>
-    );
+    return <PageLoadingState label="Loading agent" />;
   }
 
   if (!bot) {
@@ -59,43 +56,31 @@ export default function BotSettings() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Button variant="outline" size="icon" asChild>
-          <Link to="/dashboard">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
-        <div className="flex-1">
-          <h1 className="text-3xl font-bold">{bot.name}</h1>
-          <p className="text-muted-foreground">
-            Configure your bot settings and get the embed code
-          </p>
-        </div>
-        <Badge variant={bot.is_active ? 'default' : 'secondary'}>
-          {bot.is_active ? 'Active' : 'Inactive'}
-        </Badge>
-      </div>
-
-      {/* Quick Actions */}
-      <div className="flex gap-4">
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Agent control"
+        title={bot.name}
+        description="Configure behavior, deployment, actions, and access boundaries."
+        aside={<Badge variant={bot.is_active ? 'default' : 'secondary'}>{bot.is_active ? 'Active' : 'Inactive'}</Badge>}
+        actions={<>
+        <Button variant="outline" asChild><Link to="/dashboard/bots"><ArrowLeft className="h-4 w-4" />All agents</Link></Button>
         <Button asChild>
           <Link to={`/dashboard/bots/${id}/preview`}>
             <MessageSquare className="mr-2 h-4 w-4" />
-            Preview Chat
+            Preview
           </Link>
         </Button>
         <Button variant="outline" asChild>
           <Link to={`/dashboard/bots/${id}/docs`}>
             <FileText className="mr-2 h-4 w-4" />
-            Manage Documents
+            Knowledge
           </Link>
         </Button>
-      </div>
+        </>}
+      />
 
-      <Tabs defaultValue="overview" className="space-y-4">
-        <TabsList>
+      <Tabs defaultValue="overview" className="space-y-6">
+        <TabsList className="h-auto w-full justify-start overflow-x-auto p-1 sm:w-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="configuration">Configuration</TabsTrigger>
           <TabsTrigger value="actions">Actions</TabsTrigger>
