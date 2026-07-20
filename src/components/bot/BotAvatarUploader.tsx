@@ -57,7 +57,7 @@ export function BotAvatarUploader({
         {/* Current Avatar Preview */}
         <div className="flex items-center gap-4">
           <Avatar className="h-20 w-20 border-2 border-border">
-            <AvatarImage src={previewUrl} alt="Bot avatar" />
+            <AvatarImage src={previewUrl} alt="Agent avatar" />
             <AvatarFallback className="bg-primary text-primary-foreground">
               <Bot className="h-8 w-8" />
             </AvatarFallback>
