@@ -6,17 +6,13 @@ import { ProfileCard } from '@/components/settings/ProfileCard';
 import { WebhooksCard } from '@/components/settings/WebhooksCard';
 import { Button } from '@/components/ui/button';
 import { useProfile } from '@/hooks/useProfile';
-import { Loader2 } from 'lucide-react';
+import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
 export default function Settings() {
   const { profile, isLoading, updateProfile, isError } = useProfile();
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+    return <PageLoadingState label="Loading settings" />;
   }
 
   if (isError) {
@@ -29,13 +25,12 @@ export default function Settings() {
   }
 
   return (
-    <div className="space-y-8 max-w-4xl mx-auto">
-      <div>
-        <h1 className="text-3xl font-bold">Settings</h1>
-        <p className="text-muted-foreground">
-          Manage your account settings and preferences
-        </p>
-      </div>
+    <div className="mx-auto max-w-5xl space-y-8">
+      <PageHeader
+        eyebrow="Workspace control"
+        title="Settings"
+        description="Manage identity, providers, notifications, integrations, and appearance."
+      />
 
       <div className="grid gap-6">
         <ApiKeyManagement />
