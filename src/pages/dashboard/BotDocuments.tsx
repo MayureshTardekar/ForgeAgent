@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useDeleteDocument, useDocuments, useScrapeUrl, useUploadDocument } from '@/hooks/useDocuments';
-import { Globe, Loader2 } from 'lucide-react';
+import { ArrowLeft, Globe, Loader2 } from 'lucide-react';
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
 export default function BotDocuments() {
   const { id } = useParams<{ id: string }>();
@@ -33,23 +34,19 @@ export default function BotDocuments() {
   };
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <Loader2 className="h-8 w-8 animate-spin" />
-      </div>
-    );
+    return <PageLoadingState label="Loading knowledge base" />;
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Documents</h1>
-        <p className="text-muted-foreground">
-          Upload documents or scrape URLs to train your bot's knowledge base
-        </p>
-      </div>
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Agent knowledge"
+        title="Knowledge base"
+        description="Upload files or import public pages to ground this agent’s answers."
+        actions={<Button variant="outline" asChild><Link to="/dashboard/bots"><ArrowLeft className="h-4 w-4" />All agents</Link></Button>}
+      />
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
         <div className="space-y-6">
           <Card>
             <CardHeader>
