@@ -41,7 +41,7 @@ export function DocumentUploader({
       onDragOver={handleDragOver}
       onClick={() => !isUploading && fileInputRef.current?.click()}
       className={cn(
-        'cursor-pointer border border-dashed border-foreground/20 bg-muted/25 transition-all hover:border-foreground/35 hover:bg-muted/45',
+        'group cursor-pointer border border-dashed border-foreground/20 bg-muted/25 transition-all hover:border-foreground/35 hover:bg-muted/45',
         isUploading && 'opacity-50 cursor-not-allowed'
       )}
     >
@@ -56,12 +56,12 @@ export function DocumentUploader({
         />
         {isUploading ? (
           <>
-            <span className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-foreground text-primary"><Loader2 className="h-6 w-6 animate-spin" /></span>
+            <span className="app-icon-tile mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm shadow-primary/20"><Loader2 className="h-6 w-6 animate-spin" /></span>
             <p className="text-sm font-medium">Adding document…</p>
           </>
         ) : (
           <>
-            <span className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-foreground text-primary"><FileText className="h-6 w-6" /></span>
+            <span className="app-icon-tile mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm shadow-primary/20"><FileText className="h-6 w-6" /></span>
             <p className="mb-1 text-sm font-semibold">
               Drop a source file here
             </p>
