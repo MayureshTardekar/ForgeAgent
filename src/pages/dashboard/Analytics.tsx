@@ -19,7 +19,6 @@ import {
   Download,
   FileText,
   HelpCircle,
-  Loader2,
   MessageSquare,
   SmilePlus,
   TrendingUp,
@@ -41,12 +40,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
 const PROVIDER_COLORS: Record<string, string> = {
-  gemini: '#6366f1',
-  groq: '#22c55e',
-  openai: '#f59e0b',
-  claude: '#a855f7',
+  gemini: '#b4d64a',
+  groq: '#4f6b63',
+  openai: '#f0a35e',
+  claude: '#9b8db5',
 };
 
 const CHART_STYLE = {
@@ -71,11 +71,7 @@ export default function Analytics() {
   const { data: gapData } = useKnowledgeGaps();
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+    return <PageLoadingState label="Preparing analytics" />;
   }
 
   const stats = data || {
@@ -98,15 +94,11 @@ export default function Analytics() {
 
   return (
     <div className="space-y-6">
-      {/* Header with date range + export */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Analytics</h1>
-          <p className="text-muted-foreground">
-            Monitor your chatbot performance and usage
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        eyebrow="Signals"
+        title="Agent analytics"
+        description="Understand usage, quality, knowledge coverage, and where visitors still need help."
+        actions={<div className="flex flex-wrap items-center gap-2">
           {/* Date Range Selector */}
           <div className="flex items-center bg-muted rounded-lg p-1 gap-0.5">
             <Calendar className="h-3.5 w-3.5 text-muted-foreground ml-2 mr-1" />
@@ -151,8 +143,8 @@ export default function Analytics() {
               Export
             </Button>
           )}
-        </div>
-      </div>
+        </div>}
+      />
 
       {/* Stats Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -203,8 +195,8 @@ export default function Analytics() {
                   <AreaChart data={stats.conversationsByDay}>
                     <defs>
                       <linearGradient id="convGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                        <stop offset="5%" stopColor="#b4d64a" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#b4d64a" stopOpacity={0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
@@ -214,7 +206,7 @@ export default function Analytics() {
                     <Area
                       type="monotone"
                       dataKey="count"
-                      stroke="#6366f1"
+                      stroke="#9fbe3f"
                       strokeWidth={2}
                       fill="url(#convGradient)"
                       name="Conversations"
@@ -243,8 +235,8 @@ export default function Analytics() {
                   <AreaChart data={stats.messagesByDay}>
                     <defs>
                       <linearGradient id="msgGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#22c55e" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
+                        <stop offset="5%" stopColor="#4f6b63" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#4f6b63" stopOpacity={0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
@@ -254,7 +246,7 @@ export default function Analytics() {
                     <Area
                       type="monotone"
                       dataKey="count"
-                      stroke="#22c55e"
+                      stroke="#4f6b63"
                       strokeWidth={2}
                       fill="url(#msgGradient)"
                       name="Messages"
@@ -298,7 +290,7 @@ export default function Analytics() {
                       {stats.messagesByBot.map((_, index) => (
                         <Cell
                           key={`cell-${index}`}
-                          fill={['#6366f1', '#8b5cf6', '#a78bfa', '#c4b5fd', '#ddd6fe'][index] || '#6366f1'}
+                          fill={['#b4d64a', '#c7e661', '#4f6b63', '#81978f', '#d7d3c8'][index] || '#b4d64a'}
                         />
                       ))}
                     </Bar>
@@ -340,7 +332,7 @@ export default function Analytics() {
                         return (
                           <Cell
                             key={`hour-${index}`}
-                            fill={`rgba(99, 102, 241, ${0.15 + intensity * 0.85})`}
+                            fill={`rgba(180, 214, 74, ${0.15 + intensity * 0.85})`}
                           />
                         );
                       })}
