@@ -98,15 +98,15 @@ export default function Analytics() {
         eyebrow="Signals"
         title="Agent analytics"
         description="Understand usage, quality, knowledge coverage, and where visitors still need help."
-        actions={<div className="flex flex-wrap items-center gap-2">
+        actions={<div className="flex w-full min-w-0 flex-wrap items-center gap-2 min-[560px]:w-auto">
           {/* Date Range Selector */}
-          <div className="flex items-center bg-muted rounded-lg p-1 gap-0.5">
+          <div className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-1">
             <Calendar className="h-3.5 w-3.5 text-muted-foreground ml-2 mr-1" />
             {DATE_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 onClick={() => setDateRange(opt.value)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
+                className={`shrink-0 px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
                   dateRange === opt.value
                     ? 'bg-background text-foreground shadow-sm'
                     : 'text-muted-foreground hover:text-foreground'
@@ -120,10 +120,10 @@ export default function Analytics() {
           {data && data.availableBots && data.availableBots.length > 0 && (
             <Select value={botId} onValueChange={setBotId}>
               <SelectTrigger className="w-[160px] h-8 text-xs bg-background">
-                <SelectValue placeholder="All Bots" />
+                <SelectValue placeholder="All agents" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Bots</SelectItem>
+                <SelectItem value="all">All agents</SelectItem>
                 {data.availableBots.map((bot) => (
                   <SelectItem key={bot.id} value={bot.id}>
                     {bot.name}
@@ -147,7 +147,7 @@ export default function Analytics() {
       />
 
       {/* Stats Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="app-stats-grid app-stats-grid--five grid gap-4">
         <StatsCard
           title="Conversations"
           value={stats.totalConversations.toLocaleString()}
@@ -158,7 +158,7 @@ export default function Analytics() {
           title="Messages"
           value={stats.totalMessages.toLocaleString()}
           icon={BarChart3}
-          description="Across all bots"
+          description="Across all agents"
         />
         <StatsCard
           title="Avg/Chat"
@@ -181,7 +181,7 @@ export default function Analytics() {
       </div>
 
       {/* Charts Row 1: Conversations + Messages trends */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="app-chart-grid grid gap-6">
         {/* Conversations Area Chart */}
         <Card>
           <CardHeader className="pb-2">
@@ -264,12 +264,12 @@ export default function Analytics() {
       </div>
 
       {/* Charts Row 2: Messages by Bot + Hourly Activity */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="app-chart-grid grid gap-6">
         {/* Messages by Bot */}
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Messages by Bot</CardTitle>
-            <CardDescription>Top 5 most active bots</CardDescription>
+            <CardTitle className="text-base">Messages by agent</CardTitle>
+            <CardDescription>Top five most active agents</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[280px]">
@@ -350,21 +350,22 @@ export default function Analytics() {
       </div>
 
       {/* Charts Row 3: Provider Breakdown + Document Stats */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="app-chart-grid grid gap-6">
         {/* Provider Breakdown */}
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Zap className="h-4 w-4 text-primary" />
+              <Zap className="h-4 w-4 text-foreground" />
               AI Provider Usage
             </CardTitle>
             <CardDescription>Requests by provider</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-[280px]">
+            <div className="h-[360px] md:h-[280px]">
               {stats.providerBreakdown.length > 0 ? (
-                <div className="flex items-center gap-6 h-full">
-                  <ResponsiveContainer width="55%" height="100%">
+                <div className="flex h-full flex-col items-center gap-3 md:flex-row md:gap-6">
+                  <div className="h-[180px] w-full md:h-full md:w-[55%]">
+                  <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
                         data={stats.providerBreakdown}
@@ -387,6 +388,7 @@ export default function Analytics() {
                       <Tooltip contentStyle={CHART_STYLE} />
                     </PieChart>
                   </ResponsiveContainer>
+                  </div>
                   <div className="space-y-3 flex-1">
                     {stats.providerBreakdown.map((entry) => {
                       const total = stats.providerBreakdown.reduce((s, e) => s + e.count, 0);
@@ -422,10 +424,10 @@ export default function Analytics() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
-              <FileText className="h-4 w-4 text-primary" />
+              <FileText className="h-4 w-4 text-foreground" />
               Knowledge Base Status
             </CardTitle>
-            <CardDescription>Documents per bot</CardDescription>
+            <CardDescription>Documents per agent</CardDescription>
           </CardHeader>
           <CardContent>
             {stats.documentStats.length > 0 ? (
@@ -455,11 +457,11 @@ export default function Analytics() {
       </div>
 
       {/* Charts Row 4: Top Bots + Top Queries */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="app-chart-grid grid gap-6">
         {/* Top Bots */}
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Top Performing Bots</CardTitle>
+            <CardTitle className="text-base">Top performing agents</CardTitle>
             <CardDescription>Ranked by number of conversations</CardDescription>
           </CardHeader>
           <CardContent>
@@ -491,7 +493,7 @@ export default function Analytics() {
               </div>
             ) : (
               <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
-                No bot activity yet. Create a bot and start conversations to see analytics.
+                No agent activity yet. Create an agent and start conversations to see analytics.
               </div>
             )}
           </CardContent>
@@ -539,7 +541,7 @@ export default function Analytics() {
             Knowledge Gaps
           </CardTitle>
           <CardDescription>
-            Questions your bots couldn't answer — add docs to fill these gaps
+            Questions your agents could not answer—add source material to close these gaps.
           </CardDescription>
           {gapData && gapData.stats.total > 0 && (
             <div className="flex gap-3 mt-2">
@@ -583,7 +585,7 @@ export default function Analytics() {
             <div className="flex flex-col items-center justify-center h-32 text-muted-foreground">
               <HelpCircle className="h-8 w-8 mb-2 opacity-30" />
               <p className="text-sm">No knowledge gaps detected yet.</p>
-              <p className="text-xs mt-1">Gaps appear when your bot can't answer a question.</p>
+              <p className="text-xs mt-1">Gaps appear when an agent cannot answer a question.</p>
             </div>
           )}
         </CardContent>
