@@ -1,4 +1,4 @@
-import { useEffect, useRef, ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import Lenis from '@studio-freight/lenis';
 
 interface SmoothScrollProviderProps {
@@ -9,28 +9,27 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
   const lenisRef = useRef<Lenis | null>(null);
 
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
     const lenis = new Lenis({
-      duration: 1.2,
-      easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      duration: 1.05,
+      easing: (value: number) => Math.min(1, 1.001 - Math.pow(2, -10 * value)),
       orientation: 'vertical',
       smoothWheel: true,
     });
-
     lenisRef.current = lenis;
 
-    function raf(time: number) {
+    let frame = 0;
+    const raf = (time: number) => {
       lenis.raf(time);
-      requestAnimationFrame(raf);
-    }
-
-    requestAnimationFrame(raf);
-
-    // Expose lenis instance on window for GSAP ScrollTrigger integration
-    (window as any).__lenis = lenis;
+      frame = requestAnimationFrame(raf);
+    };
+    frame = requestAnimationFrame(raf);
 
     return () => {
+      cancelAnimationFrame(frame);
       lenis.destroy();
-      (window as any).__lenis = undefined;
+      lenisRef.current = null;
     };
   }, []);
 
