@@ -50,7 +50,7 @@ export default function Bots() {
           <Skeleton className="h-8 w-32" />
           <Skeleton className="h-10 w-32" />
         </div>
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="app-card-grid grid gap-6">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-48 w-full" />
           ))}
@@ -77,7 +77,7 @@ export default function Bots() {
       {bots.length === 0 ? (
         <EmptyState onCreateBot={() => setCreateDialogOpen(true)} />
       ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="app-card-grid grid gap-6">
           {bots.map((bot: Bot) => (
             <BotCard
               key={bot.id}
