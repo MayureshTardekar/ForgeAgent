@@ -50,7 +50,7 @@ export default function BotSettings() {
   if (!bot) {
     return (
       <div className="flex items-center justify-center h-full">
-        <p className="text-muted-foreground">Bot not found</p>
+        <p className="text-muted-foreground">Agent not found</p>
       </div>
     );
   }
@@ -88,7 +88,7 @@ export default function BotSettings() {
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="app-chart-grid grid gap-6">
             <BotInfoCard bot={bot} />
             <EmbedCodeGenerator
               botId={bot.id}
@@ -98,7 +98,7 @@ export default function BotSettings() {
         </TabsContent>
 
         <TabsContent value="configuration">
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="app-chart-grid grid gap-6">
             <BotConfigForm
               bot={bot}
               onSave={handleSaveConfig}
@@ -112,7 +112,7 @@ export default function BotSettings() {
         </TabsContent>
 
         <TabsContent value="security">
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="app-chart-grid grid gap-6">
             <DomainWhitelist botId={bot.id} />
           </div>
         </TabsContent>
