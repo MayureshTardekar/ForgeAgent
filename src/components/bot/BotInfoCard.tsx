@@ -47,10 +47,10 @@ export function BotInfoCard({ bot }: BotInfoCardProps) {
           <div className="flex items-center gap-2">
             <div
               className="w-8 h-8 rounded border"
-              style={{ backgroundColor: bot.bot_configs?.primary_color || '#6366f1' }}
+              style={{ backgroundColor: bot.bot_configs?.primary_color || '#dfff68' }}
             />
             <span className="text-sm font-mono">
-              {bot.bot_configs?.primary_color || '#6366f1'}
+              {bot.bot_configs?.primary_color || '#dfff68'}
             </span>
           </div>
         </div>
