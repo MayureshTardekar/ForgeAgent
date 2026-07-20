@@ -44,7 +44,7 @@ export function StatsCard({
               </p>
             )}
           </div>
-          <div className="grid h-11 w-11 place-items-center rounded-xl bg-foreground text-primary shadow-sm">
+          <div className="app-icon-tile grid h-11 w-11 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/20">
             <Icon className="h-5 w-5" />
           </div>
         </div>
