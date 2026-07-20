@@ -18,7 +18,7 @@ export default function Handoffs() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <Loader2 className="h-8 w-8 animate-spin text-foreground" />
       </div>
     );
   }
@@ -33,8 +33,8 @@ export default function Handoffs() {
         <div className="flex items-start justify-between">
           <div>
             <CardTitle className="text-lg font-medium flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-primary" />
-              {handoff.bot_name || 'Unknown Bot'}
+              <MessageSquare className="h-4 w-4 text-foreground" />
+              {handoff.bot_name || 'Unknown agent'}
             </CardTitle>
             <CardDescription>
               Requested {new Date(handoff.created_at).toLocaleString()}
@@ -60,7 +60,7 @@ export default function Handoffs() {
             {handoff.reason || 'No reason provided'}
           </div>
 
-          <div className="flex gap-2 justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -85,7 +85,7 @@ export default function Handoffs() {
               <Button
                 size="sm"
                 variant="outline"
-                className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                className="text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
                 onClick={() => updateStatus.mutate({ id: handoff.id, status: 'resolved' })}
               >
                 <CheckCircle2 className="mr-2 h-4 w-4" />
@@ -109,9 +109,9 @@ export default function Handoffs() {
             <div className="text-xl font-semibold tracking-[-0.04em] text-destructive">{pendingHandoffs.length}</div>
             <div className="text-[9px] font-semibold uppercase tracking-[0.13em] text-muted-foreground">Pending</div>
           </div>
-          <div className="min-w-[92px] rounded-xl bg-foreground px-4 py-2.5 text-center text-background">
-            <div className="text-xl font-semibold tracking-[-0.04em] text-primary">{inProgressHandoffs.length}</div>
-            <div className="text-[9px] font-semibold uppercase tracking-[0.13em] text-background/45">Active</div>
+          <div className="min-w-[92px] rounded-xl bg-primary px-4 py-2.5 text-center text-primary-foreground shadow-sm shadow-primary/20">
+            <div className="text-xl font-semibold tracking-[-0.04em]">{inProgressHandoffs.length}</div>
+            <div className="text-[9px] font-semibold uppercase tracking-[0.13em] text-primary-foreground/60">Active</div>
           </div>
         </>}
       />
@@ -250,7 +250,7 @@ function ConversationSheet({
       <SheetContent className="w-full sm:max-w-lg flex flex-col p-0">
         <SheetHeader className="p-6 pb-4 border-b">
           <SheetTitle className="flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-primary" />
+            <MessageSquare className="h-5 w-5 text-foreground" />
             Conversation
           </SheetTitle>
         </SheetHeader>
