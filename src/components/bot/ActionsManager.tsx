@@ -100,7 +100,7 @@ function ActionForm({
   return (
     <Card className="border-primary/30">
       <CardContent className="pt-6 space-y-4">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label>Action Name</Label>
             <Input
@@ -166,7 +166,7 @@ function ActionForm({
           />
         </div>
 
-        <div className="flex gap-2 justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={isPending}>
             Cancel
           </Button>
@@ -190,14 +190,14 @@ export function ActionsManager({ botId }: ActionsManagerProps) {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5" />
               AI Actions
             </CardTitle>
             <CardDescription>
-              Define API actions your bot can execute during conversations
+              Define API actions your agent can execute during conversations
             </CardDescription>
           </div>
           <Button size="sm" onClick={() => { setEditingAction(null); setShowForm(true); }}>
@@ -224,7 +224,7 @@ export function ActionsManager({ botId }: ActionsManagerProps) {
             <Zap className="h-10 w-10 mx-auto mb-3 opacity-30" />
             <p className="text-sm">No actions configured yet.</p>
             <p className="text-xs mt-1">
-              Actions let your bot call external APIs — check orders, book appointments, look up data, etc.
+              Actions let your agent call external APIs—check orders, book appointments, look up data, and more.
             </p>
           </div>
         ) : (
@@ -232,7 +232,7 @@ export function ActionsManager({ botId }: ActionsManagerProps) {
             {actions.map((action) => (
               <div
                 key={action.id}
-                className="flex items-center justify-between p-3 rounded-lg border"
+                className="flex items-center justify-between gap-2 rounded-lg border p-3"
               >
                 <div className="flex items-center gap-3 flex-1 min-w-0">
                   <Switch
