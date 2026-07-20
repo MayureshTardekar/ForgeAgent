@@ -8,6 +8,7 @@ import { useBots, useCreateBot, useDeleteBot, useToggleBotActive, type Bot } fro
 import type { TemplateType } from '@/lib/templates';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
+import { PageHeader } from '@/components/layout/PageHeader';
 
 export default function Bots() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -59,19 +60,16 @@ export default function Bots() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">My Bots</h1>
-          <p className="text-muted-foreground">
-            Manage and configure your AI chatbots
-          </p>
-        </div>
-        <Button onClick={() => setCreateDialogOpen(true)}>
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Agents"
+        title="My agents"
+        description="Configure behavior, knowledge, deployment, and availability."
+        actions={<Button onClick={() => setCreateDialogOpen(true)}>
           <Plus className="mr-2 h-4 w-4" />
-          Create Bot
-        </Button>
-      </div>
+          Create agent
+        </Button>}
+      />
 
       {/* Usage Card */}
       <UsageCard />
