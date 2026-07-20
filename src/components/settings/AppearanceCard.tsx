@@ -23,10 +23,10 @@ interface ThemeOption {
 const themeOptions: ThemeOption[] = [
   {
     id: 'default',
-    name: 'Default',
-    description: 'Clean and professional',
-    lightColors: { bg: '#ffffff', primary: '#1e293b', accent: '#f1f5f9' },
-    darkColors: { bg: '#0f172a', primary: '#f8fafc', accent: '#1e293b' },
+    name: 'Forge',
+    description: 'Warm canvas with electric lime',
+    lightColors: { bg: '#f4f1e8', primary: '#dfff68', accent: '#0b0d0f' },
+    darkColors: { bg: '#0b0d0f', primary: '#dfff68', accent: '#f4f1e8' },
   },
   {
     id: 'neon',
