@@ -77,7 +77,7 @@ function AddWebhookDialog({ onClose }: { onClose: () => void }) {
               {WEBHOOK_EVENTS.map((event) => (
                 <label
                   key={event.value}
-                  className="flex items-center gap-3 rounded-md border p-3 cursor-pointer hover:bg-muted/40 transition-colors"
+                  className="flex cursor-pointer items-center gap-3 rounded-xl border border-border/70 bg-muted/20 p-3 transition-colors hover:bg-muted/45"
                 >
                   <input
                     type="checkbox"
@@ -151,7 +151,7 @@ export function WebhooksCard() {
             webhooks.map((wh) => (
               <div
                 key={wh.id}
-                className="flex items-center justify-between rounded-lg border p-4 transition-colors hover:bg-muted/40"
+                className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/20 p-4 transition-colors hover:bg-muted/45"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
