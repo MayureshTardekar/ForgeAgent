@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "build:dev": "vite build --mode development",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:ui": "vitest run tests/ui-regression.test.ts tests/route-render-smoke.test.tsx"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.12",
