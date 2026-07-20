@@ -7,9 +7,9 @@ interface EmptyStateProps {
 
 export function EmptyState({ onCreateBot }: EmptyStateProps) {
   return (
-    <div className="relative flex min-h-[420px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-foreground/15 bg-card/45 p-8 text-center">
+    <div className="group relative flex min-h-[420px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-foreground/15 bg-card/45 p-6 text-center sm:p-8">
       <div aria-hidden="true" className="absolute -top-20 h-56 w-56 rounded-full bg-primary/20 blur-3xl" />
-      <div className="relative mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-foreground text-primary shadow-xl">
+      <div className="app-icon-tile relative mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-xl shadow-primary/20">
         <Bot className="h-7 w-7" />
       </div>
       <p className="relative mt-6 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Empty workspace</p>
