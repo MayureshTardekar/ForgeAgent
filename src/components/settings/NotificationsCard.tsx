@@ -85,7 +85,7 @@ export function NotificationsCard() {
           <div className="text-sm text-muted-foreground">Loading...</div>
         ) : (
           <>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <Label>Email Notifications</Label>
                 <p className="text-sm text-muted-foreground">
@@ -99,7 +99,7 @@ export function NotificationsCard() {
               />
             </div>
             <Separator />
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <Label>Handoff Alerts</Label>
                 <p className="text-sm text-muted-foreground">
@@ -113,11 +113,11 @@ export function NotificationsCard() {
               />
             </div>
             <Separator />
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <Label>Weekly Digest</Label>
                 <p className="text-sm text-muted-foreground">
-                  Receive a weekly summary of bot activity and analytics
+                  Receive a weekly summary of agent activity and analytics
                 </p>
               </div>
               <Switch
