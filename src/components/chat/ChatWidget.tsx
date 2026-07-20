@@ -28,6 +28,16 @@ interface ChatWidgetProps {
   avatarUrl?: string;
   ctaButtonLabel?: string | null;
   ctaButtonUrl?: string | null;
+  contained?: boolean;
+}
+
+function readableTextColor(color?: string) {
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return undefined;
+  const red = Number.parseInt(color.slice(1, 3), 16);
+  const green = Number.parseInt(color.slice(3, 5), 16);
+  const blue = Number.parseInt(color.slice(5, 7), 16);
+  const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+  return luminance > 0.58 ? '#0b0d0f' : '#fffdf7';
 }
 
 async function friendlyFunctionError(error: unknown) {
@@ -56,7 +66,7 @@ async function friendlyFunctionError(error: unknown) {
     return serverMsg || 'This chat is not authorized from the current page.';
   }
   if (status === 404) {
-    return serverMsg || 'I could not find this bot configuration.';
+    return serverMsg || 'I could not find this agent configuration.';
   }
   if (status === 503 || /temporarily unavailable|non-2xx|function invocation|edge function/i.test(message)) {
     return serverMsg || 'I hit a temporary issue while generating the answer. Please try once more.';
@@ -76,6 +86,7 @@ export function ChatWidget({
   avatarUrl,
   ctaButtonLabel,
   ctaButtonUrl,
+  contained = false,
 }: ChatWidgetProps) {
   const storageKey = `forgeagent_conv_${botId}`;
   const [isOpen, setIsOpen] = useState(false);
@@ -93,7 +104,9 @@ export function ChatWidget({
   const sendLockRef = useRef(false);
   const queuedSendsRef = useRef<string[]>([]);
   const MAX_QUEUED_SENDS = 5;
-  const themedLauncher = theme ? getThemeConfig(theme).vars['--wt-user-bubble'] : undefined;
+  const themeConfig = theme ? getThemeConfig(theme) : undefined;
+  const themedLauncher = themeConfig?.vars['--wt-user-bubble'];
+  const themedLauncherText = themeConfig?.vars['--wt-user-text'];
 
   useEffect(() => {
     if (isOpen && messages.length === 0) {
@@ -311,10 +324,13 @@ export function ChatWidget({
         onClick={() => setIsOpen(true)}
         className={
           avatarUrl
-            ? 'fixed bottom-4 right-4 h-14 w-14 rounded-full !bg-transparent p-0 shadow-none hover:!bg-transparent hover:shadow-none transition-transform duration-300 hover:scale-105 z-50 overflow-visible'
-            : 'fixed bottom-4 right-4 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 z-50'
+            ? `${contained ? 'absolute' : 'fixed'} bottom-4 right-4 h-14 w-14 rounded-full !bg-transparent p-0 shadow-none hover:!bg-transparent hover:shadow-none transition-transform duration-300 hover:scale-105 z-50 overflow-visible`
+            : `${contained ? 'absolute' : 'fixed'} bottom-4 right-4 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 z-50`
         }
-        style={!avatarUrl && (primaryColor || themedLauncher) ? { background: primaryColor || themedLauncher } : undefined}
+        style={!avatarUrl && (primaryColor || themedLauncher) ? {
+          background: primaryColor || themedLauncher,
+          color: themedLauncherText || readableTextColor(primaryColor),
+        } : undefined}
         title={`Open ${botName}`}
       >
         {avatarUrl ? (
@@ -325,7 +341,7 @@ export function ChatWidget({
             draggable={false}
           />
         ) : (
-          <MessageCircle className="h-6 w-6 text-white" />
+          <MessageCircle className="h-6 w-6 text-current" />
         )}
       </Button>
     );
@@ -337,6 +353,7 @@ export function ChatWidget({
       isOpen={isOpen}
       onClose={() => setIsOpen(false)}
       sizeStorageKey={`forgeagent_widget_size_${botId}`}
+      contained={contained}
     >
       <ChatWidgetHeader
         botName={botName}
