@@ -63,11 +63,11 @@ function ConversationDetail({
   return (
     <div className="flex h-full flex-col">
       {/* Header */}
-      <div className="flex items-center gap-3 border-b pb-4">
+      <div className="flex flex-wrap items-center gap-3 border-b pb-4">
         <Button variant="ghost" size="icon" onClick={onBack} className="h-8 w-8">
           <ArrowLeft className="h-4 w-4" />
         </Button>
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <h3 className="font-semibold">{conversation.bot_name}</h3>
           <p className="text-xs text-muted-foreground">
             {conversation.message_count} messages
@@ -76,7 +76,7 @@ function ConversationDetail({
             )}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 pl-11 sm:w-auto sm:pl-0">
           <Button
             variant="outline"
             size="sm"
@@ -178,13 +178,13 @@ export default function Conversations() {
         eyebrow="Conversation intelligence"
         title="Conversations"
         description="Review what visitors ask, inspect responses, and find opportunities to improve knowledge."
-        actions={<div className="flex flex-wrap items-center gap-2">
+        actions={<div className="flex w-full flex-wrap items-center gap-2 min-[480px]:w-auto">
           <Badge variant="outline" className="text-sm px-3 py-1">
             {conversations.length} total
           </Badge>
           <Select value={botFilter} onValueChange={setBotFilter}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Filter by bot" />
+            <SelectTrigger className="w-full min-w-[180px] sm:w-[180px]">
+              <SelectValue placeholder="Filter by agent" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All agents</SelectItem>
@@ -200,9 +200,9 @@ export default function Conversations() {
 
       {/* Content */}
       {conversations.length === 0 ? (
-        <Card className="border-dashed bg-card/45">
+        <Card className="group border-dashed bg-card/45">
           <CardContent className="flex min-h-[360px] flex-col items-center justify-center py-16 text-center">
-            <span className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-foreground text-primary"><MessageSquare className="h-6 w-6" /></span>
+            <span className="app-icon-tile mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm shadow-primary/20"><MessageSquare className="h-6 w-6" /></span>
             <h3 className="text-xl font-semibold tracking-[-0.03em]">No conversations yet</h3>
             <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
               Visitor conversations will appear here as soon as an agent receives its first message.
