@@ -3,8 +3,9 @@ import { ChatWidget } from '@/components/chat/ChatWidget';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
 export default function BotPreview() {
   const { id } = useParams<{ id: string }>();
@@ -28,11 +29,7 @@ export default function BotPreview() {
   });
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <Loader2 className="h-8 w-8 animate-spin" />
-      </div>
-    );
+    return <PageLoadingState label="Loading preview" />;
   }
 
   if (!bot) {
@@ -44,30 +41,23 @@ export default function BotPreview() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="outline" size="icon" asChild>
-          <Link to={`/dashboard/bots/${id}`}>
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
-        <div>
-          <h1 className="text-3xl font-bold">Chat Widget Preview</h1>
-          <p className="text-muted-foreground">
-            Test your bot's chat interface
-          </p>
-        </div>
-      </div>
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Live test"
+        title="Widget preview"
+        description="Test the visitor experience before you publish changes."
+        actions={<Button variant="outline" asChild><Link to={`/dashboard/bots/${id}`}><ArrowLeft className="h-4 w-4" />Back to agent</Link></Button>}
+      />
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-[0.72fr_1.28fr]">
         {/* Preview Info */}
         <BotPreviewConfig bot={bot} />
 
         {/* Live Preview */}
-        <div className="relative h-[600px] bg-muted/20 rounded-lg border-2 border-dashed flex items-center justify-center overflow-hidden">
+        <div className="relative flex h-[650px] items-center justify-center overflow-hidden rounded-2xl border border-border bg-card/55 shadow-inner">
           <div className="absolute inset-0 pattern-grid-lg opacity-10" />
           <p className="text-muted-foreground text-sm absolute top-4 left-4 font-medium">
-            Preview Area (Your Website)
+            Visitor preview canvas
           </p>
           
           {/* Mock Website Content */}
