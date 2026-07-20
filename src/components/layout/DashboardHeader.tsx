@@ -71,9 +71,9 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
     const path = location.pathname;
     if (path === '/dashboard') return 'Overview';
     if (path.includes('/preview')) return 'Preview';
-    if (path.includes('/docs')) return 'Bot knowledge';
-    if (/\/dashboard\/bots\/[^/]+$/.test(path)) return 'Bot settings';
-    if (path.startsWith('/dashboard/bots')) return 'My bots';
+    if (path.includes('/docs')) return 'Agent knowledge';
+    if (/\/dashboard\/bots\/[^/]+$/.test(path)) return 'Agent settings';
+    if (path.startsWith('/dashboard/bots')) return 'Agents';
     if (path.startsWith('/dashboard/conversations')) return 'Conversations';
     if (path.startsWith('/dashboard/analytics')) return 'Analytics';
     if (path.startsWith('/dashboard/documents')) return 'Documents';
@@ -83,23 +83,28 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
   })();
 
   return (
-    <header className="sticky top-0 z-30 flex h-[73px] items-center gap-3 border-b border-border/70 bg-background/85 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
-      {/* Mobile menu button */}
-      <Button
-        variant="ghost"
-        size="icon"
-        className="lg:hidden"
-        onClick={onMenuClick}
-      >
-        <Menu className="h-5 w-5" />
-      </Button>
+    <header className="sticky top-0 z-30 h-[73px] border-b border-border/70 bg-background/90 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
+      <div className="mx-auto grid h-full w-full max-w-[1540px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 sm:grid-cols-[minmax(7.5rem,1fr)_minmax(14rem,32rem)_minmax(7.5rem,1fr)] sm:gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          {/* Mobile and tablet menu button */}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0 lg:hidden"
+            onClick={onMenuClick}
+            aria-label="Open navigation"
+            aria-controls="dashboard-navigation-mobile"
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
 
-      <div className="hidden min-w-[110px] sm:block">
-        <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">ForgeAgent</p>
-        <p className="mt-0.5 text-sm font-semibold tracking-[-0.02em]">{routeLabel}</p>
-      </div>
+          <div className="hidden min-w-0 sm:block">
+            <p className="truncate text-[9px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">ForgeAgent</p>
+            <p className="mt-0.5 truncate text-sm font-semibold tracking-[-0.02em]">{routeLabel}</p>
+          </div>
+        </div>
 
-      <div data-tour="search" className="relative ml-auto w-full max-w-md sm:ml-3">
+      <div data-tour="search" className="relative min-w-0 w-full justify-self-center">
         <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           ref={inputRef}
@@ -119,10 +124,10 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
               filtered.map((bot) => (
                 <button
                   key={bot.id}
-                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-accent"
+                  className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent"
                   onMouseDown={() => handleSelect(bot.id)}
                 >
-                  <Bot className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <Bot className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:-rotate-3 group-hover:scale-110" />
                   <div className="flex-1 min-w-0">
                     <p className="font-medium truncate">{bot.name}</p>
                     <p className="text-xs text-muted-foreground">{bot.template_type}</p>
@@ -139,7 +144,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
         <span className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-border bg-card px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground sm:block">/</span>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-self-end gap-1 sm:gap-1.5">
         {/* Notifications */}
         <NotificationsDropdown />
 
@@ -149,7 +154,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
             <Button data-tour="user-menu" variant="ghost" className="relative h-10 w-10 rounded-xl p-0">
               <Avatar className="h-9 w-9 rounded-xl">
                 <AvatarImage src={user?.user_metadata?.avatar_url} />
-                <AvatarFallback className="rounded-xl bg-foreground text-primary">
+                <AvatarFallback className="rounded-xl bg-primary text-primary-foreground">
                   {isAuthenticated ? user?.email?.[0].toUpperCase() : 'G'}
                 </AvatarFallback>
               </Avatar>
@@ -178,6 +183,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+      </div>
       </div>
     </header>
   );
