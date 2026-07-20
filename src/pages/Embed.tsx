@@ -244,7 +244,7 @@ export default function Embed() {
           name: 'Chat',
           welcome_message: msg,
           theme: themeConfigs.classic,
-          primaryColor: '#6366f1',
+          primaryColor: '#dfff68',
           avatarUrl: '',
           quickReplies: [],
         });
@@ -254,7 +254,7 @@ export default function Embed() {
 
       const welcome = data.config.welcome_message || 'Hello! How can I help you today?';
       const themeId = data.config.widget_theme || 'classic';
-      const primaryColor = data.config.primary_color || '#6366f1';
+      const primaryColor = data.config.primary_color || '#dfff68';
       const avatarUrl = data.config.avatar_url || '';
       const quickReplies: string[] = Array.isArray(data.config.quick_replies)
         ? (data.config.quick_replies as string[])
@@ -562,7 +562,7 @@ export default function Embed() {
   if (!botConfig) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#fafafa' }}>
-        <div style={{ width: 28, height: 28, border: '3px solid #6366f1', borderTop: '3px solid transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+        <div style={{ width: 28, height: 28, border: '3px solid #dfff68', borderTop: '3px solid transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
         <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
       </div>
     );
