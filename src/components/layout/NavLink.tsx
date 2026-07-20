@@ -17,16 +17,18 @@ export function NavLink({ to, icon: Icon, children, collapsed }: NavLinkProps) {
   return (
     <Link
       to={to}
+      title={collapsed ? String(children) : undefined}
       className={cn(
-        'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors',
+        'group flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
         isActive
-          ? 'bg-primary text-primary-foreground'
-          : 'text-muted-foreground hover:text-foreground hover:bg-muted',
+          ? 'bg-[#dfff68] text-[#0b0d0f] shadow-lg shadow-[#dfff68]/5'
+          : 'text-white/45 hover:bg-white/[0.06] hover:text-white',
         collapsed && 'justify-center px-2'
       )}
     >
-      <Icon className="h-5 w-5 shrink-0" />
-      {!collapsed && <span>{children}</span>}
+      <Icon className={cn('h-[18px] w-[18px] shrink-0 transition-transform group-hover:scale-105', isActive && 'stroke-[2.3]')} />
+      {!collapsed && <span className="truncate">{children}</span>}
+      {!collapsed && isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0b0d0f]" />}
     </Link>
   );
 }
