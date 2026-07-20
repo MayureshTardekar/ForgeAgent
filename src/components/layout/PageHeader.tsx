@@ -10,14 +10,14 @@ interface PageHeaderProps {
 
 export function PageHeader({ eyebrow = 'Workspace', title, description, actions, aside }: PageHeaderProps) {
   return (
-    <div className="flex flex-col gap-5 border-b border-border/70 pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="app-page-header flex flex-col gap-5 border-b border-border/70 pb-6">
       <div className="min-w-0">
         <p className="app-kicker">{eyebrow}</p>
         <h1 className="app-page-title mt-2 text-3xl font-semibold leading-tight sm:text-4xl">{title}</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">{description}</p>
       </div>
       {(actions || aside) && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+        <div className="app-page-header-actions flex w-full min-w-0 flex-wrap items-center gap-2">
           {aside}
           {actions}
         </div>
