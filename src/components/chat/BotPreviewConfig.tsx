@@ -43,9 +43,9 @@ export function BotPreviewConfig({ bot }: BotPreviewConfigProps) {
               <dd className="flex items-center gap-2">
                 <div
                   className="w-4 h-4 rounded border"
-                  style={{ backgroundColor: bot.bot_configs?.primary_color || '#6366f1' }}
+                  style={{ backgroundColor: bot.bot_configs?.primary_color || '#dfff68' }}
                 />
-                <span className="font-mono text-xs">{bot.bot_configs?.primary_color || '#6366f1'}</span>
+                <span className="font-mono text-xs">{bot.bot_configs?.primary_color || '#dfff68'}</span>
               </dd>
             </div>
           </dl>
