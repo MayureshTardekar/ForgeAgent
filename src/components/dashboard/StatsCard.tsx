@@ -23,12 +23,13 @@ export function StatsCard({
   className
 }: StatsCardProps) {
   return (
-    <Card className={cn('relative overflow-hidden', className)}>
-      <CardContent className="p-6">
+    <Card className={cn('group relative overflow-hidden', className)}>
+      <div className="absolute inset-x-0 top-0 h-1 bg-primary opacity-0 transition-opacity group-hover:opacity-100" />
+      <CardContent className="p-5 sm:p-6">
         <div className="flex items-start justify-between">
           <div className="space-y-2">
-            <p className="text-sm font-medium text-muted-foreground">{title}</p>
-            <p className="text-3xl font-bold">{value}</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{title}</p>
+            <p className="text-3xl font-semibold tracking-[-0.05em] sm:text-4xl">{value}</p>
             {description && (
               <p className="text-xs text-muted-foreground">{description}</p>
             )}
@@ -43,8 +44,8 @@ export function StatsCard({
               </p>
             )}
           </div>
-          <div className="rounded-lg bg-primary/10 p-3">
-            <Icon className="h-6 w-6 text-primary" />
+          <div className="grid h-11 w-11 place-items-center rounded-xl bg-foreground text-primary shadow-sm">
+            <Icon className="h-5 w-5" />
           </div>
         </div>
       </CardContent>
