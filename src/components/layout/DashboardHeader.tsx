@@ -13,8 +13,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useBots } from '@/hooks/useBots';
 import { supabase } from '@/integrations/supabase/client';
 import { Bot, LogOut, Menu, Search, Settings, User } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { NotificationsDropdown } from './NotificationsDropdown';
 
@@ -25,10 +25,23 @@ interface DashboardHeaderProps {
 export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { data: bots = [] } = useBots();
   const [query, setQuery] = useState('');
   const [showResults, setShowResults] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
+      event.preventDefault();
+      inputRef.current?.focus();
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, []);
 
   const filtered = query.trim().length > 0
     ? bots.filter(b => b.name.toLowerCase().includes(query.toLowerCase())).slice(0, 5)
@@ -54,8 +67,23 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
     }
   };
 
+  const routeLabel = (() => {
+    const path = location.pathname;
+    if (path === '/dashboard') return 'Overview';
+    if (path.includes('/preview')) return 'Preview';
+    if (path.includes('/docs')) return 'Bot knowledge';
+    if (/\/dashboard\/bots\/[^/]+$/.test(path)) return 'Bot settings';
+    if (path.startsWith('/dashboard/bots')) return 'My bots';
+    if (path.startsWith('/dashboard/conversations')) return 'Conversations';
+    if (path.startsWith('/dashboard/analytics')) return 'Analytics';
+    if (path.startsWith('/dashboard/documents')) return 'Documents';
+    if (path.startsWith('/dashboard/handoffs')) return 'Handoffs';
+    if (path.startsWith('/dashboard/settings')) return 'Settings';
+    return 'Workspace';
+  })();
+
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b bg-card px-6">
+    <header className="sticky top-0 z-30 flex h-[73px] items-center gap-3 border-b border-border/70 bg-background/85 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
       {/* Mobile menu button */}
       <Button
         variant="ghost"
@@ -66,13 +94,18 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
         <Menu className="h-5 w-5" />
       </Button>
 
-      {/* Search */}
-      <div data-tour="search" className="relative flex-1 max-w-md">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <div className="hidden min-w-[110px] sm:block">
+        <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">ForgeAgent</p>
+        <p className="mt-0.5 text-sm font-semibold tracking-[-0.02em]">{routeLabel}</p>
+      </div>
+
+      <div data-tour="search" className="relative ml-auto w-full max-w-md sm:ml-3">
+        <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           ref={inputRef}
-          placeholder="Search bots..."
-          className="pl-10 bg-muted/50"
+          placeholder="Search agents…"
+          aria-label="Search agents"
+          className="h-10 border-transparent bg-muted/65 pl-10 pr-12 shadow-none focus-visible:border-border"
           value={query}
           onChange={(e) => { setQuery(e.target.value); setShowResults(true); }}
           onFocus={() => setShowResults(true)}
@@ -81,12 +114,12 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
 
         {/* Search Results Dropdown */}
         {showResults && query.trim().length > 0 && (
-          <div className="absolute top-full left-0 right-0 mt-1 rounded-md border bg-popover shadow-lg z-50">
+          <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-border bg-popover p-1.5 shadow-2xl">
             {filtered.length > 0 ? (
               filtered.map((bot) => (
                 <button
                   key={bot.id}
-                  className="flex items-center gap-3 w-full px-3 py-2.5 text-sm hover:bg-accent text-left"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-accent"
                   onMouseDown={() => handleSelect(bot.id)}
                 >
                   <Bot className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -98,32 +131,36 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
               ))
             ) : (
               <div className="px-3 py-4 text-sm text-muted-foreground text-center">
-                No bots found for "{query}"
+                No agents found for “{query}”
               </div>
             )}
           </div>
         )}
+        <span className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-border bg-card px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground sm:block">/</span>
       </div>
 
-      <div className="flex items-center gap-2 ml-auto">
+      <div className="flex items-center gap-1.5">
         {/* Notifications */}
         <NotificationsDropdown />
 
         {/* User menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button data-tour="user-menu" variant="ghost" className="relative h-9 w-9 rounded-full">
-              <Avatar className="h-9 w-9">
+            <Button data-tour="user-menu" variant="ghost" className="relative h-10 w-10 rounded-xl p-0">
+              <Avatar className="h-9 w-9 rounded-xl">
                 <AvatarImage src={user?.user_metadata?.avatar_url} />
-                <AvatarFallback className="bg-primary text-primary-foreground">
+                <AvatarFallback className="rounded-xl bg-foreground text-primary">
                   {isAuthenticated ? user?.email?.[0].toUpperCase() : 'G'}
                 </AvatarFallback>
               </Avatar>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuLabel className="px-3 py-2.5">
+              <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Signed in as</span>
+              <span className="mt-1 block truncate text-sm font-medium">
               {isAuthenticated ? user?.email : 'Guest Mode'}
+              </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => navigate('/dashboard/settings')}>
