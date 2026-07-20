@@ -35,7 +35,7 @@ export default function BotPreview() {
   if (!bot) {
     return (
       <div className="flex items-center justify-center h-full">
-        <p className="text-muted-foreground">Bot not found</p>
+        <p className="text-muted-foreground">Agent not found</p>
       </div>
     );
   }
@@ -49,12 +49,12 @@ export default function BotPreview() {
         actions={<Button variant="outline" asChild><Link to={`/dashboard/bots/${id}`}><ArrowLeft className="h-4 w-4" />Back to agent</Link></Button>}
       />
 
-      <div className="grid gap-6 xl:grid-cols-[0.72fr_1.28fr]">
+      <div className="app-split-grid app-split-grid--preview grid gap-6">
         {/* Preview Info */}
         <BotPreviewConfig bot={bot} />
 
         {/* Live Preview */}
-        <div className="relative flex h-[650px] items-center justify-center overflow-hidden rounded-2xl border border-border bg-card/55 shadow-inner">
+        <div className="relative flex h-[560px] items-center justify-center overflow-hidden rounded-2xl border border-border bg-card/55 shadow-inner sm:h-[650px]">
           <div className="absolute inset-0 pattern-grid-lg opacity-10" />
           <p className="text-muted-foreground text-sm absolute top-4 left-4 font-medium">
             Visitor preview canvas
@@ -79,6 +79,7 @@ export default function BotPreview() {
             avatarUrl={(bot.bot_configs as any)?.avatar_url || undefined}
             ctaButtonLabel={(bot.bot_configs as any)?.cta_button_label || undefined}
             ctaButtonUrl={(bot.bot_configs as any)?.cta_button_url || undefined}
+            contained
           />
         </div>
       </div>
