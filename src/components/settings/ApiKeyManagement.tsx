@@ -236,7 +236,7 @@ export function ApiKeyManagement() {
               return (
                 <div
                   key={provider.id}
-                  className="flex items-center justify-between rounded-lg border p-4 transition-colors hover:bg-muted/40"
+                  className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/20 p-4 transition-colors hover:bg-muted/45"
                 >
                   {/* Left info */}
                   <div className="space-y-0.5 min-w-0">
