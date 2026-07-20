@@ -90,7 +90,7 @@ export function useCreateBot() {
                     bot_id: bot.id,
                     welcome_message: botData.welcome_message,
                     personality: botData.personality || 'professional',
-                    primary_color: botData.primary_color || '#6366f1',
+                    primary_color: botData.primary_color || '#dfff68',
                 });
 
             if (configError) throw configError;
