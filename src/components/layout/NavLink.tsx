@@ -18,17 +18,29 @@ export function NavLink({ to, icon: Icon, children, collapsed }: NavLinkProps) {
     <Link
       to={to}
       title={collapsed ? String(children) : undefined}
+      aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'group flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
+        'group flex min-h-11 items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-sm font-medium transition-[background-color,color,box-shadow] duration-200',
         isActive
-          ? 'bg-[#dfff68] text-[#0b0d0f] shadow-lg shadow-[#dfff68]/5'
-          : 'text-white/45 hover:bg-white/[0.06] hover:text-white',
+          ? 'bg-sidebar-primary text-sidebar-primary-foreground shadow-lg shadow-black/5'
+          : 'text-sidebar-foreground/55 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
         collapsed && 'justify-center px-2'
       )}
     >
-      <Icon className={cn('h-[18px] w-[18px] shrink-0 transition-transform group-hover:scale-105', isActive && 'stroke-[2.3]')} />
-      {!collapsed && <span className="truncate">{children}</span>}
-      {!collapsed && isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0b0d0f]" />}
+      <Icon className={cn('h-[18px] w-[18px] shrink-0 transition-transform duration-200 group-hover:-rotate-3 group-hover:-translate-y-0.5 group-hover:scale-110', isActive && 'stroke-[2.3]')} />
+      <span
+        aria-hidden={collapsed}
+        className={cn(
+          'truncate whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out',
+          collapsed ? 'max-w-0 -translate-x-2 opacity-0' : 'max-w-[12rem] translate-x-0 opacity-100'
+        )}
+      >{children}</span>
+      {isActive && (
+        <span className={cn(
+          'ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-sidebar-primary-foreground transition-opacity duration-200',
+          collapsed && 'hidden'
+        )} />
+      )}
     </Link>
   );
 }
