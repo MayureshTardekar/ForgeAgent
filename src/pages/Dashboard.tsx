@@ -25,7 +25,7 @@ function TourTooltip({
   isLastStep,
 }: TooltipRenderProps) {
   return (
-    <div className="w-[300px] rounded-xl border border-border bg-card p-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+    <div className="w-[min(300px,calc(100vw-2rem))] rounded-xl border border-border bg-card p-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
       {/* Progress dots */}
       <div className="flex items-center gap-1.5 mb-3">
         {Array.from({ length: size }, (_, i) => (
@@ -186,7 +186,7 @@ export default function Dashboard() {
       />
 
       {/* Stats */}
-      <div data-tour="stats-grid" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div data-tour="stats-grid" className="app-stats-grid grid gap-4">
         <StatsCard
           title="Total agents"
           value={bots.length}
@@ -220,7 +220,7 @@ export default function Dashboard() {
         {bots.length === 0 ? (
           <EmptyState onCreateBot={() => setCreateDialogOpen(true)} />
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="app-card-grid grid gap-5">
             {bots.map(bot => (
               <BotCard
                 key={bot.id}
