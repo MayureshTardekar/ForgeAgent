@@ -15,7 +15,7 @@ export default function Documents() {
     return (
       <div className="space-y-6">
         <Skeleton className="h-8 w-48" />
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="app-card-grid grid gap-6">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-40 w-full" />
           ))}
@@ -29,19 +29,19 @@ export default function Documents() {
       <div className="space-y-6">
         <PageHeader eyebrow="Knowledge" title="Documents" description="Manage the source material that grounds every agent response." />
         
-        <Card className="border-dashed">
+        <Card className="group border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-            <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-4">
-              <FolderOpen className="h-6 w-6 text-muted-foreground" />
+            <div className="app-icon-tile mb-4 grid h-12 w-12 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/20">
+              <FolderOpen className="h-6 w-6" />
             </div>
-            <h3 className="font-semibold mb-2">No bots yet</h3>
+            <h3 className="mb-2 font-semibold">No agents yet</h3>
             <p className="text-sm text-muted-foreground mb-4 max-w-sm">
-              Create a bot first to start uploading documents to its knowledge base
+              Create an agent first to start uploading documents to its knowledge base.
             </p>
             <Button asChild>
               <Link to="/dashboard/bots">
                 <Bot className="mr-2 h-4 w-4" />
-                Go to My Bots
+                Go to agents
               </Link>
             </Button>
           </CardContent>
@@ -54,7 +54,7 @@ export default function Documents() {
     <div className="space-y-8">
       <PageHeader eyebrow="Knowledge" title="Documents" description="Manage the source material that grounds every agent response." />
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="app-card-grid grid gap-6">
         {bots.map((bot: BotType) => (
           <BotDocumentsCard key={bot.id} botId={bot.id} botName={bot.name} />
         ))}
@@ -75,7 +75,7 @@ function BotDocumentsCard({ botId, botName }: { botId: string; botName: string }
             {isLoading ? '...' : documents.length} documents
           </Badge>
         </div>
-        <div className="grid h-10 w-10 place-items-center rounded-xl bg-foreground text-primary">
+        <div className="app-icon-tile grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/20">
           <FileText className="h-4 w-4" />
         </div>
       </CardHeader>
