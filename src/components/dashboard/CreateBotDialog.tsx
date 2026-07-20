@@ -63,6 +63,7 @@ const PERSONALITIES = [
 ] as const;
 
 const THEME_COLORS = [
+  { id: '#dfff68', label: 'Forge Lime' },
   { id: '#6366f1', label: 'Indigo' },
   { id: '#0ea5e9', label: 'Sky' },
   { id: '#10b981', label: 'Emerald' },
@@ -79,7 +80,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
   const [name, setName] = useState('');
   const [welcomeMessage, setWelcomeMessage] = useState('');
   const [personality, setPersonality] = useState('professional');
-  const [themeColor, setThemeColor] = useState('#6366f1');
+  const [themeColor, setThemeColor] = useState('#dfff68');
 
   const currentStep = STEPS[stepIndex];
   const progress = ((stepIndex + 1) / STEPS.length) * 100;
@@ -90,7 +91,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
     setName('');
     setWelcomeMessage('');
     setPersonality('professional');
-    setThemeColor('#6366f1');
+    setThemeColor('#dfff68');
   };
 
   const handleTemplateSelect = (templateId: TemplateType) => {
@@ -131,7 +132,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
         onOpenChange(v);
       }}
     >
-      <DialogContent className="sm:max-w-[640px]">
+      <DialogContent className="sm:max-w-[680px]">
         {/* Step indicator */}
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -187,7 +188,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
                   key={template.id}
                   onClick={() => handleTemplateSelect(template.id)}
                   className={cn(
-                    'flex flex-col items-start gap-2 rounded-lg border p-4 text-left transition-colors hover:bg-muted',
+                    'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:bg-muted',
                     selectedTemplate === template.id && 'border-primary bg-primary/5'
                   )}
                 >
