@@ -9,6 +9,7 @@ import { Handoff, useAgentReply, useHandoffs } from '@/hooks/useHandoffs';
 import { supabase } from '@/integrations/supabase/client';
 import { CheckCircle2, Clock, Loader2, MessageSquare, Send } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PageHeader } from '@/components/layout/PageHeader';
 
 export default function Handoffs() {
   const { handoffs, isLoading, updateStatus } = useHandoffs();
@@ -27,7 +28,7 @@ export default function Handoffs() {
   const resolvedHandoffs = handoffs?.filter((h) => h.status === 'resolved') || [];
 
   const HandoffCard = ({ handoff }: { handoff: Handoff }) => (
-    <Card className="mb-4">
+    <Card className="mb-4 transition-colors hover:border-foreground/15">
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between">
           <div>
@@ -54,8 +55,8 @@ export default function Handoffs() {
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
-          <div className="bg-muted p-3 rounded-md text-sm">
-            <span className="font-semibold block mb-1">Reason:</span>
+          <div className="rounded-xl border border-border/70 bg-muted/55 p-4 text-sm leading-6">
+            <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.13em] text-muted-foreground">Reason</span>
             {handoff.reason || 'No reason provided'}
           </div>
 
@@ -98,28 +99,25 @@ export default function Handoffs() {
   );
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Human Handoffs</h1>
-          <p className="text-muted-foreground">
-            Manage conversations that require human intervention
-          </p>
-        </div>
-        <div className="flex gap-4">
-          <div className="bg-card border rounded-lg p-3 text-center min-w-[100px]">
-            <div className="text-2xl font-bold text-destructive">{pendingHandoffs.length}</div>
-            <div className="text-xs text-muted-foreground">Pending</div>
+    <div className="mx-auto max-w-6xl space-y-8">
+      <PageHeader
+        eyebrow="Human support"
+        title="Handoff inbox"
+        description="Take over the conversations that need judgement, context, or a human touch."
+        aside={<>
+          <div className="min-w-[92px] rounded-xl border border-border bg-card/70 px-4 py-2.5 text-center">
+            <div className="text-xl font-semibold tracking-[-0.04em] text-destructive">{pendingHandoffs.length}</div>
+            <div className="text-[9px] font-semibold uppercase tracking-[0.13em] text-muted-foreground">Pending</div>
           </div>
-          <div className="bg-card border rounded-lg p-3 text-center min-w-[100px]">
-            <div className="text-2xl font-bold text-primary">{inProgressHandoffs.length}</div>
-            <div className="text-xs text-muted-foreground">Active</div>
+          <div className="min-w-[92px] rounded-xl bg-foreground px-4 py-2.5 text-center text-background">
+            <div className="text-xl font-semibold tracking-[-0.04em] text-primary">{inProgressHandoffs.length}</div>
+            <div className="text-[9px] font-semibold uppercase tracking-[0.13em] text-background/45">Active</div>
           </div>
-        </div>
-      </div>
+        </>}
+      />
 
       <Tabs defaultValue="pending" className="w-full">
-        <TabsList className="grid w-full grid-cols-3 max-w-[400px]">
+        <TabsList className="grid w-full grid-cols-3 sm:max-w-[440px]">
           <TabsTrigger value="pending">Pending</TabsTrigger>
           <TabsTrigger value="active">In Progress</TabsTrigger>
           <TabsTrigger value="resolved">Resolved</TabsTrigger>
