@@ -46,7 +46,7 @@ export default function BotDocuments() {
         actions={<Button variant="outline" asChild><Link to="/dashboard/bots"><ArrowLeft className="h-4 w-4" />All agents</Link></Button>}
       />
 
-      <div className="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
+      <div className="app-split-grid app-split-grid--knowledge grid gap-6">
         <div className="space-y-6">
           <Card>
             <CardHeader>
@@ -74,7 +74,7 @@ export default function BotDocuments() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
                   placeholder="https://example.com/docs/getting-started"
                   value={urlInput}
