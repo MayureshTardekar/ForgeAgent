@@ -178,7 +178,7 @@ function AddKeyDialog({
             href={provider.docsUrl}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center gap-1 text-xs text-primary hover:underline"
+            className="flex items-center gap-1 text-xs font-medium text-foreground underline-offset-4 hover:underline"
           >
             Get your {provider.label} key
             <ExternalLink className="h-3 w-3" />
@@ -218,7 +218,7 @@ export function ApiKeyManagement() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Key className="h-4 w-4 text-primary" />
+            <Key className="h-4 w-4 text-foreground" />
             API Keys
           </CardTitle>
           <CardDescription>
@@ -236,7 +236,7 @@ export function ApiKeyManagement() {
               return (
                 <div
                   key={provider.id}
-                  className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/20 p-4 transition-colors hover:bg-muted/45"
+                  className="flex flex-col items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-4 transition-colors hover:bg-muted/45 min-[520px]:flex-row min-[520px]:items-center min-[520px]:justify-between"
                 >
                   {/* Left info */}
                   <div className="space-y-0.5 min-w-0">
@@ -261,7 +261,7 @@ export function ApiKeyManagement() {
                   </div>
 
                   {/* Right actions */}
-                  <div className="flex items-center gap-2 ml-4 shrink-0">
+                  <div className="flex shrink-0 items-center gap-2 min-[520px]:ml-4">
                     {stored ? (
                       <>
                         <Button
