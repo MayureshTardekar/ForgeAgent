@@ -41,11 +41,11 @@ export function DocumentUploader({
       onDragOver={handleDragOver}
       onClick={() => !isUploading && fileInputRef.current?.click()}
       className={cn(
-        'border-2 border-dashed cursor-pointer transition-colors hover:border-primary',
+        'cursor-pointer border border-dashed border-foreground/20 bg-muted/25 transition-all hover:border-foreground/35 hover:bg-muted/45',
         isUploading && 'opacity-50 cursor-not-allowed'
       )}
     >
-      <CardContent className="flex flex-col items-center justify-center py-12">
+      <CardContent className="flex min-h-[260px] flex-col items-center justify-center py-12 text-center">
         <input
           ref={fileInputRef}
           type="file"
@@ -56,17 +56,17 @@ export function DocumentUploader({
         />
         {isUploading ? (
           <>
-            <Loader2 className="h-12 w-12 text-muted-foreground animate-spin mb-4" />
-            <p className="text-sm text-muted-foreground">Uploading...</p>
+            <span className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-foreground text-primary"><Loader2 className="h-6 w-6 animate-spin" /></span>
+            <p className="text-sm font-medium">Adding document…</p>
           </>
         ) : (
           <>
-            <FileText className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-sm font-medium mb-1">
-              Drag & drop a document or click to browse
+            <span className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-foreground text-primary"><FileText className="h-6 w-6" /></span>
+            <p className="mb-1 text-sm font-semibold">
+              Drop a source file here
             </p>
-            <p className="text-xs text-muted-foreground">
-              Supported: PDF, TXT, MD
+            <p className="text-xs leading-5 text-muted-foreground">
+              or click to browse · PDF, TXT, and Markdown
             </p>
           </>
         )}
