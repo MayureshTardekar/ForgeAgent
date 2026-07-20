@@ -9,6 +9,7 @@ interface ThemedChatWidgetProps {
   isOpen: boolean;
   onClose?: () => void;
   sizeStorageKey?: string;
+  contained?: boolean;
 }
 
 const DEFAULT_FLOATING_SIZE = { width: 380, height: 600 };
@@ -43,7 +44,7 @@ function readStoredSize(sizeStorageKey?: string) {
  * Wraps the chat widget with theme CSS variables + effect classes.
  * For the "overlay" theme, renders a full-screen backdrop.
  */
-export function ThemedChatWidget({ theme, children, isOpen, onClose, sizeStorageKey }: ThemedChatWidgetProps) {
+export function ThemedChatWidget({ theme, children, isOpen, onClose, sizeStorageKey, contained = false }: ThemedChatWidgetProps) {
   const config = useMemo(() => getThemeConfig(theme), [theme]);
   const [floatingSize, setFloatingSize] = useState(() => readStoredSize(sizeStorageKey));
   const [isResizeActive, setIsResizeActive] = useState(false);
@@ -124,7 +125,7 @@ export function ThemedChatWidget({ theme, children, isOpen, onClose, sizeStorage
   if (config.layout === 'fullscreen') {
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+        className={`${contained ? 'absolute' : 'fixed'} inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm`}
         onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
       >
         <div
@@ -140,22 +141,24 @@ export function ThemedChatWidget({ theme, children, isOpen, onClose, sizeStorage
   // ── Floating layout (all other themes) ──
   return (
     <div
-      className={`fixed bottom-4 right-4 flex flex-col z-50 animate-in slide-in-from-bottom-5 duration-300 overflow-hidden ${config.effectClass}`}
+      className={`${contained ? 'absolute' : 'fixed'} bottom-4 right-4 flex flex-col z-50 animate-in slide-in-from-bottom-5 duration-300 overflow-hidden ${config.effectClass}`}
       style={{
         ...style,
         width: floatingSize.width,
         height: floatingSize.height,
-        maxWidth: 'calc(100vw - 2rem)',
-        maxHeight: 'calc(100vh - 2rem)',
+        maxWidth: contained ? 'calc(100% - 2rem)' : 'calc(100vw - 2rem)',
+        maxHeight: contained ? 'calc(100% - 2rem)' : 'calc(100vh - 2rem)',
       }}
     >
-      <button
-        type="button"
-        className={`forgeagent-resize-grip${isResizeActive ? ' is-resizing' : ''}`}
-        aria-label="Resize chat window"
-        title="Drag to resize"
-        onMouseDown={startResize}
-      />
+      {!contained && (
+        <button
+          type="button"
+          className={`forgeagent-resize-grip${isResizeActive ? ' is-resizing' : ''}`}
+          aria-label="Resize chat window"
+          title="Drag to resize"
+          onMouseDown={startResize}
+        />
+      )}
       {children}
     </div>
   );
