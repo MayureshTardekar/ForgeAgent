@@ -52,9 +52,9 @@ const themeOptions: ThemeOption[] = [
 ];
 
 export function AppearanceCard() {
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const { preset, setPreset } = useThemePreset();
-  const isDark = theme === 'dark';
+  const isDark = resolvedTheme === 'dark';
 
   const selectedTheme = themeOptions.find(t => t.id === preset);
   const colors = selectedTheme ? (isDark ? selectedTheme.darkColors : selectedTheme.lightColors) : null;
