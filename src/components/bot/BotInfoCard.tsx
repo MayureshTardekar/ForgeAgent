@@ -14,8 +14,8 @@ export function BotInfoCard({ bot }: BotInfoCardProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Bot Information</CardTitle>
-        <CardDescription>Basic details about your bot</CardDescription>
+        <CardTitle>Agent information</CardTitle>
+        <CardDescription>The core details behind this agent</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div>
