@@ -42,12 +42,16 @@ export function BotCard({ bot, onToggleActive, onDelete }: BotCardProps) {
   const templateColor = templateColors[bot.template_type] || templateColors.custom;
 
   return (
-    <Card className="group relative transition-shadow hover:shadow-md">
-      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
+    <Card className="group relative overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:border-foreground/15 hover:shadow-xl">
+      <div className="h-1 w-full bg-primary" />
+      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-3">
         <div className="space-y-1">
-          <h3 className="font-semibold leading-none">{bot.name}</h3>
+          <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl bg-foreground text-primary">
+            <MessageSquare className="h-5 w-5" />
+          </div>
+          <h3 className="text-lg font-semibold leading-none tracking-[-0.025em]">{bot.name}</h3>
           <Badge variant="secondary" className={cn('text-xs', templateColor)}>
-            {bot.template_type}
+            {bot.template_type.replace('_', ' ')}
           </Badge>
         </div>
         <DropdownMenu>
@@ -86,16 +90,16 @@ export function BotCard({ bot, onToggleActive, onDelete }: BotCardProps) {
         </DropdownMenu>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         {/* Status toggle */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/45 px-3 py-2.5">
           <div className="flex items-center gap-2">
             {bot.is_active ? (
               <Play className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
             ) : (
               <Pause className="h-4 w-4 text-muted-foreground" />
             )}
-            <span className="text-sm text-muted-foreground">
+            <span className="text-xs font-medium text-muted-foreground">
               {bot.is_active ? 'Active' : 'Inactive'}
             </span>
           </div>
@@ -113,7 +117,7 @@ export function BotCard({ bot, onToggleActive, onDelete }: BotCardProps) {
               Preview
             </Link>
           </Button>
-          <Button asChild variant="outline" size="sm" className="flex-1">
+          <Button asChild size="sm" className="flex-1">
             <Link to={`/dashboard/bots/${bot.id}`}>
               <Settings className="mr-2 h-4 w-4" />
               Configure
