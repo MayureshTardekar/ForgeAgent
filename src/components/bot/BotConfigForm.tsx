@@ -282,7 +282,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
             </p>
             <div className="flex items-center gap-4">
               <Avatar className="h-16 w-16 border-2 border-border">
-                <AvatarImage src={avatarPreview} alt="Bot avatar" />
+                <AvatarImage src={avatarPreview} alt="Agent avatar" />
                 <AvatarFallback className="bg-primary text-primary-foreground">
                   <Bot className="h-6 w-6" />
                 </AvatarFallback>
@@ -328,11 +328,11 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
             />
           </div>
 
-          {/* Bot Instructions */}
+          {/* Agent Instructions */}
           <div className="space-y-2">
-            <Label htmlFor="instructions">Bot Instructions</Label>
+            <Label htmlFor="instructions">Agent instructions</Label>
             <p className="text-xs text-muted-foreground">
-              Define your bot's purpose and scope. E.g. "Only answer questions about Git. For unrelated topics, redirect users back to Git."
+              Define your agent’s purpose and scope. For example: “Only answer questions about Git. For unrelated topics, guide users back to Git.”
             </p>
             <Textarea
               id="instructions"
@@ -344,15 +344,15 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
           </div>
 
           {/* Business Adaptation */}
-          <div className="space-y-4 rounded-2xl border border-border/70 bg-muted/30 p-4">
+          <div className="group space-y-4 rounded-2xl border border-border/70 bg-muted/30 p-4">
             <div className="flex items-start gap-3">
-              <div className="rounded-md bg-primary/10 p-2 text-primary">
+              <div className="app-icon-tile rounded-md bg-primary p-2 text-primary-foreground">
                 <Briefcase className="h-4 w-4" />
               </div>
               <div>
                 <Label className="text-base font-semibold">Business Adaptation</Label>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Teach the bot how this client works, sounds, sells, and escalates.
+                  Teach the agent how this client works, sounds, sells, and escalates.
                 </p>
               </div>
             </div>
@@ -481,7 +481,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
               <div>
                 <Label>Quick Replies</Label>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Pill buttons shown below the last bot message (max 5)
+                  Pill buttons shown below the latest agent message (max 5)
                 </p>
               </div>
               {quickReplies.length < 5 && (
