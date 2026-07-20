@@ -19,6 +19,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { ArrowLeft, Bot, MessageSquare, User, Download } from 'lucide-react';
 import { useState } from 'react';
 import { exportConversationToTxt, exportConversationToJson } from '@/lib/export-utils';
+import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
 function MessageBubble({ message }: { message: Message }) {
   const isUser = message.role === 'user';
@@ -127,8 +128,8 @@ function ConversationRow({
 }) {
   return (
     <Card
-      className={`cursor-pointer transition-colors hover:bg-muted/50 ${
-        isActive ? 'border-primary bg-muted/50' : ''
+      className={`cursor-pointer transition-all hover:-translate-y-0.5 hover:border-foreground/15 hover:bg-card ${
+        isActive ? 'border-foreground/25 bg-muted/50' : ''
       }`}
       onClick={onClick}
     >
@@ -168,24 +169,16 @@ export default function Conversations() {
   );
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
-      </div>
-    );
+    return <PageLoadingState label="Loading conversations" />;
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Conversations</h1>
-          <p className="text-muted-foreground">
-            View past conversations across all your bots
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Conversation intelligence"
+        title="Conversations"
+        description="Review what visitors ask, inspect responses, and find opportunities to improve knowledge."
+        actions={<div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline" className="text-sm px-3 py-1">
             {conversations.length} total
           </Badge>
@@ -194,7 +187,7 @@ export default function Conversations() {
               <SelectValue placeholder="Filter by bot" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Bots</SelectItem>
+              <SelectItem value="all">All agents</SelectItem>
               {bots.map((bot) => (
                 <SelectItem key={bot.id} value={bot.id}>
                   {bot.name}
@@ -202,17 +195,17 @@ export default function Conversations() {
               ))}
             </SelectContent>
           </Select>
-        </div>
-      </div>
+        </div>}
+      />
 
       {/* Content */}
       {conversations.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <MessageSquare className="h-12 w-12 text-muted-foreground/40 mb-4" />
-            <h3 className="text-lg font-medium">No conversations yet</h3>
-            <p className="text-sm text-muted-foreground mt-1">
-              Conversations will appear here when visitors chat with your bots.
+        <Card className="border-dashed bg-card/45">
+          <CardContent className="flex min-h-[360px] flex-col items-center justify-center py-16 text-center">
+            <span className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-foreground text-primary"><MessageSquare className="h-6 w-6" /></span>
+            <h3 className="text-xl font-semibold tracking-[-0.03em]">No conversations yet</h3>
+            <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
+              Visitor conversations will appear here as soon as an agent receives its first message.
             </p>
           </CardContent>
         </Card>
