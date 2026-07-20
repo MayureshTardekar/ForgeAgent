@@ -28,9 +28,10 @@ const statusConfig = {
 export function DocumentList({ documents, onDelete, isDeleting }: DocumentListProps) {
   if (documents.length === 0) {
     return (
-      <div className="text-center py-12 text-muted-foreground">
-        <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
-        <p>No documents uploaded yet</p>
+      <div className="flex min-h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-foreground/15 bg-muted/20 py-12 text-center text-muted-foreground">
+        <span className="mb-4 grid h-12 w-12 place-items-center rounded-xl bg-foreground text-primary"><FileText className="h-5 w-5" /></span>
+        <p className="text-sm font-medium text-foreground">No source material yet</p>
+        <p className="mt-1 text-xs">Upload a document or import a public URL.</p>
       </div>
     );
   }
