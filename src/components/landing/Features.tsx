@@ -149,7 +149,7 @@ export function Features() {
             <h3 className="mt-7 text-xl font-semibold tracking-[-0.03em]">Your agents stay separated.</h3>
             <p className="mt-3 text-sm leading-6 text-white/42">Multi-tenant row-level security keeps bots, documents, and conversations inside their own boundary.</p>
             <div className="mt-8 grid grid-cols-3 gap-2">
-              {['Bots', 'Docs', 'Chats'].map((item) => (
+              {['Agents', 'Docs', 'Chats'].map((item) => (
                 <div key={item} className="rounded-xl border border-white/10 p-3 text-center">
                   <ShieldCheck className="mx-auto h-3.5 w-3.5 text-[#dfff68]" />
                   <span className="mt-2 block text-[9px] text-white/35">{item}</span>
