@@ -5,7 +5,7 @@ import { DashboardHeader } from './DashboardHeader';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuth } from '@/hooks/useAuth';
-import { Loader2 } from 'lucide-react';
+import { Bot } from 'lucide-react';
 
 export function DashboardLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -22,8 +22,14 @@ export function DashboardLayout() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="app-shell flex min-h-screen flex-col items-center justify-center gap-4 bg-background">
+        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-foreground text-primary shadow-xl">
+          <Bot className="h-5 w-5" />
+        </div>
+        <div className="h-1.5 w-28 overflow-hidden rounded-full bg-muted">
+          <div className="h-full w-1/2 animate-pulse rounded-full bg-primary" />
+        </div>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Opening workspace</p>
       </div>
     );
   }
@@ -33,7 +39,7 @@ export function DashboardLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="app-shell min-h-screen bg-background">
       {/* Sidebar - hidden on mobile, shown on desktop */}
       <div className="hidden lg:block">
         <DashboardSidebar
@@ -46,12 +52,13 @@ export function DashboardLayout() {
       {isMobile && mobileMenuOpen && (
         <>
           <div
-            className="fixed inset-0 z-30 bg-black/50"
+            className="fixed inset-0 z-30 bg-[#0b0d0f]/65 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
           />
           <DashboardSidebar
             collapsed={false}
             onToggle={() => setMobileMenuOpen(false)}
+            onNavigate={() => setMobileMenuOpen(false)}
           />
         </>
       )}
@@ -59,14 +66,16 @@ export function DashboardLayout() {
       {/* Main content */}
       <div
         className={cn(
-          'transition-all duration-300',
-          'lg:ml-64',
-          sidebarCollapsed && 'lg:ml-16'
+          'min-h-screen transition-[margin] duration-200',
+          'lg:ml-[17rem]',
+          sidebarCollapsed && 'lg:ml-[5.25rem]'
         )}
       >
         <DashboardHeader onMenuClick={() => setMobileMenuOpen(true)} />
-        <main className="p-6">
-          <Outlet />
+        <main className="app-main px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <div className="mx-auto w-full max-w-[1540px]">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
