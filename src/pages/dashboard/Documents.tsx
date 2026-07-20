@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBots, type Bot as BotType } from '@/hooks/useBots';
 import { useDocuments, type Document } from '@/hooks/useDocuments';
+import { PageHeader } from '@/components/layout/PageHeader';
 
 export default function Documents() {
   const { data: bots = [], isLoading: botsLoading } = useBots();
@@ -26,12 +27,7 @@ export default function Documents() {
   if (bots.length === 0) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Documents</h1>
-          <p className="text-muted-foreground">
-            Manage knowledge base documents for your bots
-          </p>
-        </div>
+        <PageHeader eyebrow="Knowledge" title="Documents" description="Manage the source material that grounds every agent response." />
         
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
@@ -55,13 +51,8 @@ export default function Documents() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Documents</h1>
-        <p className="text-muted-foreground">
-          Manage knowledge base documents for your bots
-        </p>
-      </div>
+    <div className="space-y-8">
+      <PageHeader eyebrow="Knowledge" title="Documents" description="Manage the source material that grounds every agent response." />
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {bots.map((bot: BotType) => (
@@ -76,7 +67,7 @@ function BotDocumentsCard({ botId, botName }: { botId: string; botName: string }
   const { data: documents = [], isLoading } = useDocuments(botId);
 
   return (
-    <Card className="group hover:shadow-md transition-shadow">
+    <Card className="group transition-all hover:-translate-y-1 hover:border-foreground/15 hover:shadow-xl">
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
         <div className="space-y-1">
           <CardTitle className="text-base font-medium">{botName}</CardTitle>
@@ -84,8 +75,8 @@ function BotDocumentsCard({ botId, botName }: { botId: string; botName: string }
             {isLoading ? '...' : documents.length} documents
           </Badge>
         </div>
-        <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
-          <FileText className="h-4 w-4 text-primary" />
+        <div className="grid h-10 w-10 place-items-center rounded-xl bg-foreground text-primary">
+          <FileText className="h-4 w-4" />
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -97,8 +88,8 @@ function BotDocumentsCard({ botId, botName }: { botId: string; botName: string }
         ) : documents.length > 0 ? (
           <ul className="space-y-1 text-sm text-muted-foreground">
             {documents.slice(0, 3).map((doc: Document) => (
-              <li key={doc.id} className="truncate">
-                • {doc.filename}
+              <li key={doc.id} className="flex items-center gap-2 truncate rounded-lg bg-muted/45 px-2.5 py-2 text-xs">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" /> {doc.filename}
               </li>
             ))}
             {documents.length > 3 && (
@@ -111,7 +102,7 @@ function BotDocumentsCard({ botId, botName }: { botId: string; botName: string }
         
         <Button asChild variant="outline" size="sm" className="w-full">
           <Link to={`/dashboard/bots/${botId}/docs`}>
-            Manage Documents
+            Manage knowledge
             <ArrowRight className="ml-2 h-4 w-4" />
           </Link>
         </Button>
