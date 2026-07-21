@@ -272,6 +272,9 @@ function Index() {
       <a className="fa-skip-link" href="#fa-main">Skip to content</a>
 
       <header className="fa-nav-shell">
+        <div className="fa-nav-progressive-blur" aria-hidden="true">
+          <i /><i /><i /><i /><i /><i /><i /><i />
+        </div>
         <div className="fa-nav">
           <a className="fa-brand-link" href="#top" onClick={() => setMenuOpen(false)}><ForgeWordmark /></a>
           <nav className="fa-nav__links" aria-label="Primary navigation">
