@@ -106,12 +106,12 @@ describe('responsive layout contracts', () => {
   });
 
   it('keeps the landing open-source CTA within narrow and intermediate viewports', () => {
-    const cta = read('src/components/landing/CTA.tsx');
-    expect(cta).toContain('min-w-0');
-    expect(cta).toContain('xl:grid-cols-');
-    expect(cta).toContain('grid-cols-[auto_minmax(0,1fr)_auto]');
-    expect(cta).toContain('text-[clamp(2.65rem,12vw,5.4rem)]');
-    expect(cta).not.toContain('lg:grid-cols-[1fr_0.72fr]');
+    const cta = read('src/components/landing/LandingCTA.tsx');
+    const css = read('src/design-system/landing.css');
+    expect(cta).toContain('landing-cta');
+    expect(css).toContain('@media (max-width: 48rem)');
+    expect(css).toContain('min(100% - 2rem, 86rem)');
+    expect(css).not.toContain('grid-template-columns: 1fr 0.72fr');
   });
 
   it('contains the chat widget inside the preview canvas', () => {
