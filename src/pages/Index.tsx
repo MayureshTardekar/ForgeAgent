@@ -184,25 +184,11 @@ function Index() {
         const maxScroll = Math.max(page.scrollHeight - window.innerHeight, 1);
         const progress = clamp(window.scrollY / maxScroll, 0, 1);
         const heroProgress = clamp(window.scrollY / Math.max(window.innerHeight, 1), 0, 1);
-        const scrollPhase = prefersReducedMotion ? 0 : window.scrollY / Math.max(window.innerHeight, 1);
-        const warmShift = (Math.sin(scrollPhase * 1.25) + 1) / 2;
-        const coolShift = (Math.cos(scrollPhase * 0.92) + 1) / 2;
-
         page.style.setProperty('--fa-scroll-progress', `${(progress * 100).toFixed(3)}%`);
         page.style.setProperty('--fa-hero-y', `${(-heroProgress * (prefersReducedMotion ? 0 : 44)).toFixed(2)}px`);
         page.style.setProperty('--fa-hero-blur', `${(Math.max(0, heroProgress - 0.18) * (prefersReducedMotion ? 0 : 6)).toFixed(2)}px`);
         page.style.setProperty('--fa-hero-opacity', String(prefersReducedMotion ? 1 : 1 - heroProgress * 0.18));
         page.style.setProperty('--fa-nav-blur', `${(18 + Math.min(window.scrollY / 360, 1) * 12).toFixed(2)}px`);
-        page.style.setProperty('--fa-aurora-x-a', `${(-20 + Math.sin(scrollPhase * 0.95) * 22).toFixed(2)}vw`);
-        page.style.setProperty('--fa-aurora-y-a', `${(-2 + Math.cos(scrollPhase * 0.72) * 18).toFixed(2)}vh`);
-        page.style.setProperty('--fa-aurora-x-b', `${(52 + Math.cos(scrollPhase * 0.8) * 24).toFixed(2)}vw`);
-        page.style.setProperty('--fa-aurora-y-b', `${(24 + Math.sin(scrollPhase * 0.62) * 28).toFixed(2)}vh`);
-        page.style.setProperty('--fa-aurora-hue-a', String((8 + warmShift * 42).toFixed(2)));
-        page.style.setProperty('--fa-aurora-hue-b', String((214 + coolShift * 56).toFixed(2)));
-        page.style.setProperty('--fa-aurora-scale-a', String((0.94 + warmShift * 0.14).toFixed(3)));
-        page.style.setProperty('--fa-aurora-scale-b', String((0.94 + coolShift * 0.12).toFixed(3)));
-        page.style.setProperty('--fa-beam-angle', `${(112 + Math.sin(scrollPhase * 0.55) * 48).toFixed(2)}deg`);
-
         parallaxLayers.forEach((layer) => {
           if (prefersReducedMotion) {
             layer.style.setProperty('--fa-parallax-y', '0px');
@@ -282,7 +268,6 @@ function Index() {
   return (
     <div ref={pageRef} className="fa-landing" data-fa-theme={theme}>
       <ForgeLoader />
-      <div className="fa-scroll-aurora" aria-hidden="true"><span /><span /><i /></div>
       <div className="fa-scroll-meter" aria-hidden="true"><span /></div>
       <a className="fa-skip-link" href="#fa-main">Skip to content</a>
 
@@ -411,6 +396,7 @@ function Index() {
         </section>
 
         <section className="fa-process" id="how-it-works">
+          <div className="fa-section-gradient fa-section-gradient--process" aria-hidden="true" />
           <div className="fa-container">
             <SectionLabel index="01">HOW FORGEAGENT WORKS</SectionLabel>
             <div className="fa-process__headline" data-fa-reveal data-fa-parallax="14">
@@ -433,6 +419,7 @@ function Index() {
         </section>
 
         <section className="fa-control" id="control">
+          <div className="fa-section-gradient fa-section-gradient--control" aria-hidden="true" />
           <div className="fa-container">
             <SectionLabel index="02">CONTROL + DEPLOYMENT</SectionLabel>
             <div className="fa-control__headline" data-fa-reveal data-fa-parallax="14">
@@ -487,6 +474,7 @@ function Index() {
         </section>
 
         <section className="fa-open-source" id="open-source">
+          <div className="fa-section-gradient fa-section-gradient--open" aria-hidden="true" />
           <div className="fa-container">
             <SectionLabel index="03">OPEN-SOURCE ARCHITECTURE</SectionLabel>
             <div className="fa-open-source__headline" data-fa-reveal data-fa-parallax="14">
