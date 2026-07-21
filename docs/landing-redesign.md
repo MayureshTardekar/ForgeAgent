@@ -23,4 +23,3 @@ Motion explains sequence. The Evidence Trace advances a small pulse along the re
 ## Responsive approach
 
 The trace changes from a horizontal instrument at desktop widths to a vertical, readable sequence on small screens. Product surfaces use an explicit selector instead of a dense card wall. Tables become labeled rows; code wraps safely; navigation collapses to a keyboard-accessible menu. Content widths and type scale fluidly from 375px through 1920px.
-
