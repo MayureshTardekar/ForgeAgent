@@ -1,41 +1,46 @@
 /*
  * ForgeAgent authenticated product system.
- * A compact, workflow-first surface language informed by Atlassian Rovo.
+ * A compact, workflow-first surface language built on the Atlassian Rovo UI
+ * language: one reserved brand blue, near-neutral ink and surfaces, a
+ * discovery-purple accent reserved for Rovo AI moments, and a dedicated
+ * Metric scale for dashboard numbers.
  */
 
 .app-shell {
-  --background: 220 14% 96%;
-  --foreground: 222 24% 16%;
+  --background: 210 20% 98%;
+  --foreground: 216 13% 13%;
   --card: 0 0% 100%;
-  --card-foreground: 222 24% 16%;
+  --card-foreground: 216 13% 13%;
   --popover: 0 0% 100%;
-  --popover-foreground: 222 24% 16%;
-  --primary: 244 70% 58%;
+  --popover-foreground: 216 13% 13%;
+  --primary: 214 80% 48%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 220 16% 92%;
-  --secondary-foreground: 222 22% 20%;
-  --muted: 220 17% 93%;
-  --muted-foreground: 220 9% 43%;
-  --accent: 245 69% 95%;
-  --accent-foreground: 244 55% 39%;
-  --destructive: 3 72% 46%;
+  --secondary: 220 12% 95%;
+  --secondary-foreground: 212 14% 20%;
+  --muted: 220 13% 95%;
+  --muted-foreground: 218 16% 45%;
+  --accent: 214 100% 96%;
+  --accent-foreground: 215 89% 41%;
+  --destructive: 4 64% 48%;
   --destructive-foreground: 0 0% 100%;
-  --border: 220 14% 86%;
-  --input: 220 14% 78%;
-  --ring: 244 70% 58%;
+  --border: 220 13% 89%;
+  --input: 220 13% 82%;
+  --ring: 214 80% 48%;
   --radius: 8px;
-  --sidebar-background: 220 14% 97%;
-  --sidebar-foreground: 222 24% 16%;
-  --sidebar-primary: 244 70% 58%;
+  --sidebar-background: 0 0% 100%;
+  --sidebar-foreground: 216 13% 13%;
+  --sidebar-primary: 214 80% 48%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 220 16% 91%;
-  --sidebar-accent-foreground: 222 24% 16%;
-  --sidebar-border: 220 14% 85%;
-  --sidebar-ring: 244 70% 58%;
-  --fa-surface-sunken: #f0f1f4;
+  --sidebar-accent: 214 100% 96%;
+  --sidebar-accent-foreground: 215 89% 41%;
+  --sidebar-border: 220 13% 89%;
+  --sidebar-ring: 214 80% 48%;
+  --fa-surface-sunken: #f1f2f4;
   --fa-surface-raised: #ffffff;
-  --fa-text-subtle: #626770;
-  --fa-text-subtlest: #7d828c;
+  --fa-text-subtle: #44546f;
+  --fa-text-subtlest: #626f86;
+  --fa-brand: #1868db;
+  --fa-brand-strong: #1558bc;
   --fa-success: #1f845a;
   --fa-success-soft: #dcfff1;
   --fa-warning: #a54800;
@@ -46,6 +51,8 @@
   --fa-info-soft: #e9f2ff;
   --fa-ai: #5e4db2;
   --fa-ai-soft: #f0edff;
+  --fa-rovo-gradient: linear-gradient(120deg, #1868db 0%, #6e5dc6 52%, #8f7ee8 100%);
+  --fa-shadow-ink: 9 30 66;
   min-height: 100vh;
   background: hsl(var(--background));
   color: hsl(var(--foreground));
@@ -55,36 +62,39 @@
 }
 
 .dark .app-shell {
-  --background: 222 16% 9%;
-  --foreground: 220 15% 91%;
-  --card: 222 14% 12%;
-  --card-foreground: 220 15% 91%;
-  --popover: 222 14% 13%;
-  --popover-foreground: 220 15% 91%;
-  --primary: 247 80% 70%;
-  --primary-foreground: 230 25% 10%;
-  --secondary: 222 12% 17%;
-  --secondary-foreground: 220 15% 91%;
-  --muted: 222 12% 17%;
-  --muted-foreground: 220 9% 66%;
-  --accent: 245 27% 22%;
-  --accent-foreground: 248 88% 82%;
-  --destructive: 3 72% 58%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 222 11% 23%;
-  --input: 222 11% 30%;
-  --ring: 247 80% 70%;
-  --sidebar-background: 222 17% 8%;
-  --sidebar-foreground: 220 15% 91%;
-  --sidebar-primary: 247 80% 70%;
-  --sidebar-primary-foreground: 230 25% 10%;
-  --sidebar-accent: 222 13% 16%;
-  --sidebar-accent-foreground: 220 15% 91%;
-  --sidebar-border: 222 11% 20%;
-  --fa-surface-sunken: #15171b;
-  --fa-surface-raised: #202228;
-  --fa-text-subtle: #a9adb5;
-  --fa-text-subtlest: #858a94;
+  --background: 210 11% 7%;
+  --foreground: 210 20% 82%;
+  --card: 216 13% 13%;
+  --card-foreground: 210 20% 86%;
+  --popover: 210 13% 15%;
+  --popover-foreground: 210 20% 86%;
+  --primary: 216 100% 67%;
+  --primary-foreground: 212 51% 9%;
+  --secondary: 212 14% 20%;
+  --secondary-foreground: 210 20% 86%;
+  --muted: 210 13% 16%;
+  --muted-foreground: 212 16% 61%;
+  --accent: 214 72% 17%;
+  --accent-foreground: 214 100% 82%;
+  --destructive: 4 72% 63%;
+  --destructive-foreground: 210 40% 98%;
+  --border: 212 14% 21%;
+  --input: 212 14% 29%;
+  --ring: 216 100% 67%;
+  --sidebar-background: 206 14% 10%;
+  --sidebar-foreground: 210 20% 82%;
+  --sidebar-primary: 216 100% 67%;
+  --sidebar-primary-foreground: 212 51% 9%;
+  --sidebar-accent: 210 13% 16%;
+  --sidebar-accent-foreground: 214 100% 82%;
+  --sidebar-border: 212 14% 21%;
+  --sidebar-ring: 216 100% 67%;
+  --fa-surface-sunken: #101214;
+  --fa-surface-raised: #22272b;
+  --fa-text-subtle: #96a1b0;
+  --fa-text-subtlest: #7d8795;
+  --fa-brand: #579dff;
+  --fa-brand-strong: #85b8ff;
   --fa-success: #7ee2b8;
   --fa-success-soft: #173b31;
   --fa-warning: #f5cd47;
@@ -95,6 +105,8 @@
   --fa-info-soft: #17345c;
   --fa-ai: #b8acf6;
   --fa-ai-soft: #2c2750;
+  --fa-rovo-gradient: linear-gradient(120deg, #4c9aff 0%, #9f8fef 52%, #b8acf6 100%);
+  --fa-shadow-ink: 3 6 12;
 }
 
 .app-shell *,
@@ -128,7 +140,7 @@
 }
 
 .app-content {
-  max-width: 1360px !important;
+  max-width: 1540px !important;
 }
 
 .app-main > * {
@@ -237,7 +249,7 @@
   top: 0;
   height: 56px;
   border-bottom: 1px solid hsl(var(--border));
-  background: hsl(var(--background) / 0.92);
+  background: hsl(var(--card) / 0.85);
   backdrop-filter: blur(12px);
 }
 
@@ -385,25 +397,67 @@
 }
 
 /* Workflow primitives */
-.fa-metric-strip {
-  display: grid;
-  overflow: hidden;
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-  background: hsl(var(--card));
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
 
-.fa-metric {
+/* Rovo metric card — a dedicated Metric scale for dashboard numbers,
+   kept distinct from the heading scale. */
+.fa-stat-card {
+  position: relative;
   min-width: 0;
   padding: 16px;
-  border-right: 1px solid hsl(var(--border));
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  background: hsl(var(--card));
+  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
-.fa-metric:last-child { border-right: 0; }
-.fa-metric__label { color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 16px; }
-.fa-metric__value { display: block; margin-top: 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.03em; line-height: 28px; }
-.fa-metric__meta { display: block; margin-top: 4px; color: var(--fa-text-subtlest); font-size: 11px; line-height: 16px; }
+.fa-stat-card:hover {
+  border-color: hsl(var(--input));
+  box-shadow: 0 1px 1px rgb(var(--fa-shadow-ink) / 0.08), 0 0 1px rgb(var(--fa-shadow-ink) / 0.16);
+}
+
+.fa-stat-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fa-stat-card__label {
+  color: var(--fa-text-subtle);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.fa-stat-card__icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+  background: hsl(var(--muted));
+  color: var(--fa-text-subtle);
+}
+
+.fa-stat-card__icon svg { width: 15px; height: 15px; }
+
+.fa-stat-card__value {
+  display: block;
+  margin-top: 12px;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 34px;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+.fa-stat-card__meta {
+  display: block;
+  margin-top: 4px;
+  color: var(--fa-text-subtlest);
+  font-size: 12px;
+  line-height: 16px;
+}
 
 .fa-work-grid {
   display: grid;
@@ -495,7 +549,7 @@
 
 .fa-ai-surface {
   position: relative;
-  border: 1px solid color-mix(in srgb, var(--fa-ai) 42%, hsl(var(--border)));
+  border: 1px solid color-mix(in srgb, var(--fa-ai) 40%, hsl(var(--border)));
   background: color-mix(in srgb, var(--fa-ai-soft) 56%, hsl(var(--card)));
 }
 
@@ -506,8 +560,8 @@
   right: 20px;
   left: 20px;
   height: 2px;
-  border-radius: 0 0 2px 2px;
-  background: var(--fa-ai);
+  border-radius: 0 0 3px 3px;
+  background: var(--fa-rovo-gradient);
   transform: scaleX(0.34);
   transform-origin: left;
   transition: transform 220ms ease;
@@ -567,8 +621,8 @@
 
 .app-card-grid > *:hover {
   border-color: hsl(var(--input));
-  box-shadow: 0 2px 4px rgb(9 30 66 / 0.08) !important;
-  transform: translateY(-1px) !important;
+  box-shadow: 0 1px 1px rgb(var(--fa-shadow-ink) / 0.1), 0 0 1px rgb(var(--fa-shadow-ink) / 0.18) !important;
+  transform: none !important;
 }
 
 .recharts-cartesian-grid line { stroke: hsl(var(--border)); }
@@ -576,18 +630,12 @@
 
 @media (max-width: 900px) {
   .fa-work-grid { grid-template-columns: minmax(0, 1fr); }
-  .fa-metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fa-metric:nth-child(2) { border-right: 0; }
-  .fa-metric:nth-child(-n + 2) { border-bottom: 1px solid hsl(var(--border)); }
 }
 
 @media (max-width: 640px) {
   .app-main { padding: 16px !important; }
   .app-page-header { padding-bottom: 16px !important; }
   .app-page-title { font-size: 20px !important; line-height: 24px !important; }
-  .fa-metric-strip { grid-template-columns: 1fr; }
-  .fa-metric { border-right: 0; border-bottom: 1px solid hsl(var(--border)); }
-  .fa-metric:last-child { border-bottom: 0; }
   .fa-attention-item { grid-template-columns: auto minmax(0, 1fr); }
   .fa-attention-item > :last-child { grid-column: 2; justify-self: start; }
 }

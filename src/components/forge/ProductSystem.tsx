@@ -10,12 +10,15 @@ export function ForgeStatus({ children, tone = 'neutral' }: { children: ReactNod
   return <span className={cn('fa-status', tone !== 'neutral' && `fa-status--${tone}`)}>{children}</span>;
 }
 
-export function MetricCell({ label, value, meta }: { label: string; value: ReactNode; meta?: string }) {
+export function MetricCell({ label, value, meta, icon: Icon }: { label: string; value: ReactNode; meta?: string; icon?: LucideIcon }) {
   return (
-    <div className="fa-metric">
-      <span className="fa-metric__label">{label}</span>
-      <strong className="fa-metric__value">{value}</strong>
-      {meta && <span className="fa-metric__meta">{meta}</span>}
+    <div className="fa-stat-card">
+      <div className="fa-stat-card__head">
+        <span className="fa-stat-card__label">{label}</span>
+        {Icon && <span className="fa-stat-card__icon"><Icon /></span>}
+      </div>
+      <strong className="fa-stat-card__value">{value}</strong>
+      {meta && <span className="fa-stat-card__meta">{meta}</span>}
     </div>
   );
 }

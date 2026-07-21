@@ -119,7 +119,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
 
   return (
     <header className="fa-app-header px-3 sm:px-5">
-      <div className="mx-auto grid h-full max-w-[1360px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
+      <div className="mx-auto grid h-full max-w-[1540px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 sm:grid-cols-[minmax(7.5rem,1fr)_minmax(14rem,32rem)_minmax(7.5rem,1fr)]">
         <div className="flex min-w-0 items-center gap-2">
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenuClick} aria-label="Open navigation">
             <Menu className="h-4 w-4" />

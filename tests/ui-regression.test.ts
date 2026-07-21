@@ -54,13 +54,13 @@ describe('route coverage', () => {
 describe('theme and interaction foundations', () => {
   it('uses separate light and dark sidebar surfaces', () => {
     const css = read('src/index.css');
-    expect(css).toContain('--sidebar-background: 45 43% 97%');
+    expect(css).toContain('--sidebar-background: 0 0% 100%');
     expect(css).toContain('.dark {');
-    expect(css).toContain('--sidebar-background: 210 15% 5%');
+    expect(css).toContain('--sidebar-background: 206 14% 10%');
 
     const presets = read('src/hooks/useThemePreset.ts');
-    expect(presets).toContain("sidebarBackground: '45 43% 97%'");
-    expect(presets).toContain("sidebarBackground: '210 15% 5%'");
+    expect(presets).toContain("sidebarBackground: '0 0% 100%'");
+    expect(presets).toContain("sidebarBackground: '206 14% 10%'");
   });
 
   it('keeps sidebar styling semantic and animates desktop and drawer states', () => {

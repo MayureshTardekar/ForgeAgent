@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ForgeMark } from '@/components/forge/ForgeMark';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
@@ -49,14 +50,31 @@ export function DashboardLayout() {
         <DashboardSidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((value) => !value)} />
       </div>
 
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button className="absolute inset-0 h-full w-full bg-black/45" type="button" aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)} />
-          <div className="absolute inset-y-0 left-0 w-60 max-w-[calc(100vw-32px)] animate-in slide-in-from-left duration-150">
-            <DashboardSidebar collapsed={false} mobile onToggle={() => setMobileMenuOpen(false)} onNavigate={() => setMobileMenuOpen(false)} />
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <motion.button
+              className="absolute inset-0 h-full w-full bg-[#0b1421]/50 backdrop-blur-sm"
+              type="button"
+              aria-label="Close navigation"
+              onClick={() => setMobileMenuOpen(false)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+            />
+            <motion.div
+              className="absolute inset-y-0 left-0 w-60 max-w-[calc(100vw-32px)]"
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'tween', ease: [0.22, 1, 0.36, 1], duration: 0.24 }}
+            >
+              <DashboardSidebar collapsed={false} mobile onToggle={() => setMobileMenuOpen(false)} onNavigate={() => setMobileMenuOpen(false)} />
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
 
       <div className={cn('min-h-screen transition-[margin] duration-200', sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-60')}>
         <DashboardHeader onMenuClick={() => setMobileMenuOpen(true)} />

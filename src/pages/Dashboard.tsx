@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
+  FileText,
   FileWarning,
   HelpCircle,
   MessageSquare,
@@ -65,7 +66,7 @@ export default function Dashboard() {
         continuous
         showSkipButton
         scrollToFirstStep
-        styles={{ options: { zIndex: 10000, primaryColor: '#5e4db2' }, spotlight: { borderRadius: 8 } }}
+        styles={{ options: { zIndex: 10000, primaryColor: '#1868db' }, spotlight: { borderRadius: 8 } }}
       />
 
       <PageHeader
@@ -81,11 +82,11 @@ export default function Dashboard() {
         }
       />
 
-      <section className="fa-metric-strip" aria-label="Workspace metrics" data-tour="stats-grid">
-        <MetricCell label="Active agents" value={`${activeBots}/${bots.length}`} meta={inactiveBots ? `${inactiveBots} inactive` : 'All available'} />
-        <MetricCell label="Conversations" value={totalConversations.toLocaleString()} meta="All-time visitor sessions" />
-        <MetricCell label="Knowledge sources" value={totalDocuments.toLocaleString()} meta="Across every agent" />
-        <MetricCell label="Human handoffs" value={pendingHandoffs.toLocaleString()} meta={pendingHandoffs ? 'Waiting for action' : 'Inbox clear'} />
+      <section className="app-stats-grid grid gap-4" aria-label="Workspace metrics" data-tour="stats-grid">
+        <MetricCell icon={Bot} label="Active agents" value={`${activeBots}/${bots.length}`} meta={inactiveBots ? `${inactiveBots} inactive` : 'All available'} />
+        <MetricCell icon={MessageSquare} label="Conversations" value={totalConversations.toLocaleString()} meta="All-time visitor sessions" />
+        <MetricCell icon={FileText} label="Knowledge sources" value={totalDocuments.toLocaleString()} meta="Across every agent" />
+        <MetricCell icon={Users} label="Human handoffs" value={pendingHandoffs.toLocaleString()} meta={pendingHandoffs ? 'Waiting for action' : 'Inbox clear'} />
       </section>
 
       <div className="fa-work-grid">

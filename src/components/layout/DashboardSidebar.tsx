@@ -27,7 +27,7 @@ export function DashboardSidebar({ collapsed, onToggle, onNavigate, mobile = fal
     <aside
       id={mobile ? 'dashboard-navigation-mobile' : 'dashboard-navigation'}
       className={cn(
-        'app-sidebar flex h-dvh flex-col overflow-hidden border-r text-sidebar-foreground transition-[width] duration-200',
+        'app-sidebar flex h-dvh flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width,background-color,border-color,box-shadow] duration-200',
         mobile ? 'absolute inset-0 w-full' : 'fixed left-0 top-0 z-40',
         !mobile && (isCompact ? 'w-16' : 'w-60'),
       )}
@@ -89,7 +89,7 @@ export function DashboardSidebar({ collapsed, onToggle, onNavigate, mobile = fal
           <Link
             to="/dashboard/bots"
             onClick={onNavigate}
-            className="mb-2 flex h-9 items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            className="mb-2 flex h-9 items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-[filter] hover:brightness-95"
           >
             <Plus className="h-4 w-4" /> New agent
           </Link>
