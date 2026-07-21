@@ -184,20 +184,24 @@ function Index() {
         const maxScroll = Math.max(page.scrollHeight - window.innerHeight, 1);
         const progress = clamp(window.scrollY / maxScroll, 0, 1);
         const heroProgress = clamp(window.scrollY / Math.max(window.innerHeight, 1), 0, 1);
-        const motionProgress = prefersReducedMotion ? 0 : progress;
+        const scrollPhase = prefersReducedMotion ? 0 : window.scrollY / Math.max(window.innerHeight, 1);
+        const warmShift = (Math.sin(scrollPhase * 1.25) + 1) / 2;
+        const coolShift = (Math.cos(scrollPhase * 0.92) + 1) / 2;
 
         page.style.setProperty('--fa-scroll-progress', `${(progress * 100).toFixed(3)}%`);
         page.style.setProperty('--fa-hero-y', `${(-heroProgress * (prefersReducedMotion ? 0 : 44)).toFixed(2)}px`);
         page.style.setProperty('--fa-hero-blur', `${(Math.max(0, heroProgress - 0.18) * (prefersReducedMotion ? 0 : 6)).toFixed(2)}px`);
         page.style.setProperty('--fa-hero-opacity', String(prefersReducedMotion ? 1 : 1 - heroProgress * 0.18));
         page.style.setProperty('--fa-nav-blur', `${(18 + Math.min(window.scrollY / 360, 1) * 12).toFixed(2)}px`);
-        page.style.setProperty('--fa-aurora-x-a', `${(-18 + Math.sin(motionProgress * Math.PI * 2) * 13).toFixed(2)}vw`);
-        page.style.setProperty('--fa-aurora-y-a', `${(-10 + motionProgress * 64).toFixed(2)}vh`);
-        page.style.setProperty('--fa-aurora-x-b', `${(56 + Math.cos(motionProgress * Math.PI * 1.5) * 16).toFixed(2)}vw`);
-        page.style.setProperty('--fa-aurora-y-b', `${(48 - motionProgress * 42).toFixed(2)}vh`);
-        page.style.setProperty('--fa-aurora-hue-a', String((8 + Math.sin(motionProgress * Math.PI) * 38).toFixed(2)));
-        page.style.setProperty('--fa-aurora-hue-b', String((224 + Math.sin(motionProgress * Math.PI * 1.3) * 34).toFixed(2)));
-        page.style.setProperty('--fa-beam-angle', `${(112 + motionProgress * 76).toFixed(2)}deg`);
+        page.style.setProperty('--fa-aurora-x-a', `${(-20 + Math.sin(scrollPhase * 0.95) * 22).toFixed(2)}vw`);
+        page.style.setProperty('--fa-aurora-y-a', `${(-2 + Math.cos(scrollPhase * 0.72) * 18).toFixed(2)}vh`);
+        page.style.setProperty('--fa-aurora-x-b', `${(52 + Math.cos(scrollPhase * 0.8) * 24).toFixed(2)}vw`);
+        page.style.setProperty('--fa-aurora-y-b', `${(24 + Math.sin(scrollPhase * 0.62) * 28).toFixed(2)}vh`);
+        page.style.setProperty('--fa-aurora-hue-a', String((8 + warmShift * 42).toFixed(2)));
+        page.style.setProperty('--fa-aurora-hue-b', String((214 + coolShift * 56).toFixed(2)));
+        page.style.setProperty('--fa-aurora-scale-a', String((0.94 + warmShift * 0.14).toFixed(3)));
+        page.style.setProperty('--fa-aurora-scale-b', String((0.94 + coolShift * 0.12).toFixed(3)));
+        page.style.setProperty('--fa-beam-angle', `${(112 + Math.sin(scrollPhase * 0.55) * 48).toFixed(2)}deg`);
 
         parallaxLayers.forEach((layer) => {
           if (prefersReducedMotion) {
