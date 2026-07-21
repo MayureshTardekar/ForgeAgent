@@ -1,16 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowUpRight, Menu, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const GITHUB_URL = 'https://github.com/MayureshTardekar/ForgeAgent';
 const links = [
   { label: 'How it works', href: '#how-it-works' },
-  { label: 'Product', href: '#product' },
-  { label: 'Reliability', href: '#reliability' },
+  { label: 'Capabilities', href: '#capabilities' },
 ];
 
 export function LandingNavigation() {
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, []);
 
   return (
     <header className="forge-nav">
@@ -21,7 +29,7 @@ export function LandingNavigation() {
         </a>
         <div className="forge-nav__links">
           {links.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
-          <a href={GITHUB_URL} target="_blank" rel="noreferrer">GitHub <ArrowUpRight aria-hidden="true" /></a>
+          <a href={GITHUB_URL} target="_blank" rel="noreferrer">Open source <ArrowUpRight aria-hidden="true" /></a>
         </div>
         <div className="forge-nav__actions">
           <Link className="forge-link-button" to="/auth">Sign in</Link>
@@ -32,12 +40,12 @@ export function LandingNavigation() {
         </button>
       </nav>
       {open && (
-        <div className="forge-mobile-menu" id="forge-mobile-menu">
+        <nav className="forge-mobile-menu" id="forge-mobile-menu" aria-label="Mobile navigation">
           {links.map((link) => <a key={link.href} href={link.href} onClick={() => setOpen(false)}>{link.label}</a>)}
-          <a href={GITHUB_URL} target="_blank" rel="noreferrer">GitHub</a>
+          <a href={GITHUB_URL} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>Open source</a>
           <Link to="/auth" onClick={() => setOpen(false)}>Sign in</Link>
           <Link className="forge-button" to="/auth" onClick={() => setOpen(false)}>Build an agent</Link>
-        </div>
+        </nav>
       )}
     </header>
   );

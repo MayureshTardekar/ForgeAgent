@@ -1,38 +1,95 @@
-import { useState } from 'react';
-import { BarChart3, Bot, Braces, FileText, MessageSquare } from 'lucide-react';
+import { FileText, Search } from 'lucide-react';
 
-const surfaces = [
-  { id: 'documents', label: 'Documents', icon: FileText, title: 'Knowledge stays attached to an agent.', copy: 'Upload files or scrape a URL, watch processing status, and manage each source from the same workspace.', meta: ['PDF / MD / TXT', 'processing state', 'source ownership'] },
-  { id: 'configuration', label: 'Configuration', icon: Bot, title: 'Behavior is configured, not implied.', copy: 'Set personality, welcome message, business context, brand voice, actions, access domains, and widget theme.', meta: ['agent settings', 'actions', 'domain whitelist'] },
-  { id: 'conversations', label: 'Conversations', icon: MessageSquare, title: 'Review the answers users actually received.', copy: 'Filter conversations by agent, inspect message history, and export records for follow-up or quality review.', meta: ['message history', 'agent filter', 'TXT / JSON export'] },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3, title: 'Operational signals stay visible.', copy: 'Track conversations, messages, provider distribution, document health, knowledge gaps, and handoff rate.', meta: ['provider usage', 'knowledge gaps', 'handoff rate'] },
-  { id: 'embed', label: 'Embed', icon: Braces, title: 'Deployment is one explicit script.', copy: 'Generate the widget snippet, configure its presentation, and restrict the domains allowed to host it.', meta: ['script snippet', 'theme', 'allowed domains'] },
+const candidates = [
+  {
+    source: 'shipping-policy.md',
+    passage: 'Address changes',
+    excerpt: 'Customers may update a delivery address until warehouse packing begins.',
+    score: 94,
+    state: 'Selected',
+  },
+  {
+    source: 'order-guide.pdf',
+    passage: 'Edit an open order',
+    excerpt: 'Open Orders, choose the active order, then select Change delivery details.',
+    score: 87,
+    state: 'Selected',
+  },
+  {
+    source: 'returns.md',
+    passage: 'Return window',
+    excerpt: 'Unused items can be returned within 30 days of delivery.',
+    score: 41,
+    state: 'Excluded',
+  },
 ];
 
 export function ProductReality() {
-  const [active, setActive] = useState(surfaces[0].id);
-  const selected = surfaces.find((surface) => surface.id === active) ?? surfaces[0];
-  const Icon = selected.icon;
-
   return (
-    <section className="forge-section forge-section--dark product-reality" id="product">
-      <div className="forge-section__intro forge-section__intro--light">
-        <p className="forge-kicker">Product reality / existing dashboard</p>
-        <h2 className="forge-display">The landing page matches what ships.</h2>
-        <p>These are the real surfaces already present in ForgeAgent—not a fabricated dashboard or unsupported roadmap.</p>
-      </div>
-      <div className="product-instrument">
-        <div className="product-instrument__tabs" role="tablist" aria-label="Product surfaces">
-          {surfaces.map((surface) => (
-            <button key={surface.id} type="button" role="tab" aria-selected={active === surface.id} onClick={() => setActive(surface.id)}>
-              <span className="forge-mono">{String(surfaces.indexOf(surface) + 1).padStart(2, '0')}</span>{surface.label}
-            </button>
-          ))}
+    <section className="forge-section product-reality" id="capabilities" aria-labelledby="retrieval-demo-title">
+      <div className="forge-section__intro">
+        <p className="forge-kicker">Retrieval demonstration</p>
+        <div>
+          <h2 className="forge-display" id="retrieval-demo-title">Answers with an evidence trail.</h2>
+          <p>ForgeAgent retrieves relevant passages from your knowledge base and keeps the answer connected to its sources.</p>
         </div>
-        <div className="product-instrument__display" role="tabpanel">
-          <div className="product-instrument__icon"><Icon aria-hidden="true" /></div>
-          <div><p className="forge-kicker">dashboard / {selected.id}</p><h3>{selected.title}</h3><p>{selected.copy}</p></div>
-          <dl>{selected.meta.map((item, index) => <div key={item}><dt>{String(index + 1).padStart(2, '0')}</dt><dd>{item}</dd></div>)}</dl>
+      </div>
+
+      <div className="retrieval-demo">
+        <header className="retrieval-demo__header">
+          <div>
+            <span className="forge-label">Question</span>
+            <p>Can I change my delivery address after placing an order?</p>
+          </div>
+          <dl>
+            <div><dt>Search</dt><dd>semantic + keyword</dd></div>
+            <div><dt>Pool</dt><dd>12 candidates</dd></div>
+            <div><dt>Context</dt><dd>2 passages</dd></div>
+          </dl>
+        </header>
+
+        <div className="retrieval-demo__query">
+          <div className="retrieval-demo__column-title">
+            <span><Search aria-hidden="true" /> Candidate passages</span>
+            <small>Ranked before generation</small>
+          </div>
+          <ol className="candidate-list">
+            {candidates.map((candidate, index) => (
+              <li className={candidate.state === 'Selected' ? 'candidate candidate--selected' : 'candidate'} key={candidate.source}>
+                <div className="candidate__meta">
+                  <span className="forge-mono">P{index + 1}</span>
+                  <span><FileText aria-hidden="true" /> {candidate.source}</span>
+                  <strong>{candidate.state}</strong>
+                </div>
+                <h3>{candidate.passage}</h3>
+                <p>{candidate.excerpt}</p>
+                <div className="candidate__score">
+                  <span aria-label={`${candidate.score} percent relevance`}><i style={{ width: `${candidate.score}%` }} /></span>
+                  <b>{candidate.score}% relevance</b>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="retrieval-demo__answer">
+          <div className="retrieval-demo__column-title">
+            <span>Generated answer</span>
+            <span className="forge-status forge-status--grounded"><i aria-hidden="true" /> Grounded</span>
+          </div>
+          <div className="answer-sheet">
+            <p>You can update the delivery address until warehouse packing begins. <a href="#citation-shipping" aria-label="Citation 1: shipping policy">[1]</a></p>
+            <p>Open <strong>Orders</strong>, choose the active order, then select <strong>Change delivery details</strong>. <a href="#citation-order-guide" aria-label="Citation 2: order guide">[2]</a></p>
+            <p>If packing has already started, the source material does not describe another self-service option.</p>
+          </div>
+          <div className="citation-list" aria-label="Citations used in the answer">
+            <div id="citation-shipping"><span>[1]</span><div><strong>shipping-policy.md</strong><small>Address changes · passage 14</small></div></div>
+            <div id="citation-order-guide"><span>[2]</span><div><strong>order-guide.pdf</strong><small>Edit an open order · page 6</small></div></div>
+          </div>
+          <footer className="retrieval-demo__result">
+            <span>2 claims supported</span>
+            <span>1 unrelated passage excluded</span>
+          </footer>
         </div>
       </div>
     </section>

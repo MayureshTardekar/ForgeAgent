@@ -1,20 +1,18 @@
 const stages = [
-  { index: '01', label: 'Question', detail: 'visitor query', tone: 'neutral' },
-  { index: '02', label: 'Search', detail: 'vector + FTS', tone: 'source' },
-  { index: '03', label: 'Retrieve', detail: '12 candidates', tone: 'source' },
-  { index: '04', label: 'Select', detail: 'up to 5 chunks', tone: 'selected' },
-  { index: '05', label: 'Answer', detail: 'structured output', tone: 'verified' },
-  { index: '06', label: 'Cite', detail: 'source references', tone: 'verified' },
+  { index: '01', label: 'Source', detail: 'your documents', tone: 'neutral' },
+  { index: '02', label: 'Passage', detail: 'indexed chunks', tone: 'neutral' },
+  { index: '03', label: 'Evidence', detail: 'selected context', tone: 'selected' },
+  { index: '04', label: 'Answer', detail: 'claim + citation', tone: 'verified' },
 ];
 
-export function EvidenceTrace({ compact = false }: { compact?: boolean }) {
+export function EvidenceTrace() {
   return (
-    <figure className={`evidence-trace${compact ? ' evidence-trace--compact' : ''}`} aria-label="Evidence Trace: question, search, retrieved sources, selected passages, answer, and citations">
+    <figure className="evidence-trace" aria-label="ForgeAgent trace: source, passage, evidence, answer">
       <figcaption className="evidence-trace__header">
-        <span className="forge-kicker">Evidence Trace / live model</span>
-        <span className="evidence-trace__status"><i aria-hidden="true" /> trace complete</span>
+        <span className="forge-kicker">ForgeAgent trace</span>
+        <span>Evidence remains attached to the answer</span>
       </figcaption>
-      <div className="evidence-trace__rail" aria-hidden="true"><span /></div>
+      <div className="evidence-trace__rail" aria-hidden="true"><span className="evidence-trace__progress" /></div>
       <ol className="evidence-trace__stages">
         {stages.map((stage) => (
           <li className={`evidence-node evidence-node--${stage.tone}`} key={stage.index}>
@@ -25,12 +23,6 @@ export function EvidenceTrace({ compact = false }: { compact?: boolean }) {
           </li>
         ))}
       </ol>
-      {!compact && (
-        <div className="evidence-trace__branch">
-          <span aria-hidden="true" />
-          <div><b>Rejected branch</b><small>low relevance · not sent to model</small></div>
-        </div>
-      )}
     </figure>
   );
 }
