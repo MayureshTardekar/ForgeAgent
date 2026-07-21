@@ -27,6 +27,8 @@
   --fa-aurora-y-b: 48vh;
   --fa-aurora-hue-a: 8;
   --fa-aurora-hue-b: 224;
+  --fa-aurora-scale-a: 1;
+  --fa-aurora-scale-b: 1;
   --fa-beam-angle: 112deg;
   position: relative;
   isolation: isolate;
@@ -165,7 +167,7 @@
   z-index: 0;
   inset: -18vh -16vw;
   overflow: hidden;
-  opacity: 0.82;
+  opacity: 1;
   pointer-events: none;
 }
 
@@ -182,28 +184,34 @@
 .fa-scroll-aurora span:first-child {
   top: 0;
   left: 0;
-  background: radial-gradient(circle, hsl(var(--fa-aurora-hue-a) 96% 62% / 0.26), transparent 66%);
-  transform: translate3d(var(--fa-aurora-x-a), var(--fa-aurora-y-a), 0);
+  background: radial-gradient(circle, hsl(var(--fa-aurora-hue-a) 96% 62% / 0.42), transparent 66%);
+  transform: translate3d(var(--fa-aurora-x-a), var(--fa-aurora-y-a), 0) scale(var(--fa-aurora-scale-a));
 }
 
 .fa-scroll-aurora span:nth-child(2) {
   top: 0;
   left: 0;
-  background: radial-gradient(circle, hsl(var(--fa-aurora-hue-b) 92% 66% / 0.2), transparent 67%);
-  transform: translate3d(var(--fa-aurora-x-b), var(--fa-aurora-y-b), 0);
+  background: radial-gradient(circle, hsl(var(--fa-aurora-hue-b) 92% 66% / 0.32), transparent 67%);
+  transform: translate3d(var(--fa-aurora-x-b), var(--fa-aurora-y-b), 0) scale(var(--fa-aurora-scale-b));
 }
 
 .fa-scroll-aurora i {
   position: absolute;
   inset: 0;
-  background: linear-gradient(var(--fa-beam-angle), transparent 24%, hsl(var(--fa-aurora-hue-a) 90% 64% / 0.09) 48%, hsl(var(--fa-aurora-hue-b) 88% 68% / 0.08) 59%, transparent 78%);
+  background: linear-gradient(var(--fa-beam-angle), transparent 24%, hsl(var(--fa-aurora-hue-a) 90% 64% / 0.16) 48%, hsl(var(--fa-aurora-hue-b) 88% 68% / 0.13) 59%, transparent 78%);
   filter: blur(54px);
   transform: scale(1.18);
   transform-origin: center;
+  animation: fa-aurora-breathe 9s ease-in-out infinite alternate;
 }
 
 .fa-landing[data-fa-theme="dark"] .fa-scroll-aurora {
-  opacity: 0.55;
+  opacity: 0.78;
+}
+
+@keyframes fa-aurora-breathe {
+  from { opacity: 0.68; transform: scale(1.12); }
+  to { opacity: 1; transform: scale(1.24); }
 }
 
 .fa-scroll-meter {
@@ -2157,7 +2165,7 @@
 
 @media (max-width: 48rem) {
   .fa-landing { font-size: 18px; }
-  .fa-scroll-aurora { inset: -10vh -36vw; opacity: 0.64; }
+  .fa-scroll-aurora { inset: -10vh -36vw; opacity: 0.82; }
   .fa-scroll-aurora span { width: 44rem; height: 44rem; filter: blur(64px); }
   .fa-scroll-aurora i { opacity: 0.55; }
   .fa-nav__actions { display: none; }
