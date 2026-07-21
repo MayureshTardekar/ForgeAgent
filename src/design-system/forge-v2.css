@@ -2691,6 +2691,36 @@
   color: var(--fa-red);
 }
 
+.fa-landing[data-fa-theme="light"] .fa-code-panel {
+  background: var(--fa-surface-strong);
+  color: var(--fa-ink);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-code-panel > header,
+.fa-landing[data-fa-theme="light"] .fa-code-panel > footer {
+  border-color: var(--fa-line);
+  color: var(--fa-muted);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-code-panel > header button {
+  border-color: var(--fa-line);
+  background: var(--fa-surface);
+  color: var(--fa-ink);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-code-panel pre {
+  background:
+    linear-gradient(var(--fa-line-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--fa-line-soft) 1px, transparent 1px);
+  background-size: 2rem 2rem;
+}
+
+.fa-landing[data-fa-theme="light"] .fa-code-panel code { color: var(--fa-ink); }
+.fa-landing[data-fa-theme="light"] .fa-code-panel code span { color: var(--fa-red); }
+.fa-landing[data-fa-theme="light"] .fa-code-panel code b { color: var(--fa-blue); }
+.fa-landing[data-fa-theme="light"] .fa-code-panel code em { color: #147a45; }
+.fa-landing[data-fa-theme="light"] .fa-code-panel > footer b { color: #147a45; }
+
 .fa-hero h1 {
   font-weight: 480;
 }
