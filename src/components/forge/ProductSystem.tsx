@@ -127,7 +127,7 @@ export function PromptInput({ value, onChange, onSubmit, placeholder = 'Ask a te
 
 export function RetrievalResultCard({ title, passage, score, selected = false }: { title: string; passage: string; score: string; selected?: boolean }) {
   return (
-    <article className={cn('rounded-md border bg-card p-3', selected ? 'border-[var(--fa-ai)] ring-1 ring-[var(--fa-ai)]/20' : 'border-border')}>
+    <article className={cn('rounded-md border bg-card p-3', selected ? 'border-[var(--fa-ai)] ring-1' : 'border-border')}>
       <div className="flex items-center justify-between gap-3"><strong className="truncate text-xs font-semibold">{title}</strong><code className="text-[11px] text-muted-foreground">{score}</code></div>
       <p className="mt-2 line-clamp-3 text-xs leading-[18px] text-muted-foreground">{passage}</p>
     </article>
