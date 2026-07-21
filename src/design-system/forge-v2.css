@@ -2621,3 +2621,80 @@
 .fa-open-source__headline h2 {
   color: currentColor;
 }
+
+/* Keep the progressive effect inside the 4.5rem navigation bar. */
+.fa-nav-progressive-blur {
+  inset: 0;
+}
+
+/* Light mode uses light product surfaces; dark canvases are reserved for dark mode. */
+.fa-landing[data-fa-theme="light"] .fa-answer-column article,
+.fa-landing[data-fa-theme="light"] .fa-config-panel,
+.fa-landing[data-fa-theme="light"] .fa-repo-card__command {
+  background: var(--fa-surface-strong);
+  color: var(--fa-ink);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-answer-column__label,
+.fa-landing[data-fa-theme="light"] .fa-answer-column article footer {
+  color: var(--fa-muted);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-answer-column article > p button {
+  border-color: var(--fa-line);
+  background: var(--fa-blue-soft);
+  color: var(--fa-blue);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-process {
+  background: var(--fa-surface);
+  color: var(--fa-ink);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-process .fa-section-label,
+.fa-landing[data-fa-theme="light"] .fa-process__headline p {
+  color: var(--fa-muted);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-pipeline,
+.fa-landing[data-fa-theme="light"] .fa-pipeline li {
+  border-color: var(--fa-line);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-pipeline li p,
+.fa-landing[data-fa-theme="light"] .fa-pipeline > li > span,
+.fa-landing[data-fa-theme="light"] .fa-pipeline__number {
+  color: var(--fa-muted);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-pipeline li:hover {
+  background: color-mix(in srgb, var(--fa-blue-soft) 38%, transparent);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-pipeline__icon {
+  border-color: var(--fa-line);
+  background: var(--fa-surface-strong);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-process__rail::before,
+.fa-landing[data-fa-theme="light"] .fa-process__rail::after {
+  color: var(--fa-muted);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-process__rail span,
+.fa-landing[data-fa-theme="light"] .fa-process__rail i,
+.fa-landing[data-fa-theme="light"] .fa-process__rail b {
+  background: var(--fa-line);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-repo-card__command span {
+  color: var(--fa-red);
+}
+
+.fa-hero h1 {
+  font-weight: 480;
+}
+
+.fa-hero h1 em {
+  font-weight: 520;
+}
