@@ -1,4 +1,7 @@
 @import './components/chat/widget-effects.css';
+@import './design-system/tokens.css';
+@import './design-system/typography.css';
+@import './design-system/landing.css';
 
 @tailwind base;
 @tailwind components;
