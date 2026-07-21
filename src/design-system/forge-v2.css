@@ -2538,3 +2538,86 @@
 @media (prefers-reduced-motion: reduce) {
   .fa-section-gradient { animation: none; opacity: 0.45; transform: translate3d(-50%, -8%, 0); }
 }
+
+/* Progressive header blur, matching the layered technique used by Porsche's header. */
+.fa-nav-shell {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom-color: transparent;
+}
+
+.fa-nav-progressive-blur {
+  position: absolute;
+  z-index: 0;
+  inset: 0 0 -4.5rem;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fa-nav-progressive-blur i {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+.fa-nav-progressive-blur i:nth-child(1) { backdrop-filter: blur(64px); -webkit-backdrop-filter: blur(64px); mask-image: linear-gradient(#000 0%, #000 12.5%, #000 25%, transparent 37.5%); }
+.fa-nav-progressive-blur i:nth-child(2) { backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px); mask-image: linear-gradient(transparent 12.5%, #000 25%, #000 37.5%, transparent 50%); }
+.fa-nav-progressive-blur i:nth-child(3) { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); mask-image: linear-gradient(transparent 25%, #000 37.5%, #000 50%, transparent 62.5%); }
+.fa-nav-progressive-blur i:nth-child(4) { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); mask-image: linear-gradient(transparent 37.5%, #000 50%, #000 62.5%, transparent 75%); }
+.fa-nav-progressive-blur i:nth-child(5) { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); mask-image: linear-gradient(transparent 50%, #000 62.5%, #000 75%, transparent 87.5%); }
+.fa-nav-progressive-blur i:nth-child(6) { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); mask-image: linear-gradient(transparent 62.5%, #000 75%, #000 87.5%, transparent 100%); }
+.fa-nav-progressive-blur i:nth-child(7) { backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px); mask-image: linear-gradient(transparent 75%, #000 87.5%, #000 100%); }
+.fa-nav-progressive-blur i:nth-child(8) { backdrop-filter: blur(0.5px); -webkit-backdrop-filter: blur(0.5px); mask-image: linear-gradient(transparent 87.5%, #000 100%); }
+
+.fa-nav {
+  position: relative;
+  z-index: 1;
+}
+
+/* Bright, localized section color rather than a page-wide ambient wash. */
+.fa-section-gradient {
+  top: -8rem;
+  height: clamp(28rem, 56vw, 52rem);
+  opacity: 0.32;
+  filter: blur(44px) saturate(155%);
+}
+
+.fa-section-gradient--process {
+  background: radial-gradient(ellipse at 20% 42%, rgba(255, 55, 32, 1), transparent 48%), radial-gradient(ellipse at 53% 28%, rgba(255, 196, 0, 0.92), transparent 42%), radial-gradient(ellipse at 78% 46%, rgba(91, 54, 255, 1), transparent 50%);
+}
+
+.fa-section-gradient--control {
+  background: radial-gradient(ellipse at 20% 46%, rgba(255, 61, 38, 0.96), transparent 47%), radial-gradient(ellipse at 50% 28%, rgba(255, 197, 24, 0.88), transparent 42%), radial-gradient(ellipse at 80% 48%, rgba(32, 104, 255, 1), transparent 50%);
+}
+
+.fa-section-gradient--open {
+  background: radial-gradient(ellipse at 18% 42%, rgba(104, 48, 255, 1), transparent 48%), radial-gradient(ellipse at 50% 28%, rgba(255, 45, 117, 0.92), transparent 42%), radial-gradient(ellipse at 80% 50%, rgba(255, 110, 24, 1), transparent 50%);
+}
+
+@keyframes fa-section-gradient-scroll {
+  0% { opacity: 0; transform: translate3d(-60%, -42%, 0) scale(0.7); }
+  38% { opacity: 1; transform: translate3d(-50%, -4%, 0) scale(1.04); }
+  72% { opacity: 0.88; transform: translate3d(-44%, 12%, 0) scale(1.12); }
+  100% { opacity: 0.2; transform: translate3d(-38%, 30%, 0) scale(1.2); }
+}
+
+/* Section titles remain semantic headings without overpowering their explanation. */
+.fa-process__headline h2,
+.fa-control__headline h2,
+.fa-open-source__headline h2,
+.fa-process__headline p,
+.fa-control__headline p,
+.fa-open-source__headline p {
+  max-width: 38rem;
+  font-size: clamp(1.05rem, 1.35vw, 1.18rem);
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  line-height: 1.58;
+}
+
+.fa-process__headline h2,
+.fa-control__headline h2,
+.fa-open-source__headline h2 {
+  color: currentColor;
+}
