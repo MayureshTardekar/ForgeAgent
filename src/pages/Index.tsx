@@ -1,29 +1,32 @@
-import { CTA } from '@/components/landing/CTA';
-import { Features } from '@/components/landing/Features';
-import { Footer } from '@/components/landing/Footer';
-import { Hero } from '@/components/landing/Hero';
-import { AgentShowcase } from '@/components/landing/AgentShowcase';
-import { SmoothScrollProvider } from '@/components/providers/SmoothScrollProvider';
+import { ControlAndReliability } from '@/components/landing/ControlAndReliability';
+import { DeveloperIntegration } from '@/components/landing/DeveloperIntegration';
+import { EvidenceHero } from '@/components/landing/EvidenceHero';
+import { LandingCTA } from '@/components/landing/LandingCTA';
+import { LandingFooter } from '@/components/landing/LandingFooter';
+import { OpenSourceSection } from '@/components/landing/OpenSourceSection';
+import { ProductReality } from '@/components/landing/ProductReality';
+import { RetrievalProcess } from '@/components/landing/RetrievalProcess';
 
 const Index = () => {
   return (
-    <SmoothScrollProvider>
-      <div className="landing-shell min-h-screen overflow-x-hidden bg-[#f4f1e8]">
+      <div className="forge-landing">
         <a
           href="#main-content"
-          className="fixed left-4 top-4 z-[100] -translate-y-24 rounded-lg bg-[#dfff68] px-4 py-2 text-sm font-semibold text-[#0b0d0f] transition-transform focus:translate-y-0"
+          className="forge-skip-link"
         >
           Skip to content
         </a>
         <main id="main-content">
-          <Hero />
-          <AgentShowcase />
-          <Features />
-          <CTA />
+          <EvidenceHero />
+          <RetrievalProcess />
+          <ProductReality />
+          <ControlAndReliability />
+          <DeveloperIntegration />
+          <OpenSourceSection />
+          <LandingCTA />
         </main>
-        <Footer />
+        <LandingFooter />
       </div>
-    </SmoothScrollProvider>
   );
 };
 
