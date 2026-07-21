@@ -39,7 +39,6 @@ export function LandingNavigation() {
         </div>
         <ThemeToggle compact />
         <div className="forge-nav__actions">
-          <Link className="forge-link-button" to="/auth">Sign in</Link>
           <Link className="forge-button forge-button--small" to="/auth">Build an agent <ForgeIcon name="arrow" /></Link>
         </div>
         <button ref={menuButton} className="forge-nav__toggle" type="button" aria-expanded={open} aria-controls="forge-mobile-menu" aria-label={open ? 'Close navigation' : 'Open navigation'} onClick={() => setOpen((value) => !value)}>
@@ -51,7 +50,6 @@ export function LandingNavigation() {
         <nav className="forge-mobile-menu" id="forge-mobile-menu" aria-label="Mobile navigation">
           {links.map((link) => <a key={link.href} href={link.href} onClick={() => setOpen(false)}>{link.label}</a>)}
           <a href={GITHUB_URL} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>GitHub</a>
-          <Link to="/auth" onClick={() => setOpen(false)}>Sign in</Link>
           <ThemeToggle />
           <Link className="forge-button" to="/auth" onClick={() => setOpen(false)}>Build an agent</Link>
         </nav>
