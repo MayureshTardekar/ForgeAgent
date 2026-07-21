@@ -1,115 +1,26 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import Joyride from 'react-joyride';
+import {
+  AlertTriangle,
+  Bot,
+  CheckCircle2,
+  FileWarning,
+  HelpCircle,
+  MessageSquare,
+  Plus,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { BotCard } from '@/components/dashboard/BotCard';
 import { CreateBotDialog } from '@/components/dashboard/CreateBotDialog';
-import { EmptyState } from '@/components/dashboard/EmptyState';
-import { StatsCard } from '@/components/dashboard/StatsCard';
-import { Button } from '@/components/ui/button';
-import { useBots, useCreateBot, useDeleteBot, useToggleBotActive, type Bot as BotType } from '@/hooks/useBots';
-import { useDashboardStats } from '@/hooks/useDashboardStats';
-import type { TemplateType } from '@/lib/templates';
-import { useDashboardTour } from '@/hooks/useDashboardTour';
-import { Bot, FileText, HelpCircle, MessageSquare, Plus, Users } from 'lucide-react';
-import { useState } from 'react';
-import Joyride from 'react-joyride';
-import type { TooltipRenderProps } from 'react-joyride';
+import { AttentionItem, ForgeStatus, MetricCell, Panel } from '@/components/forge/ProductSystem';
 import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
-
-function TourTooltip({
-  continuous,
-  index,
-  step,
-  size,
-  backProps,
-  closeProps,
-  primaryProps,
-  skipProps,
-  isLastStep,
-}: TooltipRenderProps) {
-  return (
-    <div className="w-[min(300px,calc(100vw-2rem))] rounded-xl border border-border bg-card p-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-      {/* Progress dots */}
-      <div className="flex items-center gap-1.5 mb-3">
-        {Array.from({ length: size }, (_, i) => (
-          <div
-            key={i}
-            className={`h-1.5 rounded-full transition-all duration-300 ${
-              i <= index ? 'w-4 bg-primary' : 'w-1.5 bg-muted'
-            }`}
-          />
-        ))}
-      </div>
-
-      {/* Content */}
-      {step.title && (
-        <h3 className="text-sm font-semibold text-foreground mb-1">{step.title}</h3>
-      )}
-      <p className="text-xs text-muted-foreground leading-relaxed">{step.content}</p>
-
-      {/* Actions */}
-      <div className="flex items-center justify-between mt-4">
-        <button
-          {...skipProps}
-          className="text-[11px] text-muted-foreground hover:text-foreground transition-colors"
-        >
-          Skip tour
-        </button>
-        <div className="flex items-center gap-2">
-          {index > 0 && (
-            <button
-              {...backProps}
-              className="rounded-lg px-3 py-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            >
-              Back
-            </button>
-          )}
-          {continuous && (
-            <button
-              {...primaryProps}
-              className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              {isLastStep ? 'Done' : 'Next'}
-            </button>
-          )}
-          {!continuous && (
-            <button
-              {...closeProps}
-              className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              Got it
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// Helper function to calculate bot creation trend
-function calculateBotTrend(bots: BotType[]) {
-  if (bots.length === 0) return undefined;
-
-  const now = new Date();
-  const lastWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-  const twoWeeksAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
-
-  const thisWeekBots = bots.filter(
-    (bot) => bot.created_at && new Date(bot.created_at) >= lastWeek
-  ).length;
-
-  const lastWeekBots = bots.filter(
-    (bot) => bot.created_at && new Date(bot.created_at) >= twoWeeksAgo && new Date(bot.created_at) < lastWeek
-  ).length;
-
-  if (lastWeekBots === 0) {
-    return thisWeekBots > 0 ? { value: 100, isPositive: true } : undefined;
-  }
-
-  const percentChange = Math.round(((thisWeekBots - lastWeekBots) / lastWeekBots) * 100);
-  
-  return {
-    value: Math.abs(percentChange),
-    isPositive: percentChange >= 0,
-  };
-}
+import { Button } from '@/components/ui/button';
+import { useBots, useCreateBot, useDeleteBot, useToggleBotActive } from '@/hooks/useBots';
+import { useDashboardStats } from '@/hooks/useDashboardStats';
+import { useDashboardTour } from '@/hooks/useDashboardTour';
+import type { TemplateType } from '@/lib/templates';
 
 export default function Dashboard() {
   const { data: bots = [], isLoading } = useBots();
@@ -118,126 +29,123 @@ export default function Dashboard() {
   const toggleMutation = useToggleBotActive();
   const deleteMutation = useDeleteBot();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const { run: tourRun, steps: tourSteps, handleCallback: tourCallback, restart: restartTour } = useDashboardTour();
+  const { run, steps, handleCallback, restart } = useDashboardTour();
 
-  const handleToggleActive = (botId: string, isActive: boolean) => {
-    toggleMutation.mutate({ botId, isActive });
-  };
+  const activeBots = bots.filter((bot) => bot.is_active).length;
+  const inactiveBots = bots.length - activeBots;
+  const pendingHandoffs = stats?.pendingHandoffs ?? 0;
+  const totalDocuments = stats?.totalDocuments ?? 0;
+  const totalConversations = stats?.totalConversations ?? 0;
 
-  const handleDeleteBot = (botId: string) => {
-    deleteMutation.mutate(botId);
-  };
+  const attentionCount = Number(pendingHandoffs > 0) + Number(inactiveBots > 0) + Number(bots.length > 0 && totalDocuments === 0);
 
-  const handleCreateBot = (data: {
+  const recommendation = useMemo(() => {
+    if (!bots.length) return { title: 'Create your first agent', copy: 'Start with one focused use case, then connect the smallest useful set of sources.' };
+    if (!totalDocuments) return { title: 'Ground your agents', copy: 'No indexed knowledge is available yet. Add a source before testing or publishing.' };
+    if (pendingHandoffs) return { title: 'Review handoff patterns', copy: `${pendingHandoffs} conversation${pendingHandoffs === 1 ? '' : 's'} needed a human. Review the reasons before changing prompts.` };
+    return { title: 'Run a focused test', copy: 'Your workspace is healthy. Test a high-value question and inspect the retrieved evidence before publishing.' };
+  }, [bots.length, pendingHandoffs, totalDocuments]);
+
+  const createAgent = (data: {
     name: string;
     template_type: TemplateType;
     welcome_message: string;
     personality: string;
     primary_color: string;
-  }) => {
-    createMutation.mutate(data, {
-      onSuccess: () => setCreateDialogOpen(false),
-    });
-  };
+  }) => createMutation.mutate(data, { onSuccess: () => setCreateDialogOpen(false) });
 
-
-  if (isLoading) {
-    return <PageLoadingState label="Loading overview" />;
-  }
+  if (isLoading) return <PageLoadingState label="Loading overview" />;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <Joyride
-        steps={tourSteps}
-        run={tourRun}
-        callback={tourCallback}
+        steps={steps}
+        run={run}
+        callback={handleCallback}
         continuous
         showSkipButton
         scrollToFirstStep
-        disableOverlayClose
-        tooltipComponent={TourTooltip}
-        floaterProps={{ disableAnimation: true }}
-        styles={{
-          options: {
-            zIndex: 10000,
-            overlayColor: 'rgba(0, 0, 0, 0.4)',
-          },
-          spotlight: {
-            borderRadius: 12,
-          },
-        }}
+        styles={{ options: { zIndex: 10000, primaryColor: '#5e4db2' }, spotlight: { borderRadius: 8 } }}
       />
 
       <PageHeader
-        eyebrow="Command center"
-        title="Your agent workspace"
-        description="Build, monitor, and improve every agent from one focused view."
+        eyebrow="Overview"
+        title="What needs attention?"
+        description="Operate agents, resolve issues, and improve answer quality without losing context."
+        aside={<ForgeStatus tone={attentionCount ? 'warning' : 'success'}>{attentionCount ? `${attentionCount} items need review` : 'Workspace healthy'}</ForgeStatus>}
         actions={
           <>
-          <Button variant="ghost" size="icon" onClick={restartTour} title="Replay tour">
-            <HelpCircle className="h-4 w-4" />
-          </Button>
-          <Button data-tour="create-bot" onClick={() => setCreateDialogOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create agent
-          </Button>
+            <Button variant="ghost" size="icon" onClick={restart} aria-label="Replay workspace tour"><HelpCircle className="h-4 w-4" /></Button>
+            <Button data-tour="create-bot" onClick={() => setCreateDialogOpen(true)}><Plus className="mr-2 h-4 w-4" />Create agent</Button>
           </>
         }
       />
 
-      {/* Stats */}
-      <div data-tour="stats-grid" className="app-stats-grid grid gap-4">
-        <StatsCard
-          title="Total agents"
-          value={bots.length}
-          icon={Bot}
-          trend={calculateBotTrend(bots)}
-        />
-        <StatsCard
-          title="Conversations"
-          value={stats?.totalConversations ?? 0}
-          icon={MessageSquare}
-        />
-        <StatsCard
-          title="Documents"
-          value={stats?.totalDocuments ?? 0}
-          icon={FileText}
-          description="Across all agents"
-        />
-        <StatsCard
-          title="Pending Handoffs"
-          value={stats?.pendingHandoffs ?? 0}
-          icon={Users}
-        />
+      <section className="fa-metric-strip" aria-label="Workspace metrics" data-tour="stats-grid">
+        <MetricCell label="Active agents" value={`${activeBots}/${bots.length}`} meta={inactiveBots ? `${inactiveBots} inactive` : 'All available'} />
+        <MetricCell label="Conversations" value={totalConversations.toLocaleString()} meta="All-time visitor sessions" />
+        <MetricCell label="Knowledge sources" value={totalDocuments.toLocaleString()} meta="Across every agent" />
+        <MetricCell label="Human handoffs" value={pendingHandoffs.toLocaleString()} meta={pendingHandoffs ? 'Waiting for action' : 'Inbox clear'} />
+      </section>
+
+      <div className="fa-work-grid">
+        <Panel
+          title="Attention queue"
+          description="Issues are ordered by their impact on answer quality."
+          action={<Link className="text-xs font-medium text-primary" to="/dashboard/analytics">View signals</Link>}
+          flush
+        >
+          <div className="fa-attention-list">
+            {pendingHandoffs > 0 && (
+              <AttentionItem icon={Users} tone="danger" title={`${pendingHandoffs} handoff${pendingHandoffs === 1 ? '' : 's'} waiting`} description="A visitor needs judgement or context from your team." href="/dashboard/handoffs" action="Open inbox" />
+            )}
+            {bots.length > 0 && totalDocuments === 0 && (
+              <AttentionItem icon={FileWarning} tone="warning" title="Agents have no indexed knowledge" description="Answers cannot be grounded until at least one source is processed." href="/dashboard/documents" action="Add sources" />
+            )}
+            {inactiveBots > 0 && (
+              <AttentionItem icon={AlertTriangle} tone="warning" title={`${inactiveBots} inactive agent${inactiveBots === 1 ? '' : 's'}`} description="Review configuration and testing status before enabling these agents." href="/dashboard/bots" action="Review agents" />
+            )}
+            {!attentionCount && (
+              <AttentionItem icon={CheckCircle2} title="No blocking issues" description="Sources are available and the human handoff queue is clear." href="/dashboard/analytics" action="Inspect quality" />
+            )}
+          </div>
+        </Panel>
+
+        <Panel title="Suggested next action" description="Based on current workspace signals." ai>
+          <div className="space-y-4">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--fa-ai-soft)] text-[var(--fa-ai)]"><Sparkles className="h-4 w-4" /></span>
+            <div>
+              <h3 className="text-sm font-semibold">{recommendation.title}</h3>
+              <p className="mt-1 text-sm leading-5 text-muted-foreground">{recommendation.copy}</p>
+            </div>
+            <Button variant="outline" asChild className="w-full">
+              <Link to={!bots.length ? '/dashboard/bots' : !totalDocuments ? '/dashboard/documents' : pendingHandoffs ? '/dashboard/handoffs' : `/dashboard/bots/${bots[0].id}/preview`}>
+                Take recommended action
+              </Link>
+            </Button>
+          </div>
+        </Panel>
       </div>
 
-      {/* Bots Grid */}
-      <div data-tour="bots-section">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-semibold tracking-[-0.03em]">Active workspace</h2>
-          <span className="text-xs text-muted-foreground">{bots.length} agent{bots.length === 1 ? '' : 's'}</span>
+      <section data-tour="bots-section">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div><h2 className="fa-section-heading">Recently configured agents</h2><p className="fa-section-copy">Open an agent to configure, test, or inspect its knowledge.</p></div>
+          <Link className="text-xs font-medium text-primary" to="/dashboard/bots">View all agents</Link>
         </div>
-        {bots.length === 0 ? (
-          <EmptyState onCreateBot={() => setCreateDialogOpen(true)} />
-        ) : (
-          <div className="app-card-grid grid gap-5">
-            {bots.map(bot => (
-              <BotCard
-                key={bot.id}
-                bot={bot}
-                onToggleActive={handleToggleActive}
-                onDelete={handleDeleteBot}
-              />
+        {bots.length ? (
+          <div className="app-card-grid grid gap-4">
+            {bots.slice(0, 3).map((bot) => (
+              <BotCard key={bot.id} bot={bot} onToggleActive={(botId, isActive) => toggleMutation.mutate({ botId, isActive })} onDelete={(botId) => deleteMutation.mutate(botId)} />
             ))}
           </div>
+        ) : (
+          <Panel title="No agents yet" description="Create an agent to begin building a grounded support workflow.">
+            <Button onClick={() => setCreateDialogOpen(true)}><Bot className="mr-2 h-4 w-4" />Create your first agent</Button>
+          </Panel>
         )}
-      </div>
+      </section>
 
-      <CreateBotDialog
-        open={createDialogOpen}
-        onOpenChange={setCreateDialogOpen}
-        onCreateBot={handleCreateBot}
-      />
+      <CreateBotDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} onCreateBot={createAgent} />
     </div>
   );
 }
