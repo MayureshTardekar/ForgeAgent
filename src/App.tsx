@@ -6,7 +6,6 @@ import { Toaster } from 'sonner';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { PageLoadingState } from '@/components/layout/PageHeader';
-import { useThemePreset } from '@/hooks/useThemePreset';
 
 const Index = lazy(() => import('@/pages/Index'));
 const Auth = lazy(() => import('@/pages/Auth'));
@@ -29,11 +28,6 @@ const queryClient = new QueryClient({
   },
 });
 
-function ThemePresetApplier({ children }: { children: React.ReactNode }) {
-  useThemePreset();
-  return <>{children}</>;
-}
-
 function RouteFallback() {
   return <div className="app-shell"><PageLoadingState label="Opening view" /></div>;
 }
@@ -42,8 +36,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-        <ThemePresetApplier>
-          <QueryClientProvider client={queryClient}>
+        <QueryClientProvider client={queryClient}>
             <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
               <Suspense fallback={<RouteFallback />}>
                 <Routes>
@@ -67,8 +60,7 @@ export default function App() {
               </Suspense>
             </BrowserRouter>
             <Toaster position="top-right" richColors />
-          </QueryClientProvider>
-        </ThemePresetApplier>
+        </QueryClientProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

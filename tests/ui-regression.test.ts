@@ -54,42 +54,46 @@ describe('route coverage', () => {
 describe('theme and interaction foundations', () => {
   it('uses separate light and dark sidebar surfaces', () => {
     const css = read('src/index.css');
-    expect(css).toContain('--sidebar-background: 45 43% 97%');
+    expect(css).toContain('--sidebar-background: 220 18% 98%');
     expect(css).toContain('.dark {');
-    expect(css).toContain('--sidebar-background: 210 15% 5%');
+    expect(css).toContain('--sidebar-background: 210 14% 11%');
 
-    const presets = read('src/hooks/useThemePreset.ts');
-    expect(presets).toContain("sidebarBackground: '45 43% 97%'");
-    expect(presets).toContain("sidebarBackground: '210 15% 5%'");
+    const productCss = read('src/design-system/forge-app.css');
+    expect(productCss).toContain('--ds-surface-navigation: #f7f8f9');
+    expect(productCss).toContain('--ds-surface-navigation: #181c20');
   });
 
   it('keeps sidebar styling semantic and animates desktop and drawer states', () => {
     const sidebar = read('src/components/layout/DashboardSidebar.tsx');
-    expect(sidebar).toContain('bg-sidebar text-sidebar-foreground');
-    expect(sidebar).toContain('transition-[width,background-color,border-color,box-shadow]');
+    expect(sidebar).toContain('app-sidebar');
+    expect(sidebar).toContain('text-sidebar-foreground');
+    expect(sidebar).toContain('transition-[width]');
     expect(sidebar).not.toContain('bg-[#0b0d0f] text-white');
 
     const layout = read('src/components/layout/DashboardLayout.tsx');
-    expect(layout).toContain('AnimatePresence');
-    expect(layout).toContain("initial={{ x: '-100%' }}");
-    expect(layout).toContain("exit={{ x: '-100%' }}");
-    expect(layout).not.toContain('isMobile && mobileMenuOpen');
+    expect(layout).toContain('fixed inset-x-0 bottom-0 top-14');
+    expect(layout).toContain('slide-in-from-left');
+    expect(layout).toContain("event.key === 'Escape'");
   });
 
-  it('adds hover motion without ignoring reduced-motion preferences', () => {
+  it('uses restrained interaction feedback and respects reduced-motion preferences', () => {
+    const productCss = read('src/design-system/forge-app.css');
     const css = read('src/index.css');
-    expect(css).toContain('.app-icon-tile');
-    expect(css).toContain('@media (hover: hover)');
+    expect(productCss).toContain('.fa-sidebar-nav-link:hover');
+    expect(productCss).toContain('transition: background-color');
+    expect(productCss).not.toContain('hover:-translate-y');
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
   });
 });
 
 describe('responsive layout contracts', () => {
-  it('centers the dashboard search inside the same max-width as page content', () => {
+  it('keeps global search centered within the application chrome', () => {
     const header = read('src/components/layout/DashboardHeader.tsx');
-    expect(header).toContain('max-w-[1540px]');
-    expect(header).toContain('grid-cols-[auto_minmax(0,1fr)_auto]');
-    expect(header).toContain('sm:grid-cols-[minmax(7.5rem,1fr)_minmax(14rem,32rem)_minmax(7.5rem,1fr)]');
+    const productCss = read('src/design-system/forge-app.css');
+    expect(header).toContain('fa-top-nav');
+    expect(header).toContain('fa-command-search');
+    expect(productCss).toContain('grid-template-columns: minmax(190px, 260px) minmax(240px, 620px) minmax(190px, 1fr)');
+    expect(productCss).toContain('width: min(100%, 620px)');
     expect(header).not.toContain('relative ml-auto w-full max-w-md');
   });
 
@@ -99,7 +103,7 @@ describe('responsive layout contracts', () => {
     expect(css).toContain('@container app-content (min-width: 36rem)');
     expect(css).toContain('@container app-content (min-width: 80rem)');
 
-    expect(read('src/pages/Dashboard.tsx')).toContain('app-stats-grid');
+    expect(read('src/pages/Dashboard.tsx')).toContain('fa-metric-strip');
     expect(read('src/pages/dashboard/Analytics.tsx')).toContain('app-stats-grid--five');
     expect(read('src/pages/dashboard/Bots.tsx')).toContain('app-card-grid');
     expect(read('src/pages/dashboard/BotDocuments.tsx')).toContain('app-split-grid--knowledge');

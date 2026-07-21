@@ -2,22 +2,20 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 import type { Bot } from '@/hooks/useBots';
-import { cn } from '@/lib/utils';
 import {
-    FileText,
-    MessageSquare,
-    MoreHorizontal,
-    Pause,
-    Play,
-    Settings
+  FileText,
+  MessageSquare,
+  MoreHorizontal,
+  Settings,
+  TestTube2,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -27,101 +25,90 @@ interface BotCardProps {
   onDelete?: (botId: string) => void;
 }
 
-const templateColors: Record<string, string> = {
-  support: 'bg-blue-500/10 text-blue-600',
-  sales: 'bg-green-500/10 text-green-600',
-  faq: 'bg-amber-500/10 text-amber-600',
-  onboarding: 'bg-purple-500/10 text-purple-600',
-  lead_gen: 'bg-pink-500/10 text-pink-600',
-  feedback: 'bg-cyan-500/10 text-cyan-600',
-  booking: 'bg-orange-500/10 text-orange-600',
-  custom: 'bg-slate-500/10 text-slate-600',
-};
-
 export function BotCard({ bot, onToggleActive, onDelete }: BotCardProps) {
-  const templateColor = templateColors[bot.template_type] || templateColors.custom;
+  const createdAt = bot.created_at
+    ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(bot.created_at))
+    : 'Date unavailable';
 
   return (
-    <Card className="group relative overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:border-foreground/15 hover:shadow-xl">
-      <div className="h-1 w-full bg-primary" />
-      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-3">
-        <div className="space-y-1">
-          <div className="app-icon-tile mb-3 grid h-11 w-11 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/20">
-            <MessageSquare className="h-5 w-5" />
+    <Card className="group overflow-hidden">
+      <CardHeader className="flex flex-row items-start justify-between space-y-0 border-b border-border pb-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="app-icon-tile grid h-9 w-9 shrink-0 place-items-center rounded-md">
+            <MessageSquare className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="truncate text-sm font-semibold leading-5">{bot.name}</h3>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <Badge variant="secondary" className="capitalize">{bot.template_type.replace('_', ' ')}</Badge>
+              <span className={bot.is_active ? 'fa-status fa-status--success' : 'fa-status'}>
+                {bot.is_active ? 'Active' : 'Inactive'}
+              </span>
+            </div>
           </div>
-          <h3 className="text-lg font-semibold leading-none tracking-[-0.025em]">{bot.name}</h3>
-          <Badge variant="secondary" className={cn('text-xs', templateColor)}>
-            {bot.template_type.replace('_', ' ')}
-          </Badge>
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8">
+            <Button variant="ghost" size="icon" aria-label={'More actions for ' + bot.name}>
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem asChild>
-              <Link to={`/dashboard/bots/${bot.id}/preview`}>
-                <MessageSquare className="mr-2 h-4 w-4" />
-                Preview Chat
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link to={`/dashboard/bots/${bot.id}`}>
+              <Link to={'/dashboard/bots/' + bot.id}>
                 <Settings className="mr-2 h-4 w-4" />
-                Settings
+                Configure
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link to={`/dashboard/bots/${bot.id}/docs`}>
+              <Link to={'/dashboard/bots/' + bot.id + '/preview'}>
+                <TestTube2 className="mr-2 h-4 w-4" />
+                Test agent
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link to={'/dashboard/bots/' + bot.id + '/docs'}>
                 <FileText className="mr-2 h-4 w-4" />
-                Documents
+                Manage knowledge
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-destructive"
-              onClick={() => onDelete?.(bot.id)}
-            >
+            <DropdownMenuItem className="text-destructive" onClick={() => onDelete?.(bot.id)}>
               Delete agent
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </CardHeader>
 
-      <CardContent className="space-y-5">
-        {/* Status toggle */}
-        <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/45 px-3 py-2.5">
-          <div className="flex items-center gap-2">
-            {bot.is_active ? (
-              <Play className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
-            ) : (
-              <Pause className="h-4 w-4 text-muted-foreground" />
-            )}
-            <span className="text-xs font-medium text-muted-foreground">
-              {bot.is_active ? 'Active' : 'Inactive'}
-            </span>
-          </div>
-          <Switch
-            checked={bot.is_active ?? false}
-            onCheckedChange={(checked) => onToggleActive?.(bot.id, checked)}
-          />
-        </div>
+      <CardContent className="pt-4">
+        <p className="line-clamp-2 min-h-10 text-sm leading-5 text-muted-foreground">
+          {bot.bot_configs?.welcome_message || 'No welcome message has been configured yet.'}
+        </p>
 
-        {/* Quick actions */}
-        <div className="flex gap-2">
-          <Button asChild variant="outline" size="sm" className="flex-1">
-            <Link to={`/dashboard/bots/${bot.id}/preview`}>
-              <MessageSquare className="mr-2 h-4 w-4" />
-              Preview
-            </Link>
-          </Button>
-          <Button asChild size="sm" className="flex-1">
-            <Link to={`/dashboard/bots/${bot.id}`}>
-              <Settings className="mr-2 h-4 w-4" />
-              Configure
-            </Link>
+        <dl className="mt-4 grid grid-cols-2 gap-3 border-y border-border py-3">
+          <div>
+            <dt className="text-[11px] text-muted-foreground">Created</dt>
+            <dd className="mt-0.5 truncate text-xs font-medium">{createdAt}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-muted-foreground">Chat provider</dt>
+            <dd className="mt-0.5 truncate text-xs font-medium capitalize">
+              {bot.bot_configs?.chat_provider || 'Default'}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Switch
+              checked={bot.is_active ?? false}
+              onCheckedChange={(checked) => onToggleActive?.(bot.id, checked)}
+              aria-label={(bot.is_active ? 'Deactivate ' : 'Activate ') + bot.name}
+            />
+            Available to visitors
+          </div>
+          <Button asChild variant="outline" size="sm">
+            <Link to={'/dashboard/bots/' + bot.id}>Open</Link>
           </Button>
         </div>
       </CardContent>

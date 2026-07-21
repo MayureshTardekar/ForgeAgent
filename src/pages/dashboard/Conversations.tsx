@@ -128,7 +128,7 @@ function ConversationRow({
 }) {
   return (
     <Card
-      className={`cursor-pointer transition-all hover:-translate-y-0.5 hover:border-foreground/15 hover:bg-card ${
+      className={`cursor-pointer transition-colors hover:border-foreground/15 hover:bg-card ${
         isActive ? 'border-foreground/25 bg-muted/50' : ''
       }`}
       onClick={onClick}
@@ -202,7 +202,7 @@ export default function Conversations() {
       {conversations.length === 0 ? (
         <Card className="group border-dashed bg-card/45">
           <CardContent className="flex min-h-[360px] flex-col items-center justify-center py-16 text-center">
-            <span className="app-icon-tile mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm shadow-primary/20"><MessageSquare className="h-6 w-6" /></span>
+            <span className="app-icon-tile mb-5 grid h-12 w-12 place-items-center rounded-lg"><MessageSquare className="h-5 w-5" /></span>
             <h3 className="text-xl font-semibold tracking-[-0.03em]">No conversations yet</h3>
             <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
               Visitor conversations will appear here as soon as an agent receives its first message.

@@ -1,4 +1,4 @@
-import { ArrowRight, Bot, FileText, FolderOpen } from 'lucide-react';
+import { ArrowRight, Bot, FileText } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ForgeStatus, Panel } from '@/components/forge/ProductSystem';
 import { PageHeader } from '@/components/layout/PageHeader';

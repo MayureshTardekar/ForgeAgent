@@ -165,7 +165,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
 
         <DialogHeader>
           <DialogTitle>
-            {currentStep === 'Template' && 'Choose a Template'}
+            {currentStep === 'Template' && 'Choose a template'}
             {currentStep === 'Details' && 'Name your agent'}
             {currentStep === 'Personality' && 'Set Personality & Theme'}
             {currentStep === 'Review' && 'Review & Create'}
@@ -188,7 +188,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
                   key={template.id}
                   onClick={() => handleTemplateSelect(template.id)}
                   className={cn(
-                    'group flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:bg-muted',
+                    'group flex flex-col items-start gap-2 rounded-lg border p-4 text-left transition-colors hover:bg-muted',
                     selectedTemplate === template.id && 'border-primary bg-primary/5'
                   )}
                 >
