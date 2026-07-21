@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 export type ForgeIconName =
   | 'overview' | 'agents' | 'knowledge' | 'conversations' | 'analytics'
   | 'handoffs' | 'builder' | 'test' | 'settings' | 'evidence' | 'routing' | 'spark';
 
-const paths: Record<ForgeIconName, React.ReactNode> = {
+const paths: Record<ForgeIconName, ReactNode> = {
   overview: <><path d="M3.5 4.5h6v6h-6zM14.5 4.5h6v3.5h-6zM14.5 12h6v7.5h-6zM3.5 14.5h6v5h-6z" /></>,
   agents: <><path d="M7 8.5V6.7A2.7 2.7 0 0 1 9.7 4h4.6A2.7 2.7 0 0 1 17 6.7v1.8M5 9h14v10H5zM9 13h.01M15 13h.01M9 16.5h6" /></>,
   knowledge: <><path d="M5 3.5h9l5 5v12H5zM14 3.5v5h5M8.5 12h7M8.5 15.5h7" /></>,
