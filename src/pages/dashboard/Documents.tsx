@@ -1,112 +1,48 @@
+import { ArrowRight, Bot, FileText, FolderOpen } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { FileText, Bot, ArrowRight, FolderOpen } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ForgeStatus, Panel } from '@/components/forge/ProductSystem';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBots, type Bot as BotType } from '@/hooks/useBots';
-import { useDocuments, type Document } from '@/hooks/useDocuments';
-import { PageHeader } from '@/components/layout/PageHeader';
+import { useDocuments } from '@/hooks/useDocuments';
 
 export default function Documents() {
-  const { data: bots = [], isLoading: botsLoading } = useBots();
-  
-  if (botsLoading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-48" />
-        <div className="app-card-grid grid gap-6">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-40 w-full" />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const { data: bots = [], isLoading } = useBots();
 
-  if (bots.length === 0) {
-    return (
-      <div className="space-y-6">
-        <PageHeader eyebrow="Knowledge" title="Documents" description="Manage the source material that grounds every agent response." />
-        
-        <Card className="group border-dashed">
-          <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-            <div className="app-icon-tile mb-4 grid h-12 w-12 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/20">
-              <FolderOpen className="h-6 w-6" />
-            </div>
-            <h3 className="mb-2 font-semibold">No agents yet</h3>
-            <p className="text-sm text-muted-foreground mb-4 max-w-sm">
-              Create an agent first to start uploading documents to its knowledge base.
-            </p>
-            <Button asChild>
-              <Link to="/dashboard/bots">
-                <Bot className="mr-2 h-4 w-4" />
-                Go to agents
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (isLoading) return <div className="space-y-4"><Skeleton className="h-20 w-full" /><Skeleton className="h-64 w-full" /></div>;
 
   return (
-    <div className="space-y-8">
-      <PageHeader eyebrow="Knowledge" title="Documents" description="Manage the source material that grounds every agent response." />
+    <div className="space-y-6">
+      <PageHeader eyebrow="Knowledge" title="What is indexed and what is broken?" description="Monitor source health by agent, then fix failed or missing knowledge without leaving context." />
 
-      <div className="app-card-grid grid gap-6">
-        {bots.map((bot: BotType) => (
-          <BotDocumentsCard key={bot.id} botId={bot.id} botName={bot.name} />
-        ))}
-      </div>
+      {!bots.length ? (
+        <Panel title="No knowledge sources yet" description="Create an agent before adding documents or public URLs.">
+          <Button asChild><Link to="/dashboard/bots?create=1"><Bot className="mr-2 h-4 w-4" />Create agent</Link></Button>
+        </Panel>
+      ) : (
+        <div className="grid gap-3">
+          {bots.map((bot: BotType) => <AgentKnowledgeRow key={bot.id} botId={bot.id} botName={bot.name} />)}
+        </div>
+      )}
     </div>
   );
 }
 
-function BotDocumentsCard({ botId, botName }: { botId: string; botName: string }) {
+function AgentKnowledgeRow({ botId, botName }: { botId: string; botName: string }) {
   const { data: documents = [], isLoading } = useDocuments(botId);
+  const failed = documents.filter((document) => document.status === 'failed').length;
+  const processing = documents.filter((document) => document.status === 'processing' || document.status === 'pending').length;
+  const ready = documents.filter((document) => document.status === 'ready').length;
+  const tone = failed ? 'danger' : processing ? 'info' : documents.length ? 'success' : 'warning';
+  const label = failed ? `${failed} failed` : processing ? `${processing} processing` : documents.length ? 'Indexed' : 'No sources';
 
   return (
-    <Card className="group transition-all hover:-translate-y-1 hover:border-foreground/15 hover:shadow-xl">
-      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
-        <div className="space-y-1">
-          <CardTitle className="text-base font-medium">{botName}</CardTitle>
-          <Badge variant="secondary" className="text-xs">
-            {isLoading ? '...' : documents.length} documents
-          </Badge>
-        </div>
-        <div className="app-icon-tile grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/20">
-          <FileText className="h-4 w-4" />
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {isLoading ? (
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-3/4" />
-          </div>
-        ) : documents.length > 0 ? (
-          <ul className="space-y-1 text-sm text-muted-foreground">
-            {documents.slice(0, 3).map((doc: Document) => (
-              <li key={doc.id} className="flex items-center gap-2 truncate rounded-lg bg-muted/45 px-2.5 py-2 text-xs">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" /> {doc.filename}
-              </li>
-            ))}
-            {documents.length > 3 && (
-              <li className="text-xs">+{documents.length - 3} more</li>
-            )}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">No documents uploaded</p>
-        )}
-        
-        <Button asChild variant="outline" size="sm" className="w-full">
-          <Link to={`/dashboard/bots/${botId}/docs`}>
-            Manage knowledge
-            <ArrowRight className="ml-2 h-4 w-4" />
-          </Link>
-        </Button>
-      </CardContent>
-    </Card>
+    <article className="fa-panel grid min-h-[84px] items-center gap-3 p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+      <span className="grid h-9 w-9 place-items-center rounded-md bg-muted text-muted-foreground"><FileText className="h-4 w-4" /></span>
+      <div className="min-w-0"><h2 className="truncate text-sm font-semibold">{botName}</h2><p className="mt-0.5 text-xs text-muted-foreground">{isLoading ? 'Checking index…' : `${ready} ready · ${processing} processing · ${failed} failed`}</p></div>
+      <ForgeStatus tone={tone}>{label}</ForgeStatus>
+      <Button asChild variant="ghost" size="sm"><Link to={`/dashboard/bots/${botId}/docs`}>Manage<ArrowRight className="ml-1.5 h-3.5 w-3.5" /></Link></Button>
+    </article>
   );
 }
