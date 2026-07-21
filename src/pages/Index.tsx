@@ -174,20 +174,52 @@ function Index() {
     }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
     reveals.forEach((element) => observer.observe(element));
 
+    const parallaxLayers = Array.from(page.querySelectorAll<HTMLElement>('[data-fa-parallax]'));
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
     let frame = 0;
     const updateScroll = () => {
       window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
-        page.style.setProperty('--fa-scroll-shift', `${(-Math.min(window.scrollY / 900, 1) * 14).toFixed(2)}px`);
+        const maxScroll = Math.max(page.scrollHeight - window.innerHeight, 1);
+        const progress = clamp(window.scrollY / maxScroll, 0, 1);
+        const heroProgress = clamp(window.scrollY / Math.max(window.innerHeight, 1), 0, 1);
+        const motionProgress = prefersReducedMotion ? 0 : progress;
+
+        page.style.setProperty('--fa-scroll-progress', `${(progress * 100).toFixed(3)}%`);
+        page.style.setProperty('--fa-hero-y', `${(-heroProgress * (prefersReducedMotion ? 0 : 44)).toFixed(2)}px`);
+        page.style.setProperty('--fa-hero-blur', `${(Math.max(0, heroProgress - 0.18) * (prefersReducedMotion ? 0 : 6)).toFixed(2)}px`);
+        page.style.setProperty('--fa-hero-opacity', String(prefersReducedMotion ? 1 : 1 - heroProgress * 0.18));
+        page.style.setProperty('--fa-nav-blur', `${(18 + Math.min(window.scrollY / 360, 1) * 12).toFixed(2)}px`);
+        page.style.setProperty('--fa-aurora-x-a', `${(-18 + Math.sin(motionProgress * Math.PI * 2) * 13).toFixed(2)}vw`);
+        page.style.setProperty('--fa-aurora-y-a', `${(-10 + motionProgress * 64).toFixed(2)}vh`);
+        page.style.setProperty('--fa-aurora-x-b', `${(56 + Math.cos(motionProgress * Math.PI * 1.5) * 16).toFixed(2)}vw`);
+        page.style.setProperty('--fa-aurora-y-b', `${(48 - motionProgress * 42).toFixed(2)}vh`);
+        page.style.setProperty('--fa-aurora-hue-a', String((8 + Math.sin(motionProgress * Math.PI) * 38).toFixed(2)));
+        page.style.setProperty('--fa-aurora-hue-b', String((224 + Math.sin(motionProgress * Math.PI * 1.3) * 34).toFixed(2)));
+        page.style.setProperty('--fa-beam-angle', `${(112 + motionProgress * 76).toFixed(2)}deg`);
+
+        parallaxLayers.forEach((layer) => {
+          if (prefersReducedMotion) {
+            layer.style.setProperty('--fa-parallax-y', '0px');
+            return;
+          }
+          const rect = layer.getBoundingClientRect();
+          const delta = (rect.top + rect.height / 2 - window.innerHeight / 2) / window.innerHeight;
+          const strength = Number(layer.dataset.faParallax ?? 18);
+          layer.style.setProperty('--fa-parallax-y', `${(clamp(delta, -1.2, 1.2) * strength).toFixed(2)}px`);
+        });
       });
     };
     updateScroll();
     window.addEventListener('scroll', updateScroll, { passive: true });
+    window.addEventListener('resize', updateScroll);
 
     return () => {
       observer.disconnect();
       window.cancelAnimationFrame(frame);
       window.removeEventListener('scroll', updateScroll);
+      window.removeEventListener('resize', updateScroll);
     };
   }, []);
 
@@ -246,6 +278,8 @@ function Index() {
   return (
     <div ref={pageRef} className="fa-landing" data-fa-theme={theme}>
       <ForgeLoader />
+      <div className="fa-scroll-aurora" aria-hidden="true"><span /><span /><i /></div>
+      <div className="fa-scroll-meter" aria-hidden="true"><span /></div>
       <a className="fa-skip-link" href="#fa-main">Skip to content</a>
 
       <header className="fa-nav-shell">
@@ -260,7 +294,6 @@ function Index() {
             <button className="fa-icon-button" type="button" onClick={toggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}>
               <CarbonIcon name={theme === 'light' ? 'moon' : 'sun'} size={19} />
             </button>
-            <Link className="fa-text-link" to="/auth">Sign in</Link>
             <Link className="fa-button fa-button--compact" to="/auth">Build an agent <CarbonIcon name="arrow-right" size={18} /></Link>
           </div>
           <button className="fa-menu-button" type="button" aria-expanded={menuOpen} aria-controls="fa-mobile-menu" onClick={() => setMenuOpen((open) => !open)}>
@@ -273,7 +306,6 @@ function Index() {
             <a href="#product" onClick={() => setMenuOpen(false)}>Product</a>
             <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
             <a href="#open-source" onClick={() => setMenuOpen(false)}>Open source</a>
-            <Link to="/auth" onClick={() => setMenuOpen(false)}>Sign in</Link>
             <button type="button" onClick={toggleTheme}><CarbonIcon name={theme === 'light' ? 'moon' : 'sun'} /> {theme === 'light' ? 'Dark' : 'Light'} mode</button>
             <Link className="fa-button" to="/auth" onClick={() => setMenuOpen(false)}>Build an agent <CarbonIcon name="arrow-right" /></Link>
           </nav>
@@ -300,7 +332,7 @@ function Index() {
             </div>
           </div>
 
-          <div className="fa-container fa-trace-wrap" id="product" data-fa-reveal>
+          <div className="fa-container fa-trace-wrap" id="product" data-fa-reveal data-fa-parallax="18">
             <div className="fa-trace" onPointerMove={moveTrace}>
               <div className="fa-trace__chrome">
                 <div><span className="fa-status-dot" /> LIVE ANSWER TRACE</div>
@@ -377,11 +409,11 @@ function Index() {
         <section className="fa-process" id="how-it-works">
           <div className="fa-container">
             <SectionLabel index="01">HOW FORGEAGENT WORKS</SectionLabel>
-            <div className="fa-process__headline" data-fa-reveal>
+            <div className="fa-process__headline" data-fa-reveal data-fa-parallax="14">
               <h2>Five stages.<br />One visible chain of trust.</h2>
               <p>From raw document to deployed answer, every stage stays legible. The agent never loses the path back to what your source actually said.</p>
             </div>
-            <ol className="fa-pipeline" data-fa-reveal>
+            <ol className="fa-pipeline" data-fa-reveal data-fa-parallax="24">
               {pipeline.map((step, index) => (
                 <li key={step.title}>
                   <div className="fa-pipeline__number">0{index + 1}</div>
@@ -399,12 +431,12 @@ function Index() {
         <section className="fa-control" id="control">
           <div className="fa-container">
             <SectionLabel index="02">CONTROL + DEPLOYMENT</SectionLabel>
-            <div className="fa-control__headline" data-fa-reveal>
+            <div className="fa-control__headline" data-fa-reveal data-fa-parallax="14">
               <h2>Configure the mind.<br />Ship the interface.</h2>
               <p>Knowledge, model behavior, embed code, and the final customer experience sit in one continuous system.</p>
             </div>
 
-            <div className="fa-control-scene" data-fa-reveal>
+            <div className="fa-control-scene" data-fa-reveal data-fa-parallax="22">
               <section className="fa-config-panel" aria-label="Agent configuration preview">
                 <header><span><CarbonIcon name="settings" size={18} /> AGENT CONFIG</span><b>DRAFT / 04</b></header>
                 <div className="fa-config-panel__body">
@@ -453,12 +485,12 @@ function Index() {
         <section className="fa-open-source" id="open-source">
           <div className="fa-container">
             <SectionLabel index="03">OPEN-SOURCE ARCHITECTURE</SectionLabel>
-            <div className="fa-open-source__headline" data-fa-reveal>
+            <div className="fa-open-source__headline" data-fa-reveal data-fa-parallax="14">
               <h2>The stack is visible.<br />The control stays yours.</h2>
               <div><p>ForgeAgent is a real, inspectable retrieval system—not a black-box chat skin. Fork it, host it, connect your keys, and own the path from document to answer.</p><a className="fa-button fa-button--github" href={GITHUB_URL} target="_blank" rel="noreferrer"><GitHubLogo /> View repository <CarbonIcon name="arrow-up-right" size={18} /></a></div>
             </div>
 
-            <div className="fa-architecture" data-fa-reveal>
+            <div className="fa-architecture" data-fa-reveal data-fa-parallax="22">
               <div className="fa-repo-card">
                 <header><GitHubLogo /><span>MayureshTardekar / <strong>ForgeAgent</strong></span><b>PUBLIC API</b></header>
                 <div className="fa-repo-card__command"><span>$</span> git clone github.com/MayureshTardekar/ForgeAgent.git</div>
@@ -484,7 +516,7 @@ function Index() {
               </div>
             </div>
 
-            <div className="fa-open-source__facts" data-fa-reveal>
+            <div className="fa-open-source__facts" data-fa-reveal data-fa-parallax="10">
               <span><b>1536-D</b> VECTOR EMBEDDINGS</span>
               <span><b>RLS</b> TENANT ISOLATION</span>
               <span><b>2</b> MODEL PROVIDERS</span>
@@ -495,7 +527,7 @@ function Index() {
 
         <section className="fa-final-cta">
           <div className="fa-final-cta__grid" aria-hidden="true" />
-          <div className="fa-container" data-fa-reveal>
+          <div className="fa-container" data-fa-reveal data-fa-parallax="20">
             <span className="fa-final-cta__index">04 / START BUILDING</span>
             <h2>Your knowledge already<br />knows the answer.</h2>
             <p>Make the source visible.</p>
