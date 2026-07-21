@@ -1,26 +1,4 @@
 :root {
-  --forge-canvas: #f4f4ef;
-  --forge-canvas-deep: #ecece5;
-  --forge-surface: #ffffff;
-  --forge-surface-soft: #f8f8f4;
-  --forge-ink: #171916;
-  --forge-ink-soft: #262925;
-  --forge-steel: #5f645d;
-  --forge-steel-light: #7a8077;
-  --forge-line: #d2d5cc;
-  --forge-line-strong: #9ca298;
-  --forge-signal: #b9ee3a;
-  --forge-signal-strong: #9ed11f;
-  --forge-signal-ink: #1c290d;
-  --forge-source: #58717b;
-  --forge-selected: #45620e;
-  --forge-grounded: #315f25;
-  --forge-warning: #865f16;
-  --forge-error: #9d3e34;
-  --forge-focus: #3f6100;
-  --forge-on-dark: #f7f7f1;
-  --forge-dark-line: #444940;
-
   --forge-space-1: 0.25rem;
   --forge-space-2: 0.5rem;
   --forge-space-3: 0.75rem;
@@ -34,18 +12,100 @@
   --forge-space-20: 5rem;
   --forge-space-24: 6rem;
   --forge-space-32: 8rem;
+  --forge-space-40: 10rem;
 
   --forge-radius-control: 0.5rem;
   --forge-radius-small: 0.625rem;
   --forge-radius-panel: 0.875rem;
+  --forge-radius-stage: 1rem;
 
   --forge-duration-fast: 160ms;
   --forge-duration-base: 260ms;
+  --forge-duration-theme: 520ms;
   --forge-duration-sequence: 1600ms;
   --forge-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --forge-ease-machine: cubic-bezier(0.65, 0, 0.35, 1);
 
-  --forge-page: min(100% - 2rem, 86rem);
+  --forge-page: min(calc(100% - 2.5rem), 91rem);
   --forge-reading: 68ch;
+}
+
+.forge-landing[data-forge-theme='light'] {
+  color-scheme: light;
+  --forge-canvas: #f1f0e9;
+  --forge-canvas-deep: #e7e7de;
+  --forge-surface: #fcfbf6;
+  --forge-surface-raised: #fffefa;
+  --forge-surface-technical: #e9ebe3;
+  --forge-ink: #131612;
+  --forge-ink-soft: #252a24;
+  --forge-steel: #5b6359;
+  --forge-steel-light: #737c71;
+  --forge-line: #cdd1c6;
+  --forge-line-strong: #8e978b;
+  --forge-signal: #c4f044;
+  --forge-signal-strong: #a5d320;
+  --forge-signal-ink: #172300;
+  --forge-signal-wash: #e8f8b5;
+  --forge-source: #496b74;
+  --forge-selected: #45620f;
+  --forge-grounded: #315f27;
+  --forge-warning: #825d18;
+  --forge-error: #984137;
+  --forge-focus: #315400;
+  --forge-inverse: #111411;
+  --forge-on-inverse: #f3f4ec;
+  --forge-inverse-muted: #aeb4a9;
+  --forge-inverse-line: #3a4039;
+  --forge-inverse-line-strong: #697268;
+  --forge-inverse-surface: #171b17;
+  --forge-inverse-raised: #1d221d;
+  --forge-inverse-technical: #202620;
+  --forge-inverse-selected: #c4f044;
+  --forge-inverse-grounded: #b8e886;
+  --forge-inverse-focus: #d4ff5a;
+  --forge-inverse-source: #92bdc6;
+  --forge-dark-line: #3a4039;
+  --forge-shadow-panel: 0 1.5rem 4rem rgba(29, 33, 27, 0.09);
   --forge-rule: 1px solid var(--forge-line);
-  --forge-shadow-panel: 0 1.25rem 3.5rem rgba(28, 31, 26, 0.08);
+}
+
+.forge-landing[data-forge-theme='dark'] {
+  color-scheme: dark;
+  --forge-canvas: #0e110f;
+  --forge-canvas-deep: #090b0a;
+  --forge-surface: #151915;
+  --forge-surface-raised: #1a1f1a;
+  --forge-surface-technical: #202620;
+  --forge-ink: #f1f2ea;
+  --forge-ink-soft: #d9ddd3;
+  --forge-steel: #a8afa3;
+  --forge-steel-light: #858d82;
+  --forge-line: #353c35;
+  --forge-line-strong: #697268;
+  --forge-signal: #c4f044;
+  --forge-signal-strong: #d4ff5a;
+  --forge-signal-ink: #121b02;
+  --forge-signal-wash: #263414;
+  --forge-source: #92bdc6;
+  --forge-selected: #c4f044;
+  --forge-grounded: #b8e886;
+  --forge-warning: #edc36d;
+  --forge-error: #f19387;
+  --forge-focus: #d4ff5a;
+  --forge-inverse: #f0f1e9;
+  --forge-on-inverse: #111411;
+  --forge-inverse-muted: #586057;
+  --forge-inverse-line: #c9cec4;
+  --forge-inverse-line-strong: #8d958b;
+  --forge-inverse-surface: #f8f7f1;
+  --forge-inverse-raised: #fffefa;
+  --forge-inverse-technical: #e6e8df;
+  --forge-inverse-selected: #45620f;
+  --forge-inverse-grounded: #315f27;
+  --forge-inverse-focus: #315400;
+  --forge-inverse-source: #496b74;
+  --forge-dark-line: #c8cec3;
+  --forge-shadow-panel: 0 1.5rem 4rem rgba(0, 0, 0, 0.28);
+  --forge-rule: 1px solid var(--forge-line);
 }
