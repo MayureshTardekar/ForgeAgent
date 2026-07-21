@@ -1,6 +1,7 @@
 @import './components/chat/widget-effects.css';
 @import './design-system/tokens.css';
 @import './design-system/typography.css';
+@import './design-system/forge-app.css';
 @import './design-system/landing.css';
 
 @tailwind base;
@@ -9,34 +10,34 @@
 
 @layer base {
   :root {
-    --background: 44 35% 93%;
-    --foreground: 210 15% 5%;
-    --card: 45 43% 97%;
-    --card-foreground: 210 15% 5%;
-    --popover: 45 43% 98%;
-    --popover-foreground: 210 15% 5%;
-    --primary: 74 100% 70%;
-    --primary-foreground: 210 15% 5%;
-    --secondary: 43 25% 89%;
-    --secondary-foreground: 210 15% 9%;
-    --muted: 43 23% 89%;
-    --muted-foreground: 75 3% 40%;
-    --accent: 74 100% 70%;
-    --accent-foreground: 210 15% 5%;
+    --background: 220 14% 96%;
+    --foreground: 222 24% 16%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 24% 16%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 24% 16%;
+    --primary: 244 70% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 16% 92%;
+    --secondary-foreground: 222 22% 20%;
+    --muted: 220 17% 93%;
+    --muted-foreground: 220 9% 43%;
+    --accent: 245 69% 95%;
+    --accent-foreground: 244 55% 39%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
-    --border: 43 17% 82%;
-    --input: 43 17% 79%;
-    --ring: 74 100% 58%;
-    --radius: 1rem;
-    --sidebar-background: 45 43% 97%;
-    --sidebar-foreground: 210 15% 5%;
-    --sidebar-primary: 74 100% 70%;
-    --sidebar-primary-foreground: 210 15% 5%;
-    --sidebar-accent: 43 25% 89%;
-    --sidebar-accent-foreground: 210 15% 5%;
-    --sidebar-border: 43 17% 82%;
-    --sidebar-ring: 74 100% 58%;
+    --border: 220 14% 86%;
+    --input: 220 14% 78%;
+    --ring: 244 70% 58%;
+    --radius: 0.5rem;
+    --sidebar-background: 220 14% 97%;
+    --sidebar-foreground: 222 24% 16%;
+    --sidebar-primary: 244 70% 58%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 16% 91%;
+    --sidebar-accent-foreground: 222 24% 16%;
+    --sidebar-border: 220 14% 85%;
+    --sidebar-ring: 244 70% 58%;
   }
 
   .dark {
@@ -46,27 +47,27 @@
     --card-foreground: 44 35% 93%;
     --popover: 200 13% 8%;
     --popover-foreground: 44 35% 93%;
-    --primary: 74 100% 70%;
-    --primary-foreground: 210 15% 5%;
+    --primary: 244 70% 58%;
+    --primary-foreground: 0 0% 100%;
     --secondary: 200 12% 13%;
     --secondary-foreground: 44 35% 93%;
     --muted: 200 11% 13%;
     --muted-foreground: 50 8% 62%;
-    --accent: 74 100% 70%;
-    --accent-foreground: 210 15% 5%;
+    --accent: 245 69% 95%;
+    --accent-foreground: 244 55% 39%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
     --border: 200 10% 16%;
     --input: 200 10% 18%;
-    --ring: 74 100% 58%;
+    --ring: 244 70% 58%;
     --sidebar-background: 210 15% 5%;
     --sidebar-foreground: 44 35% 93%;
-    --sidebar-primary: 74 100% 70%;
-    --sidebar-primary-foreground: 210 15% 5%;
+    --sidebar-primary: 244 70% 58%;
+    --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 200 12% 11%;
     --sidebar-accent-foreground: 44 35% 93%;
     --sidebar-border: 200 10% 14%;
-    --sidebar-ring: 74 100% 58%;
+    --sidebar-ring: 244 70% 58%;
   }
 
   body {
