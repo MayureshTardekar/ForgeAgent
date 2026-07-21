@@ -34,4 +34,3 @@ export function EvidenceTrace({ compact = false }: { compact?: boolean }) {
     </figure>
   );
 }
-
