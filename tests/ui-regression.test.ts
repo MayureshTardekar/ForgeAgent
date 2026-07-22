@@ -100,6 +100,9 @@ describe('Material Web foundations', () => {
     // Permanent nav + collapse only — no hamburger menu
     expect(layout).not.toContain('Open navigation');
     expect(layout).not.toContain('AnimatePresence');
+    // Single global create control: FAB
+    expect(layout).toContain('md-fab');
+    expect(layout).toContain('New agent');
 
     const sidebar = read('src/components/layout/DashboardSidebar.tsx');
     expect(sidebar).toContain('md-nav');
@@ -108,6 +111,9 @@ describe('Material Web foundations', () => {
     expect(sidebar).toContain('/dashboard/inbox');
     expect(sidebar).toContain('/dashboard/agents');
     expect(sidebar).toContain('/dashboard/insights');
+    // Create lives only on the FAB — not in the sidebar
+    expect(sidebar).not.toContain('New agent');
+    expect(sidebar).not.toContain('create=1');
     // Old peer destinations removed from nav
     expect(sidebar).not.toContain('/dashboard/documents');
     expect(sidebar).not.toContain('/dashboard/conversations');
@@ -119,6 +125,7 @@ describe('Material Web foundations', () => {
     expect(header).toContain('md-icon-button');
     expect(header).not.toContain('Open navigation');
     expect(header).not.toContain('>menu<');
+    expect(header).not.toContain("label: 'New agent'");
   });
 
   it('centers the product on agent studio deploy steps', () => {

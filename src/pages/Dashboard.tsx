@@ -163,10 +163,9 @@ export default function Dashboard() {
                 </li>
               ))}
             </ol>
-            <md-filled-button type="button" onClick={() => setCreateDialogOpen(true)} style={{ width: '100%' }}>
-              <md-icon slot="icon">add</md-icon>
-              Create agent — start step 1
-            </md-filled-button>
+            <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              Tap <strong>New agent</strong> (bottom-right) to start step 1.
+            </p>
           </div>
         </section>
 
@@ -188,12 +187,6 @@ export default function Dashboard() {
           <p className="md-typescale-body-large m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
             Clear the queue, then move the deploy loop forward.
           </p>
-        </div>
-        <div className="md-page-header__actions">
-          <md-filled-button type="button" onClick={() => setCreateDialogOpen(true)}>
-            <md-icon slot="icon">add</md-icon>
-            New agent
-          </md-filled-button>
         </div>
       </header>
 

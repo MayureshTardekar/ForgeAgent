@@ -71,12 +71,6 @@ export default function Agents() {
         eyebrow="Agents"
         title="Your agent portfolio"
         description="Each agent has a studio: setup → knowledge → play → share."
-        actions={
-          <md-filled-button type="button" onClick={() => setDialog(true)}>
-            <md-icon slot="icon">add</md-icon>
-            Create agent
-          </md-filled-button>
-        }
       />
 
       {bots.length === 0 ? (
@@ -85,12 +79,8 @@ export default function Agents() {
             <span className="md-metric__icon"><md-icon>smart_toy</md-icon></span>
             <h2 className="md-typescale-title-large m-0">No agents yet</h2>
             <p className="md-typescale-body-large m-0 max-w-md" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-              Create an agent to open the studio and start the deploy loop.
+              Use the <strong>New agent</strong> button (bottom right) to open the create wizard and start the deploy loop.
             </p>
-            <md-filled-button type="button" onClick={() => setDialog(true)}>
-              <md-icon slot="icon">add</md-icon>
-              Create agent
-            </md-filled-button>
           </div>
         </section>
       ) : (

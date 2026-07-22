@@ -140,7 +140,16 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
   };
 
   return (
-    <md-dialog ref={dialogRef as never} className="create-agent-dialog">
+    <md-dialog
+      ref={dialogRef as never}
+      className="create-agent-dialog"
+      style={{
+        // Force host size so Material Web cannot shrink/grow with step content
+        width: 'min(92vw, 40rem)',
+        maxWidth: 'min(92vw, 40rem)',
+        minWidth: 'min(92vw, 40rem)',
+      }}
+    >
       <div slot="headline" className="md-typescale-headline-small">
         {titles[currentStep]}
       </div>
@@ -185,8 +194,9 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
           <md-linear-progress value={progress / 100} aria-label="Create agent progress" />
         </div>
 
-        <div className="create-agent-dialog__step">
-          {currentStep === 'Template' && (
+        {/* All panes stay mounted; only one visible — width/height stay constant */}
+        <div className="create-agent-dialog__stage">
+          <div className={cn('create-agent-dialog__pane', currentStep === 'Template' && 'is-active')}>
             <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2">
               {botTemplates.map((template) => {
                 const iconName = TEMPLATE_ICONS[template.icon] ?? 'smart_toy';
@@ -226,9 +236,9 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
                 );
               })}
             </div>
-          )}
+          </div>
 
-          {currentStep === 'Details' && (
+          <div className={cn('create-agent-dialog__pane', currentStep === 'Details' && 'is-active')}>
             <div className="grid gap-4 content-start">
               <md-filled-text-field
                 label="Agent name"
@@ -245,9 +255,9 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
                 onInput={(event) => setWelcomeMessage((event.target as HTMLInputElement).value)}
               />
             </div>
-          )}
+          </div>
 
-          {currentStep === 'Personality' && (
+          <div className={cn('create-agent-dialog__pane', currentStep === 'Personality' && 'is-active')}>
             <div className="grid gap-5 content-start">
               <div className="grid gap-2">
                 <p className="md-typescale-label-large m-0">Personality</p>
@@ -300,9 +310,9 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
                 </div>
               </div>
             </div>
-          )}
+          </div>
 
-          {currentStep === 'Review' && (
+          <div className={cn('create-agent-dialog__pane', currentStep === 'Review' && 'is-active')}>
             <div
               className="grid gap-3 content-start rounded-2xl p-4"
               style={{ background: 'var(--md-sys-color-surface-container-low)' }}
@@ -329,7 +339,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
                 </p>
               </div>
             </div>
-          )}
+          </div>
         </div>
       </div>
 

@@ -2,7 +2,6 @@ import { Brand } from '@/components/m3/Brand';
 import { useBots } from '@/hooks/useBots';
 import { useHandoffs } from '@/hooks/useHandoffs';
 import { cn } from '@/lib/utils';
-import { useNavigate } from 'react-router-dom';
 import { NavLink } from './NavLink';
 
 interface DashboardSidebarProps {
@@ -21,7 +20,6 @@ export function DashboardSidebar({
 }: DashboardSidebarProps) {
   const { data: bots = [] } = useBots();
   const { handoffs = [] } = useHandoffs();
-  const navigate = useNavigate();
   const showRail = collapsed && !overlayExpanded;
 
   const pendingInbox = handoffs.filter((h) => h.status === 'pending').length;
@@ -57,31 +55,6 @@ export function DashboardSidebar({
       </nav>
 
       <div className="md-nav__footer">
-        {showRail ? (
-          <md-icon-button
-            type="button"
-            aria-label="Create new agent"
-            onClick={() => {
-              navigate('/dashboard/agents?create=1');
-              onNavigate?.();
-            }}
-          >
-            <md-icon>add</md-icon>
-          </md-icon-button>
-        ) : (
-          <md-filled-button
-            type="button"
-            style={{ width: '100%' }}
-            onClick={() => {
-              navigate('/dashboard/agents?create=1');
-              onNavigate?.();
-            }}
-          >
-            <md-icon slot="icon">add</md-icon>
-            New agent
-          </md-filled-button>
-        )}
-
         {showRail ? (
           <md-icon-button
             type="button"

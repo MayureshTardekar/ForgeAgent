@@ -88,10 +88,8 @@ export function DashboardHeader() {
     return [...pageResults, ...agentResults].slice(0, 7);
   }, [bots, query]);
 
+  // Single global create control is the FAB — header only shows context actions that are not create
   const contextAction = useMemo(() => {
-    if (pathname === '/dashboard' || pathname === '/dashboard/agents') {
-      return { label: 'New agent', icon: 'add', path: '/dashboard/agents?create=1' };
-    }
     if (pathname.startsWith('/dashboard/agents/') && pathname !== '/dashboard/agents') {
       const agentId = pathname.split('/')[3];
       return { label: 'Play', icon: 'play_arrow', path: `/dashboard/agents/${agentId}?step=play` };
