@@ -6,20 +6,22 @@ import { Toaster } from 'sonner';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { PageLoadingState } from '@/components/layout/PageHeader';
+import {
+  RedirectBotToStudio,
+  RedirectDocuments,
+  RedirectTo,
+  RedirectWithTab,
+} from '@/components/layout/Redirect';
 import { useThemePreset } from '@/hooks/useThemePreset';
 
 const Index = lazy(() => import('@/pages/Index'));
 const Auth = lazy(() => import('@/pages/Auth'));
 const Prototype = lazy(() => import('@/pages/Prototype'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
-const Bots = lazy(() => import('@/pages/dashboard/Bots'));
-const BotSettings = lazy(() => import('@/pages/dashboard/BotSettings'));
-const BotPreview = lazy(() => import('@/pages/dashboard/BotPreview'));
-const BotDocuments = lazy(() => import('@/pages/dashboard/BotDocuments'));
-const Documents = lazy(() => import('@/pages/dashboard/Documents'));
-const Conversations = lazy(() => import('@/pages/dashboard/Conversations'));
-const Analytics = lazy(() => import('@/pages/dashboard/Analytics'));
-const Handoffs = lazy(() => import('@/pages/dashboard/Handoffs'));
+const Agents = lazy(() => import('@/pages/dashboard/Agents'));
+const AgentStudio = lazy(() => import('@/pages/dashboard/AgentStudio'));
+const Inbox = lazy(() => import('@/pages/dashboard/Inbox'));
+const Insights = lazy(() => import('@/pages/dashboard/Insights'));
 const Settings = lazy(() => import('@/pages/dashboard/Settings'));
 const Embed = lazy(() => import('@/pages/Embed'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
@@ -53,15 +55,21 @@ export default function App() {
                   <Route path="/prototype" element={<Prototype />} />
                   <Route path="/dashboard" element={<DashboardLayout />}>
                     <Route index element={<Dashboard />} />
-                    <Route path="bots" element={<Bots />} />
-                    <Route path="bots/:id" element={<BotSettings />} />
-                    <Route path="bots/:id/preview" element={<BotPreview />} />
-                    <Route path="bots/:id/docs" element={<BotDocuments />} />
-                    <Route path="documents" element={<Documents />} />
-                    <Route path="conversations" element={<Conversations />} />
-                    <Route path="analytics" element={<Analytics />} />
-                    <Route path="handoffs" element={<Handoffs />} />
+                    <Route path="agents" element={<Agents />} />
+                    <Route path="agents/:id" element={<AgentStudio />} />
+                    <Route path="inbox" element={<Inbox />} />
+                    <Route path="insights" element={<Insights />} />
                     <Route path="settings" element={<Settings />} />
+
+                    {/* Legacy routes → new IA */}
+                    <Route path="bots" element={<RedirectTo to="/dashboard/agents" />} />
+                    <Route path="bots/:id" element={<RedirectBotToStudio step="setup" />} />
+                    <Route path="bots/:id/docs" element={<RedirectBotToStudio step="knowledge" />} />
+                    <Route path="bots/:id/preview" element={<RedirectBotToStudio step="play" />} />
+                    <Route path="documents" element={<RedirectDocuments />} />
+                    <Route path="conversations" element={<RedirectWithTab base="/dashboard/insights" tab="threads" />} />
+                    <Route path="analytics" element={<RedirectWithTab base="/dashboard/insights" tab="usage" />} />
+                    <Route path="handoffs" element={<RedirectTo to="/dashboard/inbox" />} />
                   </Route>
                   <Route path="/embed/:botId" element={<Embed />} />
                   <Route path="*" element={<NotFound />} />

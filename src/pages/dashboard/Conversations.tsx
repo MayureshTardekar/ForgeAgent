@@ -7,6 +7,7 @@ import {
 } from '@/hooks/useConversations';
 import { formatDistanceToNow } from 'date-fns';
 import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { exportConversationToTxt, exportConversationToJson } from '@/lib/export-utils';
 import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
@@ -33,6 +34,8 @@ function MessageBubble({ message }: { message: Message }) {
 }
 
 export default function Conversations() {
+  const { pathname } = useLocation();
+  const embedded = pathname.includes('/insights');
   const [botFilter, setBotFilter] = useState('all');
   const [selected, setSelected] = useState<Conversation | null>(null);
   const { data: bots = [] } = useBots();
@@ -99,35 +102,35 @@ export default function Conversations() {
   }
 
   return (
-    <div className="md-stack-lg pb-20">
-      <PageHeader
-        eyebrow="Conversations"
-        title="Visitor threads"
-        description="Review what people ask and where knowledge needs work."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="md-chip">{conversations.length} total</span>
-            <md-outlined-select
-              label="Agent"
-              value={botFilter}
-              style={{ minWidth: '11rem' }}
-              onChange={(event) => {
-                const value = (event.target as HTMLElement & { value?: string }).value;
-                if (value) setBotFilter(value);
-              }}
-            >
-              <md-select-option value="all">
-                <div slot="headline">All agents</div>
-              </md-select-option>
-              {bots.map((bot) => (
-                <md-select-option key={bot.id} value={bot.id}>
-                  <div slot="headline">{bot.name}</div>
-                </md-select-option>
-              ))}
-            </md-outlined-select>
-          </div>
-        }
-      />
+    <div className={embedded ? 'md-stack pb-8' : 'md-stack-lg pb-20'}>
+      {!embedded && (
+        <PageHeader
+          eyebrow="Conversations"
+          title="Visitor threads"
+          description="Review what people ask and where knowledge needs work."
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="md-chip">{conversations.length} total</span>
+        <md-outlined-select
+          label="Agent"
+          value={botFilter}
+          style={{ minWidth: '11rem' }}
+          onChange={(event) => {
+            const value = (event.target as HTMLElement & { value?: string }).value;
+            if (value) setBotFilter(value);
+          }}
+        >
+          <md-select-option value="all">
+            <div slot="headline">All agents</div>
+          </md-select-option>
+          {bots.map((bot) => (
+            <md-select-option key={bot.id} value={bot.id}>
+              <div slot="headline">{bot.name}</div>
+            </md-select-option>
+          ))}
+        </md-outlined-select>
+      </div>
 
       {conversations.length === 0 ? (
         <section className="md-card">

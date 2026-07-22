@@ -1,15 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from 'next-themes';
 import { useLocation, useNavigate } from 'react-router-dom';
-import {
-  BarChart3,
-  Bot,
-  FileText,
-  LayoutDashboard,
-  MessageSquare,
-  Settings,
-  Users,
-} from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { useBots } from '@/hooks/useBots';
@@ -19,13 +10,11 @@ import { NotificationsDropdown } from './NotificationsDropdown';
 interface DashboardHeaderProps { onMenuClick?: () => void; }
 
 const destinations = [
-  { label: 'Overview', path: '/dashboard', icon: LayoutDashboard },
-  { label: 'Agents', path: '/dashboard/bots', icon: Bot },
-  { label: 'Knowledge', path: '/dashboard/documents', icon: FileText },
-  { label: 'Conversations', path: '/dashboard/conversations', icon: MessageSquare },
-  { label: 'Analytics', path: '/dashboard/analytics', icon: BarChart3 },
-  { label: 'Handoffs', path: '/dashboard/handoffs', icon: Users },
-  { label: 'Settings', path: '/dashboard/settings', icon: Settings },
+  { label: 'Today', path: '/dashboard', icon: 'bolt' },
+  { label: 'Agents', path: '/dashboard/agents', icon: 'smart_toy' },
+  { label: 'Inbox', path: '/dashboard/inbox', icon: 'inbox' },
+  { label: 'Insights', path: '/dashboard/insights', icon: 'insights' },
+  { label: 'Settings', path: '/dashboard/settings', icon: 'settings' },
 ];
 
 export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
@@ -33,7 +22,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
   const { data: bots = [] } = useBots();
   const { resolvedTheme, setTheme } = useTheme();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [query, setQuery] = useState('');
   const [showResults, setShowResults] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -69,11 +58,19 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
   }, [accountOpen]);
 
   const routeLabel = useMemo(() => {
-    if (pathname.includes('/preview')) return 'Test agent';
-    if (pathname.includes('/docs')) return 'Agent knowledge';
-    if (/\/dashboard\/bots\/[^/]+$/.test(pathname)) return 'Agent builder';
+    if (pathname.startsWith('/dashboard/agents/') && pathname !== '/dashboard/agents') {
+      const step = new URLSearchParams(search).get('step') || 'setup';
+      const labels: Record<string, string> = {
+        setup: 'Studio · Setup',
+        knowledge: 'Studio · Knowledge',
+        play: 'Studio · Play',
+        share: 'Studio · Share',
+        activity: 'Studio · Activity',
+      };
+      return labels[step] ?? 'Agent studio';
+    }
     return destinations.find((item) => item.path === pathname || (item.path !== '/dashboard' && pathname.startsWith(item.path)))?.label ?? 'Workspace';
-  }, [pathname]);
+  }, [pathname, search]);
 
   const results = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -84,23 +81,28 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
     const agentResults = bots
       .filter((bot) => bot.name.toLowerCase().includes(normalized))
       .slice(0, 5)
-      .map((bot) => ({ label: bot.name, detail: 'Agent', path: `/dashboard/bots/${bot.id}`, icon: Bot }));
+      .map((bot) => ({
+        label: bot.name,
+        detail: 'Studio',
+        path: `/dashboard/agents/${bot.id}?step=setup`,
+        icon: 'smart_toy',
+      }));
     return [...pageResults, ...agentResults].slice(0, 7);
   }, [bots, query]);
 
   const contextAction = useMemo(() => {
-    if (pathname === '/dashboard' || pathname === '/dashboard/bots') {
-      return { label: 'New agent', icon: 'add', path: '/dashboard/bots?create=1' };
+    if (pathname === '/dashboard' || pathname === '/dashboard/agents') {
+      return { label: 'New agent', icon: 'add', path: '/dashboard/agents?create=1' };
     }
-    if (pathname.startsWith('/dashboard/documents')) {
-      return { label: 'Add knowledge', icon: 'library_add', path: bots[0] ? `/dashboard/bots/${bots[0].id}/docs` : '/dashboard/bots?create=1' };
-    }
-    if (pathname.includes('/bots/') && !pathname.includes('/preview')) {
+    if (pathname.startsWith('/dashboard/agents/') && pathname !== '/dashboard/agents') {
       const agentId = pathname.split('/')[3];
-      return { label: 'Test agent', icon: 'science', path: `/dashboard/bots/${agentId}/preview` };
+      return { label: 'Play', icon: 'play_arrow', path: `/dashboard/agents/${agentId}?step=play` };
+    }
+    if (pathname.startsWith('/dashboard/inbox')) {
+      return null;
     }
     return null;
-  }, [bots, pathname]);
+  }, [pathname]);
 
   const selectResult = (path: string) => {
     setQuery('');
@@ -147,20 +149,17 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
         <span className="md-topbar__kbd">⌘K</span>
         {showResults && query.trim() && (
           <div className="md-search-results">
-            {results.length ? results.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.path}
-                  type="button"
-                  onMouseDown={() => selectResult(item.path)}
-                >
-                  <Icon className="h-4 w-4 opacity-70" />
-                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  <span className="opacity-60">{item.detail}</span>
-                </button>
-              );
-            }) : (
+            {results.length ? results.map((item) => (
+              <button
+                key={item.path}
+                type="button"
+                onMouseDown={() => selectResult(item.path)}
+              >
+                <md-icon style={{ fontSize: '1.1rem', opacity: 0.7 }}>{item.icon}</md-icon>
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                <span className="opacity-60">{item.detail}</span>
+              </button>
+            )) : (
               <p className="md-typescale-body-medium px-4 py-5 text-center opacity-70">No workspace results</p>
             )}
           </div>

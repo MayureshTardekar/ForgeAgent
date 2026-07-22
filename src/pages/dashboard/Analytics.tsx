@@ -1,6 +1,7 @@
 import { exportAnalyticsCSV, useAnalytics, type DateRange } from '@/hooks/useAnalytics';
 import { useKnowledgeGaps } from '@/hooks/useKnowledgeGaps';
 import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Area,
   AreaChart,
@@ -75,6 +76,8 @@ function EmptyChart({ label }: { label: string }) {
 }
 
 export default function Analytics() {
+  const { pathname } = useLocation();
+  const embedded = pathname.includes('/insights');
   const [dateRange, setDateRange] = useState<DateRange>(7);
   const [botId, setBotId] = useState<string>('all');
   const { data, isLoading } = useAnalytics(dateRange, botId);
@@ -107,58 +110,58 @@ export default function Analytics() {
 
   return (
     <div className="md-stack-lg pb-20">
-      <PageHeader
-        eyebrow="Analytics"
-        title="Usage signals"
-        description="Traffic, quality, knowledge coverage, and where visitors still need help."
-        actions={
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
-            <div
-              className="flex max-w-full flex-wrap gap-1 rounded-full p-1"
-              style={{ background: 'var(--md-sys-color-surface-container-high)' }}
+      {!embedded && (
+        <PageHeader
+          eyebrow="Analytics"
+          title="Usage signals"
+          description="Traffic, quality, knowledge coverage, and where visitors still need help."
+        />
+      )}
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+        <div
+          className="flex max-w-full flex-wrap gap-1 rounded-full p-1"
+          style={{ background: 'var(--md-sys-color-surface-container-high)' }}
+        >
+          {DATE_OPTIONS.map((opt) => (
+            <md-text-button
+              key={opt.value}
+              type="button"
+              onClick={() => setDateRange(opt.value)}
+              style={
+                dateRange === opt.value
+                  ? { background: 'var(--md-sys-color-surface)', borderRadius: 9999 }
+                  : undefined
+              }
             >
-              {DATE_OPTIONS.map((opt) => (
-                <md-text-button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setDateRange(opt.value)}
-                  style={
-                    dateRange === opt.value
-                      ? { background: 'var(--md-sys-color-surface)', borderRadius: 9999 }
-                      : undefined
-                  }
-                >
-                  {opt.label}
-                </md-text-button>
-              ))}
-            </div>
-            {data?.availableBots && data.availableBots.length > 0 && (
-              <md-outlined-select
-                label="Agent"
-                value={botId}
-                style={{ minWidth: '10rem' }}
-                onChange={(event) => {
-                  const value = (event.target as HTMLElement & { value?: string }).value;
-                  if (value) setBotId(value);
-                }}
-              >
-                <md-select-option value="all"><div slot="headline">All agents</div></md-select-option>
-                {data.availableBots.map((bot) => (
-                  <md-select-option key={bot.id} value={bot.id}>
-                    <div slot="headline">{bot.name}</div>
-                  </md-select-option>
-                ))}
-              </md-outlined-select>
-            )}
-            {data && (
-              <md-outlined-button type="button" onClick={() => exportAnalyticsCSV(data)}>
-                <md-icon slot="icon">download</md-icon>
-                Export
-              </md-outlined-button>
-            )}
-          </div>
-        }
-      />
+              {opt.label}
+            </md-text-button>
+          ))}
+        </div>
+        {data?.availableBots && data.availableBots.length > 0 && (
+          <md-outlined-select
+            label="Agent"
+            value={botId}
+            style={{ minWidth: '10rem' }}
+            onChange={(event) => {
+              const value = (event.target as HTMLElement & { value?: string }).value;
+              if (value) setBotId(value);
+            }}
+          >
+            <md-select-option value="all"><div slot="headline">All agents</div></md-select-option>
+            {data.availableBots.map((bot) => (
+              <md-select-option key={bot.id} value={bot.id}>
+                <div slot="headline">{bot.name}</div>
+              </md-select-option>
+            ))}
+          </md-outlined-select>
+        )}
+        {data && (
+          <md-outlined-button type="button" onClick={() => exportAnalyticsCSV(data)}>
+            <md-icon slot="icon">download</md-icon>
+            Export
+          </md-outlined-button>
+        )}
+      </div>
 
       <section className="md-metric-grid">
         {[

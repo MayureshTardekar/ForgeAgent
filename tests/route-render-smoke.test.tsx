@@ -64,7 +64,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     bot_configs: {
       welcome_message: 'Hello! How can I help?',
       personality: 'professional',
-      primary_color: '#dfff68',
+      primary_color: '#c53628',
       widget_theme: 'classic',
     },
   };
@@ -78,66 +78,92 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
         data: { plan: 'free', dailyLimit: 50, usedToday: 7, providerBreakdown: [] },
         isLoading: false,
       };
-      if (key === 'notification-prefs') return {
-        data: { email_notifications: true, handoff_alerts: true, weekly_digest: false },
+      if (key === 'bots') return { data: [sampleBot], isLoading: false, isError: false };
+      if (key === 'documents') return { data: [], isLoading: false };
+      if (key === 'conversations') return { data: [], isLoading: false };
+      if (key === 'messages') return { data: [], isLoading: false };
+      if (key === 'handoffs') return { data: [], isLoading: false };
+      if (key === 'analytics') return {
+        data: {
+          totalConversations: 0,
+          totalMessages: 0,
+          avgMessagesPerConversation: 0,
+          satisfactionRate: 0,
+          handoffRate: 0,
+          pendingHandoffs: 0,
+          conversationsOverTime: [],
+          messagesOverTime: [],
+          messagesByBot: [],
+          peakHours: [],
+          topQueries: [],
+          knowledgeBase: [],
+          topAgents: [],
+          providerUsage: [],
+          availableBots: [],
+        },
         isLoading: false,
       };
-      return { data: [], isLoading: false, isError: false, error: null };
+      if (key === 'dashboard-stats') return {
+        data: { totalConversations: 0, totalDocuments: 0, pendingHandoffs: 0 },
+        isLoading: false,
+      };
+      if (key === 'knowledge-gaps') return { data: [], isLoading: false };
+      if (key === 'profile') return { data: { email: 't@example.com', full_name: 'Test' }, isLoading: false, isError: false };
+      if (key === 'user-api-keys') return { data: [], isLoading: false };
+      if (key === 'notification-prefs') return { data: {}, isLoading: false };
+      if (key === 'webhooks') return { data: [], isLoading: false };
+      if (key === 'actions') return { data: [], isLoading: false };
+      if (key === 'domain-whitelist') return { data: [], isLoading: false };
+      return { data: undefined, isLoading: false, isError: false };
     },
-    useMutation: mutation,
-    useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+    useMutation: () => mutation(),
+    useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: vi.fn() }),
   };
 });
 
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({
-    user: { id: 'user-1', email: 'designer@example.com', user_metadata: {} },
-    isAuthenticated: true,
-    isLoading: false,
-  }),
+  useAuth: () => ({ user: { id: 'user-1', email: 't@example.com' }, isAuthenticated: true, isLoading: false }),
 }));
-
-vi.mock('@/hooks/useBots', () => {
-  const mutation = () => ({ mutate: vi.fn(), isPending: false });
-  const bot = {
-    id: 'agent-1',
-    user_id: 'user-1',
-    name: 'Support agent',
-    template_type: 'support',
-    is_active: true,
-    created_at: '2026-01-01T00:00:00.000Z',
-    bot_configs: {
-      welcome_message: 'Hello! How can I help?',
-      personality: 'professional',
-      primary_color: '#dfff68',
-      widget_theme: 'classic',
-    },
-  };
-  return {
-    useBots: () => ({ data: [bot], isLoading: false }),
-    useCreateBot: mutation,
-    useDeleteBot: mutation,
-    useToggleBotActive: mutation,
-    useUpdateBotConfig: mutation,
-  };
-});
-
+vi.mock('@/hooks/useBots', () => ({
+  useBots: () => ({ data: [], isLoading: false }),
+  useCreateBot: () => ({ mutate: vi.fn(), isPending: false }),
+  useDeleteBot: () => ({ mutate: vi.fn(), isPending: false }),
+  useToggleBotActive: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateBotConfig: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock('@/hooks/useDashboardStats', () => ({
-  useDashboardStats: () => ({ data: { totalConversations: 77, totalDocuments: 4, pendingHandoffs: 1 } }),
+  useDashboardStats: () => ({ data: { totalConversations: 0, totalDocuments: 0, pendingHandoffs: 0 }, isLoading: false }),
 }));
 vi.mock('@/hooks/useDashboardTour', () => ({
   useDashboardTour: () => ({ run: false, steps: [], handleCallback: vi.fn(), restart: vi.fn() }),
 }));
-vi.mock('@/hooks/useAnalytics', () => ({
-  exportAnalyticsCSV: vi.fn(),
-  useAnalytics: () => ({
+vi.mock('@/hooks/useDocuments', () => ({
+  useDocuments: () => ({ data: [], isLoading: false }),
+  useUploadDocument: () => ({ mutate: vi.fn(), isPending: false }),
+  useDeleteDocument: () => ({ mutate: vi.fn(), isPending: false }),
+  useScrapeUrl: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock('@/hooks/useConversations', () => ({
+  useConversations: () => ({ data: [], isLoading: false }),
+  useConversationMessages: () => ({ data: [], isLoading: false }),
+}));
+vi.mock('@/hooks/useHandoffs', () => ({
+  useHandoffs: () => ({
+    handoffs: [],
     isLoading: false,
+    updateStatus: { mutate: vi.fn(), isPending: false },
+  }),
+  useAgentReply: () => ({ sendReply: { mutate: vi.fn(), isPending: false } }),
+}));
+vi.mock('@/hooks/useAnalytics', () => ({
+  useAnalytics: () => ({
     data: {
-      totalConversations: 77,
-      totalMessages: 154,
-      avgMessagesPerConversation: 2,
-      pendingHandoffs: 1,
-      satisfactionRate: 96,
+      totalConversations: 0,
+      totalMessages: 0,
+      avgMessagesPerConversation: 0,
+      pendingHandoffs: 0,
+      satisfactionRate: 0,
+      handoffRate: 0,
       conversationsByDay: [],
       messagesByDay: [],
       messagesByBot: [],
@@ -146,74 +172,41 @@ vi.mock('@/hooks/useAnalytics', () => ({
       documentStats: [],
       hourlyActivity: [],
       availableBots: [],
-      handoffRate: 1,
       topQueries: [],
     },
+    isLoading: false,
   }),
+  exportAnalyticsCSV: vi.fn(),
 }));
 vi.mock('@/hooks/useKnowledgeGaps', () => ({
-  useKnowledgeGaps: () => ({ data: { gaps: [], stats: { total: 0, unanswered: 0, low: 0 } } }),
-}));
-vi.mock('@/hooks/useConversations', () => ({
-  useConversations: () => ({ data: [], isLoading: false }),
-  useConversationMessages: () => ({ data: [], isLoading: false }),
-}));
-vi.mock('@/hooks/useDocuments', () => {
-  const mutation = () => ({ mutate: vi.fn(), isPending: false });
-  return {
-    useDocuments: () => ({ data: [], isLoading: false }),
-    useUploadDocument: mutation,
-    useDeleteDocument: mutation,
-    useScrapeUrl: mutation,
-  };
-});
-vi.mock('@/hooks/useHandoffs', () => {
-  const mutation = { mutate: vi.fn(), isPending: false };
-  return {
-    useHandoffs: () => ({ handoffs: [], isLoading: false, updateStatus: mutation }),
-    useAgentReply: () => ({ sendReply: mutation }),
-  };
-});
-vi.mock('@/hooks/useProfile', () => ({
-  useProfile: () => ({
-    profile: { id: 'user-1', email: 'designer@example.com', full_name: 'Forge Designer', avatar_url: null },
+  useKnowledgeGaps: () => ({
+    data: { gaps: [], stats: { unanswered: 0, low: 0, total: 0 } },
     isLoading: false,
-    isError: false,
-    updateProfile: { mutate: vi.fn(), isPending: false },
   }),
 }));
 vi.mock('@/hooks/useNotifications', () => ({
   useNotifications: () => ({ notifications: [], unreadCount: 0, markAsRead: vi.fn(), markAllAsRead: vi.fn(), clearAll: vi.fn() }),
 }));
-vi.mock('@/hooks/useActions', () => {
-  const mutation = () => ({ mutate: vi.fn(), isPending: false });
-  return { useActions: () => ({ data: [], isLoading: false }), useCreateAction: mutation, useDeleteAction: mutation, useUpdateAction: mutation };
-});
-vi.mock('@/hooks/useDomainWhitelist', () => ({
-  useDomainWhitelist: () => ({ domains: [], isLoading: false, addDomain: { mutate: vi.fn(), isPending: false }, removeDomain: { mutate: vi.fn(), isPending: false } }),
+vi.mock('@/hooks/useProfile', () => ({
+  useProfile: () => ({ profile: { email: 't@example.com' }, isLoading: false, updateProfile: { mutate: vi.fn(), isPending: false }, isError: false }),
 }));
-vi.mock('@/hooks/useWebhooks', () => {
-  const mutation = () => ({ mutate: vi.fn(), isPending: false });
-  return {
-    WEBHOOK_EVENTS: [],
-    useWebhooks: () => ({ data: [], isLoading: false }),
-    useCreateWebhook: mutation,
-    useDeleteWebhook: mutation,
-    useToggleWebhook: mutation,
-  };
-});
 vi.mock('@/hooks/useThemePreset', () => ({
   useThemePreset: () => ({ preset: 'default', setPreset: vi.fn() }),
 }));
+vi.mock('@/hooks/useWebhooks', () => {
+  return {
+    useWebhooks: () => ({ data: [], isLoading: false }),
+    useCreateWebhook: () => ({ mutate: vi.fn(), isPending: false }),
+    useDeleteWebhook: () => ({ mutate: vi.fn(), isPending: false }),
+    useToggleWebhook: () => ({ mutate: vi.fn(), isPending: false }),
+    WEBHOOK_EVENTS: [],
+  };
+});
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
-    auth: {
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
-      getSession: async () => ({ data: { session: null } }),
-      getUser: async () => ({ data: { user: { id: 'user-1', email: 'designer@example.com', user_metadata: {} } } }),
-      signOut: vi.fn(),
-    },
-    channel: () => ({ on() { return this; }, subscribe() { return this; } }),
+    auth: { getUser: async () => ({ data: { user: null } }), getSession: async () => ({ data: { session: null } }), signOut: async () => ({}) },
+    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: null, error: null }), order: () => ({ data: [], error: null }) }), order: () => ({ data: [], error: null }) }) }),
+    channel: () => ({ on: () => ({ subscribe: () => ({}) }), subscribe: () => ({}) }),
     removeChannel: vi.fn(),
   },
 }));
@@ -224,28 +217,20 @@ import Dashboard from '@/pages/Dashboard';
 import Embed from '@/pages/Embed';
 import Index from '@/pages/Index';
 import NotFound from '@/pages/NotFound';
-import Analytics from '@/pages/dashboard/Analytics';
-import BotDocuments from '@/pages/dashboard/BotDocuments';
-import BotPreview from '@/pages/dashboard/BotPreview';
-import BotSettings from '@/pages/dashboard/BotSettings';
-import Bots from '@/pages/dashboard/Bots';
-import Conversations from '@/pages/dashboard/Conversations';
-import Documents from '@/pages/dashboard/Documents';
-import Handoffs from '@/pages/dashboard/Handoffs';
+import Agents from '@/pages/dashboard/Agents';
+import AgentStudio from '@/pages/dashboard/AgentStudio';
+import Inbox from '@/pages/dashboard/Inbox';
+import Insights from '@/pages/dashboard/Insights';
 import Settings from '@/pages/dashboard/Settings';
 
 const routeCases = [
   { name: 'landing', entry: '/', publicElement: <Index /> },
   { name: 'authentication', entry: '/auth', publicElement: <Auth /> },
-  { name: 'overview', entry: '/dashboard', childPath: '', childElement: <Dashboard /> },
-  { name: 'agents', entry: '/dashboard/bots', childPath: 'bots', childElement: <Bots /> },
-  { name: 'agent settings', entry: '/dashboard/bots/agent-1', childPath: 'bots/:id', childElement: <BotSettings /> },
-  { name: 'agent preview', entry: '/dashboard/bots/agent-1/preview', childPath: 'bots/:id/preview', childElement: <BotPreview /> },
-  { name: 'agent knowledge', entry: '/dashboard/bots/agent-1/docs', childPath: 'bots/:id/docs', childElement: <BotDocuments /> },
-  { name: 'documents', entry: '/dashboard/documents', childPath: 'documents', childElement: <Documents /> },
-  { name: 'conversations', entry: '/dashboard/conversations', childPath: 'conversations', childElement: <Conversations /> },
-  { name: 'analytics', entry: '/dashboard/analytics', childPath: 'analytics', childElement: <Analytics /> },
-  { name: 'handoffs', entry: '/dashboard/handoffs', childPath: 'handoffs', childElement: <Handoffs /> },
+  { name: 'today', entry: '/dashboard', childPath: '', childElement: <Dashboard /> },
+  { name: 'agents', entry: '/dashboard/agents', childPath: 'agents', childElement: <Agents /> },
+  { name: 'agent studio', entry: '/dashboard/agents/agent-1', childPath: 'agents/:id', childElement: <AgentStudio /> },
+  { name: 'inbox', entry: '/dashboard/inbox', childPath: 'inbox', childElement: <Inbox /> },
+  { name: 'insights', entry: '/dashboard/insights', childPath: 'insights', childElement: <Insights /> },
   { name: 'settings', entry: '/dashboard/settings', childPath: 'settings', childElement: <Settings /> },
   { name: 'embedded widget', entry: '/embed/agent-1', publicElement: <Embed /> },
   { name: 'not found', entry: '/missing', publicElement: <NotFound /> },

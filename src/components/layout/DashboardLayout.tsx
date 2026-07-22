@@ -98,7 +98,7 @@ export function DashboardLayout() {
           label="New agent"
           variant="primary"
           aria-label="Create new agent"
-          onClick={() => navigate('/dashboard/bots?create=1')}
+          onClick={() => navigate('/dashboard/agents?create=1')}
         >
           <md-icon slot="icon">add</md-icon>
         </md-fab>

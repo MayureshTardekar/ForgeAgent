@@ -1,5 +1,6 @@
 import { Brand } from '@/components/m3/Brand';
 import { useBots } from '@/hooks/useBots';
+import { useHandoffs } from '@/hooks/useHandoffs';
 import { cn } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
 import { NavLink } from './NavLink';
@@ -13,9 +14,10 @@ interface DashboardSidebarProps {
 
 export function DashboardSidebar({ collapsed, onToggle, onNavigate, mobile = false }: DashboardSidebarProps) {
   const { data: bots = [] } = useBots();
+  const { handoffs = [] } = useHandoffs();
   const navigate = useNavigate();
   const isRail = collapsed && !mobile;
-  const firstAgent = bots[0];
+  const pendingInbox = handoffs.filter((h) => h.status === 'pending').length;
 
   return (
     <aside
@@ -29,56 +31,18 @@ export function DashboardSidebar({ collapsed, onToggle, onNavigate, mobile = fal
       <div className="md-nav__header">
         <Brand
           to="/dashboard"
-          meta={isRail ? undefined : (bots.length ? `${bots.length} agent${bots.length === 1 ? '' : 's'}` : 'Empty workspace')}
+          meta={isRail ? undefined : (bots.length ? `${bots.length} agent${bots.length === 1 ? '' : 's'}` : 'Ship your first agent')}
           onClick={onNavigate}
           className={cn(isRail && 'mx-auto')}
         />
       </div>
 
-      {!isRail && bots.length > 0 && (
-        <div className="px-4 pb-2">
-          <md-outlined-select
-            label="Jump to agent"
-            style={{ width: '100%' }}
-            onChange={(event) => {
-              const value = (event.target as HTMLElement & { value?: string }).value;
-              if (value) {
-                navigate(`/dashboard/bots/${value}`);
-                onNavigate?.();
-              }
-            }}
-          >
-            {bots.map((bot) => (
-              <md-select-option key={bot.id} value={bot.id}>
-                <div slot="headline">{bot.name}</div>
-              </md-select-option>
-            ))}
-          </md-outlined-select>
-        </div>
-      )}
-
       <nav className="md-nav__section" onClick={() => onNavigate?.()}>
         {!isRail && <p className="md-nav__label">Workspace</p>}
-        <NavLink to="/dashboard" icon="overview" end>Overview</NavLink>
-        <NavLink to="/dashboard/bots" icon="agents">Agents</NavLink>
-        <NavLink to="/dashboard/documents" icon="knowledge">Knowledge</NavLink>
-        <NavLink to="/dashboard/conversations" icon="conversations">Conversations</NavLink>
-        <NavLink to="/dashboard/analytics" icon="analytics">Analytics</NavLink>
-        <NavLink to="/dashboard/handoffs" icon="handoffs">Handoffs</NavLink>
-
-        {!isRail && <p className="md-nav__label">Build</p>}
-        <NavLink
-          to={firstAgent ? `/dashboard/bots/${firstAgent.id}` : '/dashboard/bots'}
-          icon="builder"
-        >
-          Builder
-        </NavLink>
-        <NavLink
-          to={firstAgent ? `/dashboard/bots/${firstAgent.id}/preview` : '/dashboard/bots'}
-          icon="test"
-        >
-          Test
-        </NavLink>
+        <NavLink to="/dashboard" icon="bolt" end>Today</NavLink>
+        <NavLink to="/dashboard/agents" icon="smart_toy">Agents</NavLink>
+        <NavLink to="/dashboard/inbox" icon="inbox" badge={pendingInbox}>Inbox</NavLink>
+        <NavLink to="/dashboard/insights" icon="insights">Insights</NavLink>
 
         <div className="mt-auto pt-3">
           <NavLink to="/dashboard/settings" icon="settings">Settings</NavLink>
@@ -93,7 +57,7 @@ export function DashboardSidebar({ collapsed, onToggle, onNavigate, mobile = fal
             aria-label="Create new agent"
             style={{ marginInline: 'auto' }}
             onClick={() => {
-              navigate('/dashboard/bots?create=1');
+              navigate('/dashboard/agents?create=1');
               onNavigate?.();
             }}
           >
@@ -104,7 +68,7 @@ export function DashboardSidebar({ collapsed, onToggle, onNavigate, mobile = fal
             type="button"
             style={{ width: '100%' }}
             onClick={() => {
-              navigate('/dashboard/bots?create=1');
+              navigate('/dashboard/agents?create=1');
               onNavigate?.();
             }}
           >

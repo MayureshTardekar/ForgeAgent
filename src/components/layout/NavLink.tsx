@@ -1,43 +1,15 @@
-import {
-  BarChart3,
-  Bot,
-  FileText,
-  FlaskConical,
-  Home,
-  LayoutDashboard,
-  MessageSquare,
-  Settings,
-  Users,
-  Wrench,
-  type LucideIcon,
-} from 'lucide-react';
 import { NavLink as RouterNavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 
-const icons: Record<string, LucideIcon> = {
-  overview: Home,
-  agents: Bot,
-  knowledge: FileText,
-  conversations: MessageSquare,
-  analytics: BarChart3,
-  handoffs: Users,
-  builder: Wrench,
-  test: FlaskConical,
-  settings: Settings,
-  dashboard: LayoutDashboard,
-};
-
 interface NavLinkProps {
   to: string;
-  icon: keyof typeof icons | string;
+  icon: string;
   children: React.ReactNode;
-  collapsed?: boolean;
   end?: boolean;
+  badge?: number;
 }
 
-export function NavLink({ to, icon, children, end }: NavLinkProps) {
-  const Icon = icons[icon] ?? LayoutDashboard;
-
+export function NavLink({ to, icon, children, end, badge }: NavLinkProps) {
   return (
     <RouterNavLink
       to={to}
@@ -45,8 +17,16 @@ export function NavLink({ to, icon, children, end }: NavLinkProps) {
       className={({ isActive }) => cn('md-nav-item', isActive && 'is-active')}
       title={typeof children === 'string' ? children : undefined}
     >
-      <Icon aria-hidden="true" className="md-nav-item__icon" />
-      <span>{children}</span>
+      <md-icon className="md-nav-item__icon" aria-hidden="true">{icon}</md-icon>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {typeof badge === 'number' && badge > 0 && (
+        <span
+          className="md-chip md-chip--error shrink-0"
+          style={{ minHeight: '1.25rem', padding: '0 0.4rem', fontSize: '0.7rem' }}
+        >
+          {badge > 9 ? '9+' : badge}
+        </span>
+      )}
     </RouterNavLink>
   );
 }

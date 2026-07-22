@@ -43,9 +43,9 @@ export default function Handoffs() {
   return (
     <div className="mx-auto max-w-6xl md-stack-lg pb-20">
       <PageHeader
-        eyebrow="Handoffs"
+        eyebrow="Inbox"
         title="Needs a human"
-        description="Take over sessions that need judgement, context, or a human touch."
+        description="Your ops inbox — take over sessions that need judgement, context, or a human touch."
         aside={
           <div className="flex gap-2">
             <div className="md-metric min-w-[6.5rem] !gap-1 !p-3 text-center">
