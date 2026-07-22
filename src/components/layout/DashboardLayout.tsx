@@ -1,32 +1,43 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
 import { Brand } from '@/components/m3/Brand';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import { DashboardHeader } from './DashboardHeader';
 import { DashboardSidebar } from './DashboardSidebar';
 
+function useNarrowViewport() {
+  const [narrow, setNarrow] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false,
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const apply = () => setNarrow(mq.matches);
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
+
+  return narrow;
+}
+
 export function DashboardLayout() {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const narrow = useNarrowViewport();
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false,
+  );
   const { isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
+
+  // When crossing the breakpoint, prefer rail on narrow and expanded on desktop
+  useEffect(() => {
+    setCollapsed(narrow);
+  }, [narrow]);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) navigate('/auth', { replace: true });
   }, [isLoading, isAuthenticated, navigate]);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const close = (event: KeyboardEvent) => event.key === 'Escape' && setMobileMenuOpen(false);
-    window.addEventListener('keydown', close);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', close);
-      document.body.style.overflow = '';
-    };
-  }, [mobileMenuOpen]);
 
   if (isLoading) {
     return (
@@ -40,59 +51,42 @@ export function DashboardLayout() {
 
   if (!isAuthenticated) return null;
 
+  // On narrow screens, expanded nav floats over content (scrim); rail always reserves space.
+  const overlayExpanded = narrow && !collapsed;
+  const contentRail = narrow || collapsed;
+
   return (
     <div className="md-app md-shell">
-      <div className="hidden lg:block">
-        <DashboardSidebar
-          collapsed={sidebarCollapsed}
-          onToggle={() => setSidebarCollapsed((value) => !value)}
-        />
-      </div>
+      <DashboardSidebar
+        collapsed={collapsed}
+        overlayExpanded={overlayExpanded}
+        onToggle={() => setCollapsed((value) => !value)}
+        onNavigate={() => {
+          if (narrow) setCollapsed(true);
+        }}
+      />
 
-      <AnimatePresence>
-        {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden">
-            <motion.button
-              className="md-scrim absolute inset-0 h-full w-full"
-              type="button"
-              aria-label="Close navigation"
-              onClick={() => setMobileMenuOpen(false)}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-            />
-            <motion.div
-              className="absolute inset-y-0 left-0 max-w-[calc(100vw-32px)]"
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'tween', ease: [0.2, 0, 0, 1], duration: 0.24 }}
-            >
-              <DashboardSidebar
-                collapsed={false}
-                mobile
-                onToggle={() => setMobileMenuOpen(false)}
-                onNavigate={() => setMobileMenuOpen(false)}
-              />
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {overlayExpanded && (
+        <button
+          type="button"
+          className="md-scrim"
+          aria-label="Collapse navigation"
+          onClick={() => setCollapsed(true)}
+        />
+      )}
 
       <div
         className={cn(
           'md-shell__main',
-          sidebarCollapsed ? 'md-shell__main--rail' : 'md-shell__main--expanded',
+          contentRail ? 'md-shell__main--rail' : 'md-shell__main--expanded',
         )}
       >
-        <DashboardHeader onMenuClick={() => setMobileMenuOpen(true)} />
+        <DashboardHeader />
         <main className="md-content">
           <Outlet />
         </main>
       </div>
 
-      {/* M3 FAB: always-available primary create action */}
       <div className="md-fab-slot">
         <md-fab
           label="New agent"

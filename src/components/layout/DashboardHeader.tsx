@@ -7,8 +7,6 @@ import { useBots } from '@/hooks/useBots';
 import { supabase } from '@/integrations/supabase/client';
 import { NotificationsDropdown } from './NotificationsDropdown';
 
-interface DashboardHeaderProps { onMenuClick?: () => void; }
-
 const destinations = [
   { label: 'Today', path: '/dashboard', icon: 'bolt' },
   { label: 'Agents', path: '/dashboard/agents', icon: 'smart_toy' },
@@ -17,7 +15,7 @@ const destinations = [
   { label: 'Settings', path: '/dashboard/settings', icon: 'settings' },
 ];
 
-export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
+export function DashboardHeader() {
   const { user, isAuthenticated } = useAuth();
   const { data: bots = [] } = useBots();
   const { resolvedTheme, setTheme } = useTheme();
@@ -122,11 +120,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
 
   return (
     <header className="md-topbar">
-      <md-icon-button className="lg:hidden" onClick={onMenuClick} aria-label="Open navigation">
-        <md-icon>menu</md-icon>
-      </md-icon-button>
-
-      <h1 className="md-topbar__title hidden sm:block">{routeLabel}</h1>
+      <h1 className="md-topbar__title">{routeLabel}</h1>
 
       <div className="md-topbar__search">
         <md-icon className="md-topbar__search-icon">search</md-icon>
@@ -155,7 +149,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
                 type="button"
                 onMouseDown={() => selectResult(item.path)}
               >
-                <md-icon style={{ fontSize: '1.1rem', opacity: 0.7 }}>{item.icon}</md-icon>
+                <md-icon className="md-icon--sm" style={{ opacity: 0.7 }}>{item.icon}</md-icon>
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 <span className="opacity-60">{item.detail}</span>
               </button>

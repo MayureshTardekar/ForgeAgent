@@ -97,12 +97,13 @@ describe('Material Web foundations', () => {
     const layout = read('src/components/layout/DashboardLayout.tsx');
     expect(layout).toContain('md-app');
     expect(layout).toContain('md-shell');
-    expect(layout).toContain('AnimatePresence');
-    expect(layout).toContain("initial={{ x: '-100%' }}");
+    // Permanent nav + collapse only — no hamburger menu
+    expect(layout).not.toContain('Open navigation');
+    expect(layout).not.toContain('AnimatePresence');
 
     const sidebar = read('src/components/layout/DashboardSidebar.tsx');
     expect(sidebar).toContain('md-nav');
-    expect(sidebar).toContain('md-filled-button');
+    expect(sidebar).toContain('Collapse');
     expect(sidebar).toContain('Today');
     expect(sidebar).toContain('/dashboard/inbox');
     expect(sidebar).toContain('/dashboard/agents');
@@ -116,6 +117,8 @@ describe('Material Web foundations', () => {
     const header = read('src/components/layout/DashboardHeader.tsx');
     expect(header).toContain('md-topbar');
     expect(header).toContain('md-icon-button');
+    expect(header).not.toContain('Open navigation');
+    expect(header).not.toContain('>menu<');
   });
 
   it('centers the product on agent studio deploy steps', () => {

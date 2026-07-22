@@ -9,36 +9,43 @@ interface DashboardSidebarProps {
   collapsed: boolean;
   onToggle: () => void;
   onNavigate?: () => void;
-  mobile?: boolean;
+  /** Full drawer floating over content (narrow viewports) */
+  overlayExpanded?: boolean;
 }
 
-export function DashboardSidebar({ collapsed, onToggle, onNavigate, mobile = false }: DashboardSidebarProps) {
+export function DashboardSidebar({
+  collapsed,
+  onToggle,
+  onNavigate,
+  overlayExpanded = false,
+}: DashboardSidebarProps) {
   const { data: bots = [] } = useBots();
   const { handoffs = [] } = useHandoffs();
   const navigate = useNavigate();
-  const isRail = collapsed && !mobile;
+  const showRail = collapsed && !overlayExpanded;
+
   const pendingInbox = handoffs.filter((h) => h.status === 'pending').length;
 
   return (
     <aside
-      id={mobile ? 'dashboard-navigation-mobile' : 'dashboard-navigation'}
+      id="dashboard-navigation"
       className={cn(
-        'md-nav',
-        mobile ? 'md-nav--modal' : 'md-nav--standard',
-        isRail && 'md-nav--rail',
+        'md-nav md-nav--standard',
+        showRail && 'md-nav--rail',
+        overlayExpanded && 'md-nav--overlay',
       )}
     >
       <div className="md-nav__header">
         <Brand
           to="/dashboard"
-          meta={isRail ? undefined : (bots.length ? `${bots.length} agent${bots.length === 1 ? '' : 's'}` : 'Ship your first agent')}
+          meta={showRail ? undefined : (bots.length ? `${bots.length} agent${bots.length === 1 ? '' : 's'}` : 'Ship your first agent')}
           onClick={onNavigate}
-          className={cn(isRail && 'mx-auto')}
+          className={cn(showRail && 'mx-auto')}
         />
       </div>
 
       <nav className="md-nav__section" onClick={() => onNavigate?.()}>
-        {!isRail && <p className="md-nav__label">Workspace</p>}
+        {!showRail && <p className="md-nav__label">Workspace</p>}
         <NavLink to="/dashboard" icon="bolt" end>Today</NavLink>
         <NavLink to="/dashboard/agents" icon="smart_toy">Agents</NavLink>
         <NavLink to="/dashboard/inbox" icon="inbox" badge={pendingInbox}>Inbox</NavLink>
@@ -50,19 +57,17 @@ export function DashboardSidebar({ collapsed, onToggle, onNavigate, mobile = fal
       </nav>
 
       <div className="md-nav__footer">
-        {isRail ? (
-          <md-fab
-            size="small"
-            variant="primary"
+        {showRail ? (
+          <md-icon-button
+            type="button"
             aria-label="Create new agent"
-            style={{ marginInline: 'auto' }}
             onClick={() => {
               navigate('/dashboard/agents?create=1');
               onNavigate?.();
             }}
           >
-            <md-icon slot="icon">add</md-icon>
-          </md-fab>
+            <md-icon>add</md-icon>
+          </md-icon-button>
         ) : (
           <md-filled-button
             type="button"
@@ -76,15 +81,22 @@ export function DashboardSidebar({ collapsed, onToggle, onNavigate, mobile = fal
             New agent
           </md-filled-button>
         )}
-        <md-text-button
-          type="button"
-          style={{ width: '100%' }}
-          onClick={onToggle}
-          aria-label={mobile ? 'Close navigation' : isRail ? 'Expand navigation' : 'Collapse navigation'}
-        >
-          <md-icon slot="icon">{mobile ? 'close' : isRail ? 'keyboard_double_arrow_right' : 'keyboard_double_arrow_left'}</md-icon>
-          {!isRail && (mobile ? 'Close' : 'Collapse')}
-        </md-text-button>
+
+        {showRail ? (
+          <md-icon-button
+            type="button"
+            aria-label="Expand navigation"
+            title="Expand"
+            onClick={onToggle}
+          >
+            <md-icon>keyboard_double_arrow_right</md-icon>
+          </md-icon-button>
+        ) : (
+          <md-text-button type="button" style={{ width: '100%' }} onClick={onToggle}>
+            <md-icon slot="icon">keyboard_double_arrow_left</md-icon>
+            Collapse
+          </md-text-button>
+        )}
       </div>
     </aside>
   );

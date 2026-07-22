@@ -18,12 +18,9 @@ export function NavLink({ to, icon, children, end, badge }: NavLinkProps) {
       title={typeof children === 'string' ? children : undefined}
     >
       <md-icon className="md-nav-item__icon" aria-hidden="true">{icon}</md-icon>
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <span className="md-nav-item__label">{children}</span>
       {typeof badge === 'number' && badge > 0 && (
-        <span
-          className="md-chip md-chip--error shrink-0"
-          style={{ minHeight: '1.25rem', padding: '0 0.4rem', fontSize: '0.7rem' }}
-        >
+        <span className="md-nav-item__badge" aria-label={`${badge} unread`}>
           {badge > 9 ? '9+' : badge}
         </span>
       )}
