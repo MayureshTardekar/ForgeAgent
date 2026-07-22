@@ -1,15 +1,5 @@
 import { botTemplates, type TemplateType } from '@/lib/templates';
 import { cn } from '@/lib/utils';
-import {
-  Calendar,
-  Headphones,
-  HelpCircle,
-  MessageSquare,
-  Sparkles,
-  Target,
-  TrendingUp,
-  UserPlus,
-} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 interface CreateBotDialogProps {
@@ -24,15 +14,15 @@ interface CreateBotDialogProps {
   }) => void;
 }
 
-const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
-  Headphones,
-  TrendingUp,
-  UserPlus,
-  HelpCircle,
-  Target,
-  MessageSquare,
-  Calendar,
-  Sparkles,
+const TEMPLATE_ICONS: Record<string, string> = {
+  Headphones: 'headset_mic',
+  TrendingUp: 'trending_up',
+  UserPlus: 'person_add',
+  HelpCircle: 'help',
+  Target: 'track_changes',
+  MessageSquare: 'chat',
+  Calendar: 'calendar_month',
+  Sparkles: 'auto_awesome',
 };
 
 const STEPS = ['Template', 'Details', 'Personality', 'Review'] as const;
@@ -107,7 +97,7 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
       setName(`My ${template.name}`);
       setWelcomeMessage(`Hello! I'm your ${template.name}. How can I help you today?`);
     }
-    setStepIndex(1);
+    // Stay on template step until Next — keeps dialog size stable
   };
 
   const handleCreate = () => {
@@ -130,8 +120,8 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
   };
 
   const canGoNext =
-    (currentStep === 'Template' && selectedTemplate) ||
-    (currentStep === 'Details' && name.trim()) ||
+    (currentStep === 'Template' && !!selectedTemplate) ||
+    (currentStep === 'Details' && name.trim().length > 0) ||
     currentStep === 'Personality' ||
     currentStep === 'Review';
 
@@ -150,12 +140,12 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
   };
 
   return (
-    <md-dialog ref={dialogRef as never} style={{ maxWidth: 'min(92vw, 44rem)' }}>
+    <md-dialog ref={dialogRef as never} className="create-agent-dialog">
       <div slot="headline" className="md-typescale-headline-small">
         {titles[currentStep]}
       </div>
 
-      <div slot="content" className="grid gap-4" style={{ minWidth: 'min(100%, 36rem)' }}>
+      <div slot="content" className="create-agent-dialog__body">
         <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
           {descriptions[currentStep]}
         </p>
@@ -195,150 +185,152 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
           <md-linear-progress value={progress / 100} aria-label="Create agent progress" />
         </div>
 
-        {currentStep === 'Template' && (
-          <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2">
-            {botTemplates.map((template) => {
-              const Icon = iconMap[template.icon];
-              const selected = selectedTemplate === template.id;
-              return (
-                <button
-                  key={template.id}
-                  type="button"
-                  onClick={() => handleTemplateSelect(template.id)}
-                  className={cn(
-                    'flex flex-col items-start gap-2 rounded-2xl p-4 text-left transition-colors',
-                  )}
-                  style={{
-                    background: selected
-                      ? 'var(--md-sys-color-secondary-container)'
-                      : 'var(--md-sys-color-surface-container-low)',
-                    color: selected
-                      ? 'var(--md-sys-color-on-secondary-container)'
-                      : 'var(--md-sys-color-on-surface)',
-                    boxShadow: selected
-                      ? 'inset 0 0 0 2px var(--md-sys-color-primary)'
-                      : 'inset 0 0 0 1px var(--md-sys-color-outline-variant)',
-                  }}
-                >
-                  <span
-                    className="grid h-10 w-10 place-items-center rounded-xl"
+        <div className="create-agent-dialog__step">
+          {currentStep === 'Template' && (
+            <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2">
+              {botTemplates.map((template) => {
+                const iconName = TEMPLATE_ICONS[template.icon] ?? 'smart_toy';
+                const selected = selectedTemplate === template.id;
+                return (
+                  <button
+                    key={template.id}
+                    type="button"
+                    onClick={() => handleTemplateSelect(template.id)}
+                    className={cn('flex flex-col items-start gap-2 rounded-2xl p-4 text-left transition-colors')}
                     style={{
-                      background: 'var(--md-sys-color-primary)',
-                      color: 'var(--md-sys-color-on-primary)',
+                      background: selected
+                        ? 'var(--md-sys-color-secondary-container)'
+                        : 'var(--md-sys-color-surface-container-low)',
+                      color: selected
+                        ? 'var(--md-sys-color-on-secondary-container)'
+                        : 'var(--md-sys-color-on-surface)',
+                      boxShadow: selected
+                        ? 'inset 0 0 0 2px var(--md-sys-color-primary)'
+                        : 'inset 0 0 0 1px var(--md-sys-color-outline-variant)',
                     }}
                   >
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="md-typescale-title-medium">{template.name}</span>
-                  <span className="md-typescale-body-small" style={{ opacity: 0.8 }}>
-                    {template.description}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {currentStep === 'Details' && (
-          <div className="grid gap-4">
-            <md-filled-text-field
-              label="Agent name"
-              value={name}
-              onInput={(event) => setName((event.target as HTMLInputElement).value)}
-            />
-            <md-filled-text-field
-              label="Welcome message"
-              type="textarea"
-              rows={3}
-              value={welcomeMessage}
-              onInput={(event) => setWelcomeMessage((event.target as HTMLInputElement).value)}
-            />
-          </div>
-        )}
-
-        {currentStep === 'Personality' && (
-          <div className="grid gap-5">
-            <div className="grid gap-2">
-              <p className="md-typescale-label-large m-0">Personality</p>
-              <div className="grid grid-cols-1 gap-2 min-[440px]:grid-cols-2">
-                {PERSONALITIES.map((item) => {
-                  const selected = personality === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setPersonality(item.id)}
-                      className="rounded-xl p-3 text-left"
+                    <span
+                      className="grid h-10 w-10 place-items-center rounded-xl"
                       style={{
-                        background: selected
-                          ? 'var(--md-sys-color-secondary-container)'
-                          : 'var(--md-sys-color-surface-container-low)',
-                        boxShadow: selected
-                          ? 'inset 0 0 0 2px var(--md-sys-color-primary)'
-                          : 'inset 0 0 0 1px var(--md-sys-color-outline-variant)',
+                        background: 'var(--md-sys-color-primary)',
+                        color: 'var(--md-sys-color-on-primary)',
                       }}
                     >
-                      <p className="md-typescale-title-small m-0">{item.label}</p>
-                      <p className="md-typescale-body-small m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                        {item.desc}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
+                      <md-icon className="md-icon--md">{iconName}</md-icon>
+                    </span>
+                    <span className="md-typescale-title-medium">{template.name}</span>
+                    <span className="md-typescale-body-small" style={{ opacity: 0.8 }}>
+                      {template.description}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-            <div className="grid gap-2">
-              <p className="md-typescale-label-large m-0">Theme color</p>
-              <div className="flex flex-wrap gap-2">
-                {THEME_COLORS.map((color) => (
-                  <button
-                    key={color.id}
-                    type="button"
-                    title={color.label}
-                    aria-label={color.label}
-                    onClick={() => setThemeColor(color.id)}
-                    className="h-9 w-9 rounded-full"
-                    style={{
-                      backgroundColor: color.id,
-                      boxShadow: themeColor === color.id
-                        ? '0 0 0 2px var(--md-sys-color-surface), 0 0 0 4px var(--md-sys-color-primary)'
-                        : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
+          )}
 
-        {currentStep === 'Review' && (
-          <div
-            className="grid gap-3 rounded-2xl p-4"
-            style={{ background: 'var(--md-sys-color-surface-container-low)' }}
-          >
-            <ReviewRow label="Template" value={botTemplates.find((t) => t.id === selectedTemplate)?.name ?? selectedTemplate ?? '—'} />
-            <ReviewRow label="Name" value={name} />
-            <ReviewRow label="Personality" value={personality} />
-            <div className="flex items-center justify-between gap-3">
-              <span className="md-typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Theme</span>
-              <span className="inline-flex items-center gap-2 md-typescale-body-medium">
-                <span className="h-4 w-4 rounded-full" style={{ backgroundColor: themeColor }} />
-                {THEME_COLORS.find((c) => c.id === themeColor)?.label}
-              </span>
+          {currentStep === 'Details' && (
+            <div className="grid gap-4 content-start">
+              <md-filled-text-field
+                label="Agent name"
+                value={name}
+                style={{ width: '100%' }}
+                onInput={(event) => setName((event.target as HTMLInputElement).value)}
+              />
+              <md-filled-text-field
+                label="Welcome message"
+                type="textarea"
+                rows={4}
+                value={welcomeMessage}
+                style={{ width: '100%' }}
+                onInput={(event) => setWelcomeMessage((event.target as HTMLInputElement).value)}
+              />
             </div>
-            <div>
-              <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                Welcome message
-              </p>
-              <p
-                className="md-typescale-body-large mt-2 rounded-xl p-3"
-                style={{ background: 'var(--md-sys-color-surface)' }}
-              >
-                {welcomeMessage || '(none)'}
-              </p>
+          )}
+
+          {currentStep === 'Personality' && (
+            <div className="grid gap-5 content-start">
+              <div className="grid gap-2">
+                <p className="md-typescale-label-large m-0">Personality</p>
+                <div className="grid grid-cols-1 gap-2 min-[440px]:grid-cols-2">
+                  {PERSONALITIES.map((item) => {
+                    const selected = personality === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setPersonality(item.id)}
+                        className="rounded-xl p-3 text-left"
+                        style={{
+                          background: selected
+                            ? 'var(--md-sys-color-secondary-container)'
+                            : 'var(--md-sys-color-surface-container-low)',
+                          boxShadow: selected
+                            ? 'inset 0 0 0 2px var(--md-sys-color-primary)'
+                            : 'inset 0 0 0 1px var(--md-sys-color-outline-variant)',
+                        }}
+                      >
+                        <p className="md-typescale-title-small m-0">{item.label}</p>
+                        <p className="md-typescale-body-small m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                          {item.desc}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="grid gap-2">
+                <p className="md-typescale-label-large m-0">Theme color</p>
+                <div className="flex flex-wrap gap-2">
+                  {THEME_COLORS.map((color) => (
+                    <button
+                      key={color.id}
+                      type="button"
+                      title={color.label}
+                      aria-label={color.label}
+                      onClick={() => setThemeColor(color.id)}
+                      className="h-9 w-9 rounded-full"
+                      style={{
+                        backgroundColor: color.id,
+                        boxShadow: themeColor === color.id
+                          ? '0 0 0 2px var(--md-sys-color-surface), 0 0 0 4px var(--md-sys-color-primary)'
+                          : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+
+          {currentStep === 'Review' && (
+            <div
+              className="grid gap-3 content-start rounded-2xl p-4"
+              style={{ background: 'var(--md-sys-color-surface-container-low)' }}
+            >
+              <ReviewRow label="Template" value={botTemplates.find((t) => t.id === selectedTemplate)?.name ?? selectedTemplate ?? '—'} />
+              <ReviewRow label="Name" value={name} />
+              <ReviewRow label="Personality" value={personality} />
+              <div className="flex items-center justify-between gap-3">
+                <span className="md-typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Theme</span>
+                <span className="inline-flex items-center gap-2 md-typescale-body-medium">
+                  <span className="h-4 w-4 rounded-full" style={{ backgroundColor: themeColor }} />
+                  {THEME_COLORS.find((c) => c.id === themeColor)?.label}
+                </span>
+              </div>
+              <div>
+                <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  Welcome message
+                </p>
+                <p
+                  className="md-typescale-body-large mt-2 rounded-xl p-3"
+                  style={{ background: 'var(--md-sys-color-surface)' }}
+                >
+                  {welcomeMessage || '(none)'}
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       <div slot="actions" className="flex flex-wrap gap-2">
@@ -356,12 +348,16 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
             <md-icon slot="icon">check</md-icon>
             Create agent
           </md-filled-button>
-        ) : currentStep !== 'Template' ? (
-          <md-filled-button type="button" onClick={() => setStepIndex((i) => i + 1)} disabled={!canGoNext || undefined}>
+        ) : (
+          <md-filled-button
+            type="button"
+            onClick={() => setStepIndex((i) => i + 1)}
+            disabled={!canGoNext || undefined}
+          >
             Next
             <md-icon slot="icon">arrow_forward</md-icon>
           </md-filled-button>
-        ) : null}
+        )}
       </div>
     </md-dialog>
   );

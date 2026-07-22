@@ -96,9 +96,6 @@ export function DashboardHeader() {
       const agentId = pathname.split('/')[3];
       return { label: 'Play', icon: 'play_arrow', path: `/dashboard/agents/${agentId}?step=play` };
     }
-    if (pathname.startsWith('/dashboard/inbox')) {
-      return null;
-    }
     return null;
   }, [pathname]);
 
@@ -120,47 +117,53 @@ export function DashboardHeader() {
 
   return (
     <header className="md-topbar">
-      <h1 className="md-topbar__title">{routeLabel}</h1>
-
-      <div className="md-topbar__search">
-        <md-icon className="md-topbar__search-icon">search</md-icon>
-        <input
-          ref={inputRef}
-          value={query}
-          aria-label="Search workspace"
-          placeholder="Search agents or pages"
-          onFocus={() => setShowResults(true)}
-          onBlur={() => window.setTimeout(() => setShowResults(false), 150)}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setShowResults(true);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && results[0]) selectResult(results[0].path);
-            if (event.key === 'Escape') setShowResults(false);
-          }}
-        />
-        <span className="md-topbar__kbd">⌘K</span>
-        {showResults && query.trim() && (
-          <div className="md-search-results">
-            {results.length ? results.map((item) => (
-              <button
-                key={item.path}
-                type="button"
-                onMouseDown={() => selectResult(item.path)}
-              >
-                <md-icon className="md-icon--sm" style={{ opacity: 0.7 }}>{item.icon}</md-icon>
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                <span className="opacity-60">{item.detail}</span>
-              </button>
-            )) : (
-              <p className="md-typescale-body-medium px-4 py-5 text-center opacity-70">No workspace results</p>
-            )}
-          </div>
-        )}
+      <div className="md-topbar__start">
+        <h1 className="md-topbar__title">{routeLabel}</h1>
       </div>
 
-      <div className="ml-auto flex items-center gap-1">
+      <div className="md-topbar__center">
+        <div className="md-topbar__search">
+          <span className="md-topbar__search-lead" aria-hidden="true">
+            <md-icon>search</md-icon>
+          </span>
+          <input
+            ref={inputRef}
+            value={query}
+            aria-label="Search workspace"
+            placeholder="Search agents or pages"
+            onFocus={() => setShowResults(true)}
+            onBlur={() => window.setTimeout(() => setShowResults(false), 150)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setShowResults(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && results[0]) selectResult(results[0].path);
+              if (event.key === 'Escape') setShowResults(false);
+            }}
+          />
+          <span className="md-topbar__kbd" aria-hidden="true">⌘K</span>
+          {showResults && query.trim() && (
+            <div className="md-search-results">
+              {results.length ? results.map((item) => (
+                <button
+                  key={item.path}
+                  type="button"
+                  onMouseDown={() => selectResult(item.path)}
+                >
+                  <md-icon>{item.icon}</md-icon>
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  <span className="opacity-60">{item.detail}</span>
+                </button>
+              )) : (
+                <p className="md-typescale-body-medium px-4 py-5 text-center opacity-70">No workspace results</p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="md-topbar__end">
         {contextAction && (
           <md-filled-tonal-button
             className="hidden md:inline-flex"
@@ -184,23 +187,16 @@ export function DashboardHeader() {
         <div className="md-popover-anchor" ref={accountRef}>
           <button
             type="button"
-            className="grid h-10 w-10 place-items-center rounded-full"
+            className="md-topbar__avatar"
             aria-label="Open account menu"
             aria-expanded={accountOpen}
             onClick={() => setAccountOpen((v) => !v)}
-            style={{
-              border: 0,
-              background: 'var(--md-sys-color-primary)',
-              color: 'var(--md-sys-color-on-primary)',
-              cursor: 'pointer',
-              font: '500 0.875rem/1 Roboto, system-ui, sans-serif',
-            }}
           >
             {user?.user_metadata?.avatar_url ? (
               <img
                 src={user.user_metadata.avatar_url as string}
                 alt=""
-                className="h-10 w-10 rounded-full object-cover"
+                className="md-topbar__avatar-img"
               />
             ) : (
               initial
