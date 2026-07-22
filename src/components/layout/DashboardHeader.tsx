@@ -15,7 +15,7 @@ const destinations = [
   { label: 'Settings', path: '/dashboard/settings', icon: 'settings' },
 ];
 
-export function DashboardHeader() {
+export function DashboardHeader({ mobile = false }: { mobile?: boolean }) {
   const { user, isAuthenticated } = useAuth();
   const { data: bots = [] } = useBots();
   const { resolvedTheme, setTheme } = useTheme();
@@ -88,7 +88,6 @@ export function DashboardHeader() {
     return [...pageResults, ...agentResults].slice(0, 7);
   }, [bots, query]);
 
-  // Single global create control is the FAB — header only shows context actions that are not create
   const contextAction = useMemo(() => {
     if (pathname.startsWith('/dashboard/agents/') && pathname !== '/dashboard/agents') {
       const agentId = pathname.split('/')[3];
@@ -114,7 +113,7 @@ export function DashboardHeader() {
   const initial = isAuthenticated ? (user?.email?.[0]?.toUpperCase() ?? 'U') : 'G';
 
   return (
-    <header className="md-topbar">
+    <header className={mobile ? 'md-topbar md-topbar--mobile' : 'md-topbar'}>
       <div className="md-topbar__start">
         <h1 className="md-topbar__title">{routeLabel}</h1>
       </div>
@@ -128,7 +127,7 @@ export function DashboardHeader() {
             ref={inputRef}
             value={query}
             aria-label="Search workspace"
-            placeholder="Search agents or pages"
+            placeholder={mobile ? 'Search' : 'Search agents or pages'}
             onFocus={() => setShowResults(true)}
             onBlur={() => window.setTimeout(() => setShowResults(false), 150)}
             onChange={(event) => {
@@ -140,7 +139,7 @@ export function DashboardHeader() {
               if (event.key === 'Escape') setShowResults(false);
             }}
           />
-          <span className="md-topbar__kbd" aria-hidden="true">⌘K</span>
+          {!mobile && <span className="md-topbar__kbd" aria-hidden="true">⌘K</span>}
           {showResults && query.trim() && (
             <div className="md-search-results">
               {results.length ? results.map((item) => (
@@ -162,9 +161,8 @@ export function DashboardHeader() {
       </div>
 
       <div className="md-topbar__end">
-        {contextAction && (
+        {contextAction && !mobile && (
           <md-filled-tonal-button
-            className="hidden md:inline-flex"
             type="button"
             onClick={() => navigate(contextAction.path)}
           >
@@ -180,7 +178,7 @@ export function DashboardHeader() {
           <md-icon>{resolvedTheme === 'dark' ? 'light_mode' : 'dark_mode'}</md-icon>
         </md-icon-button>
 
-        <NotificationsDropdown />
+        {!mobile && <NotificationsDropdown />}
 
         <div className="md-popover-anchor" ref={accountRef}>
           <button
@@ -212,6 +210,21 @@ export function DashboardHeader() {
                   {user?.email ?? 'Guest'}
                 </span>
               </div>
+              {mobile && (
+                <button
+                  type="button"
+                  className="md-popover__item"
+                  onClick={() => {
+                    setAccountOpen(false);
+                    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
+                  }}
+                >
+                  <md-icon>{resolvedTheme === 'dark' ? 'light_mode' : 'dark_mode'}</md-icon>
+                  <span className="md-typescale-body-medium">
+                    {resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 className="md-popover__item"

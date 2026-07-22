@@ -97,9 +97,9 @@ describe('Material Web foundations', () => {
     const layout = read('src/components/layout/DashboardLayout.tsx');
     expect(layout).toContain('md-app');
     expect(layout).toContain('md-shell');
-    // Permanent nav + collapse only — no hamburger menu
+    // No hamburger menu; mobile uses bottom nav
     expect(layout).not.toContain('Open navigation');
-    expect(layout).not.toContain('AnimatePresence');
+    expect(layout).toContain('md-bottom-nav');
     // Single global create control: FAB
     expect(layout).toContain('md-fab');
     expect(layout).toContain('New agent');

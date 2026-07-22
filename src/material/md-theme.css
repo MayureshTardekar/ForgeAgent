@@ -203,12 +203,18 @@ html.dark .md-auth {
 
 .md-shell__main {
   min-height: 100dvh;
-  /* Always offset for permanent nav (rail or expanded) */
+  min-width: 0;
   transition: margin-left 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* Desktop / tablet side nav offsets */
 .md-shell__main--expanded { margin-left: 16.5rem; }
 .md-shell__main--rail { margin-left: 4.5rem; }
+.md-shell__main--mobile {
+  margin-left: 0;
+  /* room for bottom nav + FAB */
+  padding-bottom: 5.5rem;
+}
 
 @media (min-width: 1280px) {
   .md-shell__main--expanded { margin-left: 18rem; }
@@ -219,10 +225,18 @@ html.dark .md-auth {
   width: 100%;
   max-width: 80rem;
   margin-inline: auto;
-  padding: 1.25rem 1.25rem 3.5rem;
+  padding: 1rem 1rem 2.5rem;
+  min-width: 0;
+  overflow-x: clip;
 }
 
 @media (min-width: 640px) {
+  .md-content {
+    padding: 1.25rem 1.25rem 3rem;
+  }
+}
+
+@media (min-width: 1024px) {
   .md-content {
     padding: 1.5rem 1.5rem 3.5rem;
   }
@@ -386,21 +400,50 @@ html.dark .md-auth {
   justify-items: center;
 }
 
-/* Top app bar — 3 equal visual zones for symmetry */
+/* Top app bar — 3 zones on tablet/desktop; compact on mobile */
 .md-topbar {
   position: sticky;
   top: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(12rem, 28rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 28rem) minmax(0, 1fr);
   align-items: center;
-  column-gap: 0.75rem;
-  min-height: 4rem;
-  padding: 0 1rem;
+  column-gap: 0.5rem;
+  min-height: 3.5rem;
+  padding: 0 0.75rem;
   background: color-mix(in srgb, var(--md-sys-color-surface) 88%, transparent);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+@media (min-width: 768px) {
+  .md-topbar {
+    min-height: 4rem;
+    padding: 0 1rem;
+    column-gap: 0.75rem;
+  }
+}
+
+/* Mobile: title | search | avatar — no forced wide center column */
+.md-topbar--mobile {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.md-topbar--mobile .md-topbar__title {
+  max-width: 5.5rem;
+  font-size: 1rem;
+}
+
+.md-topbar--mobile .md-topbar__search {
+  min-height: 2.5rem;
+  padding-inline: 0.6rem;
+}
+
+.md-topbar--mobile .md-topbar__search input {
+  min-height: 2.5rem;
+  font-size: 0.875rem;
 }
 
 .md-topbar__start {
@@ -1063,17 +1106,213 @@ md-dialog.create-agent-dialog [slot='content'] {
   bottom: 1rem;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .md-fab-slot {
     right: 1.5rem;
     bottom: 1.5rem;
   }
 }
 
+/* Sit above bottom navigation on phones */
+.md-fab-slot--mobile {
+  right: 1rem;
+  bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+  z-index: 45;
+}
+
 .md-fab-slot md-fab {
   --md-fab-container-color: var(--md-sys-color-primary-container);
   --md-fab-icon-color: var(--md-sys-color-on-primary-container);
   --md-fab-label-text-color: var(--md-sys-color-on-primary-container);
+}
+
+/* ─── Mobile bottom navigation ─── */
+.md-bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  min-height: calc(3.75rem + env(safe-area-inset-bottom, 0px));
+  padding: 0.25rem 0.15rem calc(0.25rem + env(safe-area-inset-bottom, 0px));
+  background: var(--md-sys-color-surface-container);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: 0 -1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.md-bottom-nav__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.35rem 0.15rem;
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  text-decoration: none;
+  font: 500 0.625rem/1.2 Roboto, system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.md-bottom-nav__item.is-active {
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.md-bottom-nav__item.is-active .md-bottom-nav__icon-wrap {
+  background: var(--md-sys-color-secondary-container);
+}
+
+.md-bottom-nav__icon-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 2rem;
+  border-radius: 999px;
+}
+
+.md-bottom-nav__icon-wrap md-icon {
+  font-size: 22px !important;
+  width: 22px !important;
+  height: 22px !important;
+}
+
+.md-bottom-nav__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-inline: 0.1rem;
+}
+
+.md-bottom-nav__badge {
+  position: absolute;
+  top: 0;
+  right: 0.55rem;
+  display: grid;
+  place-items: center;
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.2rem;
+  border-radius: 999px;
+  background: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error);
+  font: 600 0.5625rem/1 Roboto, system-ui, sans-serif;
+}
+
+/* Side nav only from tablet up — mobile uses bottom nav */
+@media (max-width: 767px) {
+  .md-nav--standard {
+    display: none;
+  }
+
+  .md-shell__main--rail,
+  .md-shell__main--expanded {
+    margin-left: 0;
+  }
+}
+
+/* Prevent horizontal page scroll from wide children */
+.md-app,
+.md-shell,
+.md-shell__main {
+  max-width: 100vw;
+  overflow-x: clip;
+}
+
+/* Agent studio step rail */
+.md-studio-steps {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  border-radius: 1rem;
+  padding: 0.25rem;
+  background: var(--md-sys-color-surface-container);
+  max-width: 100%;
+}
+
+.md-studio-steps::-webkit-scrollbar { display: none; }
+
+.md-studio-steps__item {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 4.25rem;
+  padding: 0.55rem 0.4rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  cursor: pointer;
+}
+
+.md-studio-steps__item.is-active {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.md-studio-steps__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.md-studio-steps__n {
+  font: 500 0.6875rem/1 Roboto, system-ui, sans-serif;
+  opacity: 0.85;
+}
+
+.md-studio-steps__label {
+  font: 500 0.75rem/1.2 Roboto, system-ui, sans-serif;
+}
+
+@media (min-width: 640px) {
+  .md-studio-steps__item {
+    min-width: 5.5rem;
+    padding: 0.65rem 0.5rem;
+  }
+  .md-studio-steps__label {
+    font-size: 0.875rem;
+  }
+}
+
+.md-page-header {
+  gap: 0.75rem;
+}
+
+@media (max-width: 639px) {
+  .md-page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .md-page-header__actions {
+    width: 100%;
+  }
+
+  .md-page-header__actions md-filled-button,
+  .md-page-header__actions md-outlined-button,
+  .md-page-header__actions md-filled-tonal-button {
+    width: 100%;
+  }
+
+  /* Agent studio step rail scrolls horizontally without blowing layout */
+  .md-shell--mobile nav[aria-label='Studio steps'] {
+    max-width: 100%;
+  }
 }
 
 /* Dialog content width */

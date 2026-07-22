@@ -18,6 +18,7 @@ import {
 import { useDeleteDocument, useDocuments, useScrapeUrl, useUploadDocument } from '@/hooks/useDocuments';
 import { supabase } from '@/integrations/supabase/client';
 import { exportConversationToJson, exportConversationToTxt } from '@/lib/export-utils';
+import { cn } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import { useMemo, useState } from 'react';
@@ -130,8 +131,7 @@ export default function AgentStudio() {
 
       {/* Deploy step rail — the product spine */}
       <nav
-        className="flex gap-1 overflow-x-auto rounded-2xl p-1"
-        style={{ background: 'var(--md-sys-color-surface-container)' }}
+        className="md-studio-steps"
         aria-label="Studio steps"
       >
         {STEPS.map((s, index) => {
@@ -141,21 +141,14 @@ export default function AgentStudio() {
               key={s.id}
               type="button"
               onClick={() => setStep(s.id)}
-              className="flex min-w-[6.5rem] flex-1 flex-col items-center gap-1 rounded-xl px-2 py-2.5 transition-colors"
-              style={{
-                border: 0,
-                cursor: 'pointer',
-                font: 'inherit',
-                background: active ? 'var(--md-sys-color-primary)' : 'transparent',
-                color: active ? 'var(--md-sys-color-on-primary)' : 'var(--md-sys-color-on-surface)',
-              }}
+              className={cn('md-studio-steps__item', active && 'is-active')}
               aria-current={active ? 'step' : undefined}
             >
-              <span className="flex items-center gap-1">
-                <span className="md-typescale-label-small opacity-80">{index + 1}</span>
-                <md-icon style={{ fontSize: '1.15rem' }}>{s.icon}</md-icon>
+              <span className="md-studio-steps__meta">
+                <span className="md-studio-steps__n">{index + 1}</span>
+                <md-icon className="md-icon--sm">{s.icon}</md-icon>
               </span>
-              <span className="md-typescale-label-large">{s.label}</span>
+              <span className="md-studio-steps__label">{s.label}</span>
             </button>
           );
         })}
