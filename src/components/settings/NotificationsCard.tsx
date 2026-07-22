@@ -1,10 +1,5 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
-import { Switch } from '@/components/ui/switch';
 import { supabase } from '@/integrations/supabase/client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface NotificationPrefs {
@@ -18,6 +13,28 @@ const DEFAULT_PREFS: NotificationPrefs = {
   handoff_alerts: true,
   weekly_digest: false,
 };
+
+const PREF_ROWS: Array<{
+  key: keyof NotificationPrefs;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: 'email_notifications',
+    label: 'Email notifications',
+    description: 'Receive emails about important updates',
+  },
+  {
+    key: 'handoff_alerts',
+    label: 'Handoff alerts',
+    description: 'Get notified when a visitor requests human support',
+  },
+  {
+    key: 'weekly_digest',
+    label: 'Weekly digest',
+    description: 'Receive a weekly summary of agent activity and analytics',
+  },
+];
 
 function useNotificationPrefs() {
   return useQuery<NotificationPrefs>({
@@ -33,7 +50,7 @@ function useNotificationPrefs() {
         .single();
 
       if (error) throw error;
-      return { ...DEFAULT_PREFS, ...((data as any)?.notification_prefs ?? {}) };
+      return { ...DEFAULT_PREFS, ...((data as { notification_prefs?: Partial<NotificationPrefs> } | null)?.notification_prefs ?? {}) };
     },
   });
 }
@@ -47,7 +64,7 @@ function useUpdateNotificationPrefs() {
 
       const { error } = await supabase
         .from('profiles')
-        .update({ notification_prefs: prefs } as any)
+        .update({ notification_prefs: prefs } as never)
         .eq('id', user.id);
 
       if (error) throw error;
@@ -70,65 +87,47 @@ export function NotificationsCard() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Bell className="h-5 w-5" />
-          Notifications
-        </CardTitle>
-        <CardDescription>
-          Configure how you want to be notified
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <section className="md-card">
+      <div className="md-card__header">
+        <div>
+          <h2 className="md-typescale-title-medium m-0">Notifications</h2>
+          <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            Configure how you want to be notified
+          </p>
+        </div>
+      </div>
+      <div className="md-card__body">
         {isLoading ? (
-          <div className="text-sm text-muted-foreground">Loading...</div>
+          <div className="grid place-items-center py-8">
+            <md-circular-progress indeterminate />
+          </div>
         ) : (
-          <>
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <Label>Email Notifications</Label>
-                <p className="text-sm text-muted-foreground">
-                  Receive emails about important updates
-                </p>
-              </div>
-              <Switch
-                checked={prefs.email_notifications}
-                onCheckedChange={() => toggle('email_notifications')}
-                disabled={updatePrefs.isPending}
-              />
-            </div>
-            <Separator />
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <Label>Handoff Alerts</Label>
-                <p className="text-sm text-muted-foreground">
-                  Get notified when a user requests human support
-                </p>
-              </div>
-              <Switch
-                checked={prefs.handoff_alerts}
-                onCheckedChange={() => toggle('handoff_alerts')}
-                disabled={updatePrefs.isPending}
-              />
-            </div>
-            <Separator />
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <Label>Weekly Digest</Label>
-                <p className="text-sm text-muted-foreground">
-                  Receive a weekly summary of agent activity and analytics
-                </p>
-              </div>
-              <Switch
-                checked={prefs.weekly_digest}
-                onCheckedChange={() => toggle('weekly_digest')}
-                disabled={updatePrefs.isPending}
-              />
-            </div>
-          </>
+          <div className="md-stack">
+            {PREF_ROWS.map((row) => (
+              <label
+                key={row.key}
+                className="flex cursor-pointer items-center justify-between gap-4"
+              >
+                <div className="min-w-0">
+                  <div className="md-typescale-body-large">{row.label}</div>
+                  <p
+                    className="md-typescale-body-medium m-0 mt-0.5"
+                    style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                  >
+                    {row.description}
+                  </p>
+                </div>
+                <md-switch
+                  selected={!!prefs[row.key]}
+                  disabled={updatePrefs.isPending || undefined}
+                  aria-label={row.label}
+                  onChange={() => toggle(row.key)}
+                />
+              </label>
+            ))}
+          </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

@@ -1,4 +1,3 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { Database } from '@/integrations/supabase/types';
 
 type Bot = Database['public']['Tables']['bots']['Row'] & {
@@ -10,63 +9,83 @@ interface BotPreviewConfigProps {
 }
 
 export function BotPreviewConfig({ bot }: BotPreviewConfigProps) {
+  const responseStyle = (bot.bot_configs as { response_style?: string | null } | null)?.response_style;
+  const businessContext = (bot.bot_configs as { business_context?: string | null } | null)?.business_context;
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{bot.name}</CardTitle>
-        <CardDescription>
-          Template: {bot.template_type} • Status: {bot.is_active ? 'Active' : 'Inactive'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <section className="md-card">
+      <div className="md-card__header">
         <div>
-          <h3 className="font-semibold mb-2">Configuration</h3>
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-muted-foreground">Welcome Message:</dt>
-              <dd className="font-medium text-right max-w-[200px] truncate">
-                {bot.bot_configs?.welcome_message || 'Default'}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted-foreground">Personality:</dt>
-              <dd className="font-medium capitalize">{bot.bot_configs?.personality || 'Professional'}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted-foreground">Response Style:</dt>
-              <dd className="font-medium capitalize">
-                {(bot.bot_configs as any)?.response_style || 'Balanced'}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted-foreground">Primary Color:</dt>
-              <dd className="flex items-center gap-2">
-                <div
-                  className="w-4 h-4 rounded border"
-                  style={{ backgroundColor: bot.bot_configs?.primary_color || '#dfff68' }}
-                />
-                <span className="font-mono text-xs">{bot.bot_configs?.primary_color || '#dfff68'}</span>
-              </dd>
-            </div>
-          </dl>
+          <h2 className="md-typescale-title-medium m-0">{bot.name}</h2>
+          <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            Template: {bot.template_type.replace(/_/g, ' ')} · {bot.is_active ? 'Active' : 'Inactive'}
+          </p>
+        </div>
+      </div>
+      <div className="md-card__body md-stack">
+        <div className="md-stack" style={{ gap: '0.65rem' }}>
+          <div className="flex justify-between gap-3">
+            <span className="md-typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              Welcome message
+            </span>
+            <span className="md-typescale-body-medium max-w-[12rem] truncate text-right">
+              {bot.bot_configs?.welcome_message || 'Default'}
+            </span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="md-typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              Personality
+            </span>
+            <span className="md-typescale-body-medium capitalize">
+              {bot.bot_configs?.personality || 'Professional'}
+            </span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="md-typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              Response style
+            </span>
+            <span className="md-typescale-body-medium capitalize">
+              {responseStyle || 'Balanced'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="md-typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              Primary color
+            </span>
+            <span className="flex items-center gap-2">
+              <span
+                className="h-4 w-4 rounded"
+                style={{
+                  backgroundColor: bot.bot_configs?.primary_color || '#c53628',
+                  boxShadow: 'inset 0 0 0 1px var(--md-sys-color-outline-variant)',
+                }}
+              />
+              <span className="md-typescale-label-medium font-mono">
+                {bot.bot_configs?.primary_color || '#c53628'}
+              </span>
+            </span>
+          </div>
         </div>
 
-        {(bot.bot_configs as any)?.business_context && (
-          <div className="pt-4 border-t">
-            <h3 className="font-semibold mb-2">Business Context</h3>
-            <p className="text-sm text-muted-foreground line-clamp-5">
-              {(bot.bot_configs as any).business_context}
+        {businessContext && (
+          <div
+            className="pt-3"
+            style={{ borderTop: '1px solid var(--md-sys-color-outline-variant)' }}
+          >
+            <p className="md-typescale-title-small m-0 mb-1">Business context</p>
+            <p
+              className="md-typescale-body-medium m-0 line-clamp-5"
+              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+            >
+              {businessContext}
             </p>
           </div>
         )}
 
-        <div className="pt-4 border-t">
-          <p className="text-sm text-muted-foreground">
-            The chat widget will appear in the bottom-right corner of the preview area.
-            Try sending messages to test the conversation flow.
-          </p>
-        </div>
-      </CardContent>
-    </Card>
+        <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+          The chat widget appears in the preview canvas. Send messages to test the conversation flow.
+        </p>
+      </div>
+    </section>
   );
 }

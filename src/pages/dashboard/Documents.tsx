@@ -1,48 +1,117 @@
-import { ArrowRight, Bot, FileText, FolderOpen } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { ForgeStatus, Panel } from '@/components/forge/ProductSystem';
+import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useBots, type Bot as BotType } from '@/hooks/useBots';
 import { useDocuments } from '@/hooks/useDocuments';
 
 export default function Documents() {
+  const navigate = useNavigate();
   const { data: bots = [], isLoading } = useBots();
 
-  if (isLoading) return <div className="space-y-4"><Skeleton className="h-20 w-full" /><Skeleton className="h-64 w-full" /></div>;
+  if (isLoading) {
+    return (
+      <div className="grid min-h-[40vh] place-items-center">
+        <md-circular-progress indeterminate aria-label="Loading knowledge" />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <PageHeader eyebrow="Knowledge" title="What is indexed and what is broken?" description="Monitor source health by agent, then fix failed or missing knowledge without leaving context." />
+    <div className="md-stack-lg pb-20">
+      <PageHeader
+        eyebrow="Knowledge"
+        title="What is indexed?"
+        description="Monitor source health by agent, then fix failed or missing knowledge."
+        actions={
+          bots[0] ? (
+            <md-filled-button href={`/dashboard/bots/${bots[0].id}/docs`}>
+              <md-icon slot="icon">upload_file</md-icon>
+              Add sources
+            </md-filled-button>
+          ) : (
+            <md-filled-button href="/dashboard/bots?create=1">
+              <md-icon slot="icon">add</md-icon>
+              Create agent
+            </md-filled-button>
+          )
+        }
+      />
 
       {!bots.length ? (
-        <Panel title="No knowledge sources yet" description="Create an agent before adding documents or public URLs.">
-          <Button asChild><Link to="/dashboard/bots?create=1"><Bot className="mr-2 h-4 w-4" />Create agent</Link></Button>
-        </Panel>
+        <section className="md-card">
+          <div className="md-card__body grid place-items-center gap-3 py-12 text-center">
+            <span className="md-metric__icon"><md-icon>menu_book</md-icon></span>
+            <h2 className="md-typescale-title-large m-0">No knowledge sources yet</h2>
+            <p className="md-typescale-body-large m-0 max-w-md" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              Create an agent before adding documents or public URLs.
+            </p>
+            <md-filled-button href="/dashboard/bots?create=1">
+              <md-icon slot="icon">add</md-icon>
+              Create agent
+            </md-filled-button>
+          </div>
+        </section>
       ) : (
-        <div className="grid gap-3">
-          {bots.map((bot: BotType) => <AgentKnowledgeRow key={bot.id} botId={bot.id} botName={bot.name} />)}
-        </div>
+        <section className="md-card">
+          <div className="md-list">
+            {bots.map((bot: BotType) => (
+              <AgentKnowledgeRow
+                key={bot.id}
+                botId={bot.id}
+                botName={bot.name}
+                onManage={() => navigate(`/dashboard/bots/${bot.id}/docs`)}
+              />
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );
 }
 
-function AgentKnowledgeRow({ botId, botName }: { botId: string; botName: string }) {
+function AgentKnowledgeRow({
+  botId,
+  botName,
+  onManage,
+}: {
+  botId: string;
+  botName: string;
+  onManage: () => void;
+}) {
   const { data: documents = [], isLoading } = useDocuments(botId);
   const failed = documents.filter((document) => document.status === 'failed').length;
   const processing = documents.filter((document) => document.status === 'processing' || document.status === 'pending').length;
   const ready = documents.filter((document) => document.status === 'ready').length;
-  const tone = failed ? 'danger' : processing ? 'info' : documents.length ? 'success' : 'warning';
-  const label = failed ? `${failed} failed` : processing ? `${processing} processing` : documents.length ? 'Indexed' : 'No sources';
+  const chipClass = failed
+    ? 'md-chip md-chip--error'
+    : processing
+      ? 'md-chip md-chip--warning'
+      : documents.length
+        ? 'md-chip md-chip--success'
+        : 'md-chip';
+  const label = failed
+    ? `${failed} failed`
+    : processing
+      ? `${processing} processing`
+      : documents.length
+        ? 'Indexed'
+        : 'No sources';
 
   return (
-    <article className="fa-panel grid min-h-[84px] items-center gap-3 p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
-      <span className="grid h-9 w-9 place-items-center rounded-md bg-muted text-muted-foreground"><FileText className="h-4 w-4" /></span>
-      <div className="min-w-0"><h2 className="truncate text-sm font-semibold">{botName}</h2><p className="mt-0.5 text-xs text-muted-foreground">{isLoading ? 'Checking index…' : `${ready} ready · ${processing} processing · ${failed} failed`}</p></div>
-      <ForgeStatus tone={tone}>{label}</ForgeStatus>
-      <Button asChild variant="ghost" size="sm"><Link to={`/dashboard/bots/${botId}/docs`}>Manage<ArrowRight className="ml-1.5 h-3.5 w-3.5" /></Link></Button>
-    </article>
+    <div className="md-list-item">
+      <span className="md-list-item__icon"><md-icon>description</md-icon></span>
+      <div className="min-w-0">
+        <p className="md-list-item__title truncate">{botName}</p>
+        <p className="md-list-item__support">
+          {isLoading ? 'Checking index…' : `${ready} ready · ${processing} processing · ${failed} failed`}
+        </p>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className={chipClass}>{label}</span>
+        <md-text-button type="button" onClick={onManage}>
+          Manage
+          <md-icon slot="icon">arrow_forward</md-icon>
+        </md-text-button>
+      </div>
+    </div>
   );
 }

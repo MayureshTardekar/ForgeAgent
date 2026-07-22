@@ -1,20 +1,6 @@
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { supabase } from '@/integrations/supabase/client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ExternalLink, Eye, EyeOff, Key, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 // ─── Provider Catalogue ───────────────────────────────────────
@@ -61,7 +47,7 @@ type ProviderId = (typeof PROVIDERS)[number]['id'];
 interface StoredKey {
   id: string;
   provider: string;
-  key_hint: string; // e.g. "sk-...Ab3x"
+  key_hint: string;
 }
 
 function useApiKeys() {
@@ -88,7 +74,6 @@ function useSaveKey() {
 
       const keyHint = `${rawKey.slice(0, 6)}...${rawKey.slice(-4)}`;
 
-      // Upsert: one key per provider per user
       const { error } = await supabase.from('user_api_keys').upsert(
         {
           user_id: user.id,
@@ -132,9 +117,28 @@ function AddKeyDialog({
   provider: (typeof PROVIDERS)[number];
   onClose: () => void;
 }) {
+  const dialogRef = useRef<HTMLElement & { open: boolean }>(null);
   const [rawKey, setRawKey] = useState('');
   const [visible, setVisible] = useState(false);
   const saveKey = useSaveKey();
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    el.open = true;
+  }, []);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    const handleClose = () => onClose();
+    el.addEventListener('close', handleClose);
+    el.addEventListener('cancel', handleClose);
+    return () => {
+      el.removeEventListener('close', handleClose);
+      el.removeEventListener('cancel', handleClose);
+    };
+  }, [onClose]);
 
   const handleSave = () => {
     if (!rawKey.trim()) return;
@@ -145,58 +149,53 @@ function AddKeyDialog({
   };
 
   return (
-    <Dialog open onOpenChange={() => onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add {provider.label} Key</DialogTitle>
-          <DialogDescription>
-            Your key is stored encrypted and only used within Edge Functions.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3 py-2">
-          <Label htmlFor="api-key">API Key</Label>
-          <div className="flex gap-2">
-            <Input
-              id="api-key"
-              type={visible ? 'text' : 'password'}
-              placeholder={provider.keyPlaceholder}
-              value={rawKey}
-              onChange={(e) => setRawKey(e.target.value)}
-              className="font-mono"
-              autoComplete="off"
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setVisible((v) => !v)}
-            >
-              {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </Button>
-          </div>
-          <a
-            href={provider.docsUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-1 text-xs font-medium text-foreground underline-offset-4 hover:underline"
+    <md-dialog ref={dialogRef as never} style={{ maxWidth: 'min(92vw, 28rem)' }}>
+      <div slot="headline" className="md-typescale-headline-small">
+        Add {provider.label} key
+      </div>
+      <div slot="content" className="md-stack" style={{ minWidth: 'min(100%, 24rem)' }}>
+        <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+          Your key is stored encrypted and only used within Edge Functions.
+        </p>
+        <div className="flex items-end gap-2">
+          <md-filled-text-field
+            label="API key"
+            type={visible ? 'text' : 'password'}
+            placeholder={provider.keyPlaceholder}
+            value={rawKey}
+            autocomplete="off"
+            style={{ flex: 1, width: '100%' }}
+            onInput={(event) => setRawKey((event.target as HTMLInputElement).value)}
+          />
+          <md-icon-button
+            type="button"
+            aria-label={visible ? 'Hide key' : 'Show key'}
+            onClick={() => setVisible((v) => !v)}
           >
-            Get your {provider.label} key
-            <ExternalLink className="h-3 w-3" />
-          </a>
+            <md-icon>{visible ? 'visibility_off' : 'visibility'}</md-icon>
+          </md-icon-button>
         </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSave}
-            disabled={!rawKey.trim() || saveKey.isPending}
-          >
-            {saveKey.isPending ? 'Saving...' : 'Save Key'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <a
+          href={provider.docsUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="md-typescale-label-large"
+          style={{ color: 'var(--md-sys-color-primary)' }}
+        >
+          Get your {provider.label} key ↗
+        </a>
+      </div>
+      <div slot="actions">
+        <md-text-button type="button" onClick={onClose}>Cancel</md-text-button>
+        <md-filled-button
+          type="button"
+          disabled={!rawKey.trim() || saveKey.isPending || undefined}
+          onClick={handleSave}
+        >
+          {saveKey.isPending ? 'Saving…' : 'Save key'}
+        </md-filled-button>
+      </div>
+    </md-dialog>
   );
 }
 
@@ -215,95 +214,94 @@ export function ApiKeyManagement() {
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Key className="h-4 w-4 text-foreground" />
-            API Keys
-          </CardTitle>
-          <CardDescription>
-            Add your own provider keys to unlock paid models (OpenAI, Claude) or increase rate
-            limits.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
+      <section className="md-card">
+        <div className="md-card__header">
+          <div>
+            <h2 className="md-typescale-title-medium m-0">API keys</h2>
+            <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              Add your own provider keys to unlock paid models or increase rate limits.
+            </p>
+          </div>
+        </div>
+        <div className="md-card__body">
           {isLoading ? (
-            <div className="text-sm text-muted-foreground">Loading...</div>
+            <div className="grid place-items-center py-8">
+              <md-circular-progress indeterminate />
+            </div>
           ) : (
-            PROVIDERS.map((provider) => {
-              const stored = storedByProvider[provider.id];
-
-              return (
-                <div
-                  key={provider.id}
-                  className="flex flex-col items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-4 transition-colors hover:bg-muted/45 min-[520px]:flex-row min-[520px]:items-center min-[520px]:justify-between"
-                >
-                  {/* Left info */}
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-sm">{provider.label}</span>
-                      <Badge
-                        variant={provider.tier === 'Free' ? 'default' : 'secondary'}
-                        className="text-[10px] h-4 px-1"
-                      >
-                        {provider.tier}
-                      </Badge>
+            <div className="md-list">
+              {PROVIDERS.map((provider) => {
+                const stored = storedByProvider[provider.id];
+                return (
+                  <div key={provider.id} className="md-list-item" style={{ cursor: 'default' }}>
+                    <div className="md-list-item__icon" aria-hidden>
+                      <md-icon>key</md-icon>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="md-list-item__title">{provider.label}</span>
+                        <span className={`md-chip ${provider.tier === 'Free' ? 'md-chip--success' : ''}`}>
+                          {provider.tier}
+                        </span>
+                        {stored && (
+                          <span className="md-chip md-chip--success">Connected</span>
+                        )}
+                      </div>
+                      <p className="md-list-item__support m-0">{provider.description}</p>
                       {stored && (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-green-500 shrink-0" />
+                        <p
+                          className="md-typescale-label-medium m-0 mt-1 font-mono"
+                          style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                        >
+                          {stored.key_hint}
+                        </p>
                       )}
                     </div>
-                    <p className="text-xs text-muted-foreground">{provider.description}</p>
-                    {stored && (
-                      <p className="text-xs font-mono text-muted-foreground/70 mt-1">
-                        {stored.key_hint}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Right actions */}
-                  <div className="flex shrink-0 items-center gap-2 min-[520px]:ml-4">
-                    {stored ? (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
+                    <div className="flex shrink-0 items-center gap-1">
+                      {stored ? (
+                        <>
+                          <md-outlined-button
+                            type="button"
+                            onClick={() => setAddingFor(provider.id as ProviderId)}
+                          >
+                            Update
+                          </md-outlined-button>
+                          <md-icon-button
+                            type="button"
+                            aria-label={`Remove ${provider.label} key`}
+                            disabled={deleteKey.isPending || undefined}
+                            onClick={() => deleteKey.mutate(stored.id)}
+                          >
+                            <md-icon>delete</md-icon>
+                          </md-icon-button>
+                        </>
+                      ) : (
+                        <md-filled-tonal-button
+                          type="button"
                           onClick={() => setAddingFor(provider.id as ProviderId)}
                         >
-                          Update
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                          disabled={deleteKey.isPending}
-                          onClick={() => deleteKey.mutate(stored.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setAddingFor(provider.id as ProviderId)}
-                      >
-                        <Plus className="h-3.5 w-3.5 mr-1" />
-                        Add Key
-                      </Button>
-                    )}
+                          <md-icon slot="icon">add</md-icon>
+                          Add key
+                        </md-filled-tonal-button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
           )}
-
-          {/* Security note */}
-          <p className="text-[11px] text-muted-foreground pt-2 border-t">
-            🔒 Keys are encrypted at rest and only decrypted inside Edge Functions. They are
-            never exposed to the browser.
+          <p
+            className="md-typescale-body-small m-0 mt-4 pt-3"
+            style={{
+              color: 'var(--md-sys-color-on-surface-variant)',
+              borderTop: '1px solid var(--md-sys-color-outline-variant)',
+            }}
+          >
+            Keys are encrypted at rest and only decrypted inside Edge Functions. They are never
+            exposed to the browser.
           </p>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       {activeDialog && (
         <AddKeyDialog

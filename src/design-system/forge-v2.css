@@ -3,13 +3,14 @@
   --fa-surface: #fbfaf7;
   --fa-surface-strong: #ffffff;
   --fa-ink: #111217;
-  --fa-muted: #66676d;
-  --fa-faint: #8b8c92;
+  --fa-ink-soft: #2a2b31;
+  --fa-muted: #4f5056;
+  --fa-faint: #6a6b71;
   --fa-line: #cfcdc7;
   --fa-line-soft: rgba(17, 18, 23, 0.1);
-  --fa-red: #f04432;
-  --fa-red-strong: #d92e1d;
-  --fa-blue: #315dff;
+  --fa-red: #c53628;
+  --fa-red-strong: #a82d21;
+  --fa-blue: #274dd6;
   --fa-blue-soft: #dce4ff;
   --fa-charcoal: #0d0e12;
   --fa-dark-surface: #15171d;
@@ -30,6 +31,21 @@
   --fa-aurora-scale-a: 1;
   --fa-aurora-scale-b: 1;
   --fa-beam-angle: 112deg;
+  /*
+    Type scale — body first, then headings.
+    Size carries readability; weight only ranks hierarchy.
+    rem is vs document root (~16px).
+  */
+  --fa-text-sm: 1.0625rem;   /* 17px — UI / dense body */
+  --fa-text-md: 1.1875rem;   /* 19px — default body */
+  --fa-text-lg: 1.3125rem;   /* 21px — lead paragraphs */
+  --fa-mono-size: 1.0625rem; /* 17px — labels / meta */
+  --fa-mono-size-sm: 1rem;   /* 16px — chips */
+  --fa-mono-size-lg: 1.125rem; /* 18px — code */
+  --fa-weight-regular: 400;
+  --fa-weight-medium: 500;
+  --fa-weight-semibold: 600;
+  --fa-weight-bold: 700;
   position: relative;
   isolation: isolate;
   min-height: 100vh;
@@ -40,7 +56,8 @@
   font-family: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   font-size: 18px;
   font-variation-settings: "wdth" 100;
-  line-height: 1.45;
+  font-weight: var(--fa-weight-regular);
+  line-height: 1.5;
   transition: background-color 420ms var(--fa-ease), color 420ms var(--fa-ease);
   --fa-scroll-shift: 0px;
 }
@@ -50,8 +67,9 @@
   --fa-surface: #15171d;
   --fa-surface-strong: #1b1d24;
   --fa-ink: #f4f1eb;
-  --fa-muted: #aaa9a5;
-  --fa-faint: #85858a;
+  --fa-ink-soft: #e4e2dc;
+  --fa-muted: #c2c1bc;
+  --fa-faint: #9d9da2;
   --fa-line: #35373e;
   --fa-line-soft: rgba(255, 255, 255, 0.1);
   --fa-red: #ff5a45;
@@ -315,31 +333,7 @@
   letter-spacing: 0.025em;
 }
 
-.fa-process .fa-section-label {
-  color: #f1f0ed;
-}
-
-.fa-process__headline h2,
-.fa-control__headline h2,
-.fa-open-source__headline h2 {
-  max-width: 13ch;
-  font-size: clamp(2.75rem, 5.3vw, 5.4rem);
-  letter-spacing: -0.055em;
-  line-height: 0.98;
-}
-
-.fa-process__headline p,
-.fa-control__headline p,
-.fa-open-source__headline p {
-  max-width: 38rem;
-  color: color-mix(in srgb, currentColor 72%, transparent);
-  font-size: clamp(1.05rem, 1.35vw, 1.18rem);
-  line-height: 1.58;
-}
-
-.fa-process__headline p {
-  color: #c9c9cc;
-}
+/* Headline + body type scale is owned by the final cascade block below. */
 
 .fa-eyebrow,
 .fa-panel-heading,
@@ -1347,15 +1341,8 @@
 .fa-process__headline p,
 .fa-control__headline p,
 .fa-open-source__headline p {
-  max-width: 34rem;
   margin: 0;
-  color: #a7a8ad;
-  font-size: 1rem;
-  line-height: 1.6;
 }
-
-.fa-control__headline p,
-.fa-open-source__headline p { color: var(--fa-muted); }
 
 .fa-pipeline {
   position: relative;
@@ -2474,24 +2461,6 @@
   font-weight: 550;
   letter-spacing: 0.025em;
 }
-.fa-process .fa-section-label { color: #f1f0ed; }
-.fa-process__headline h2,
-.fa-control__headline h2,
-.fa-open-source__headline h2 {
-  max-width: 13ch;
-  font-size: clamp(2.75rem, 5.3vw, 5.4rem);
-  letter-spacing: -0.055em;
-  line-height: 0.98;
-}
-.fa-process__headline p,
-.fa-control__headline p,
-.fa-open-source__headline p {
-  max-width: 38rem;
-  color: color-mix(in srgb, currentColor 72%, transparent);
-  font-size: clamp(1.05rem, 1.35vw, 1.18rem);
-  line-height: 1.58;
-}
-.fa-process__headline p { color: #c9c9cc; }
 .fa-eyebrow,
 .fa-panel-heading,
 .fa-field-label,
@@ -2602,25 +2571,7 @@
   100% { opacity: 0.2; transform: translate3d(-38%, 30%, 0) scale(1.2); }
 }
 
-/* Section titles remain semantic headings without overpowering their explanation. */
-.fa-process__headline h2,
-.fa-control__headline h2,
-.fa-open-source__headline h2,
-.fa-process__headline p,
-.fa-control__headline p,
-.fa-open-source__headline p {
-  max-width: 38rem;
-  font-size: clamp(1.05rem, 1.35vw, 1.18rem);
-  font-weight: 400;
-  letter-spacing: -0.012em;
-  line-height: 1.58;
-}
-
-.fa-process__headline h2,
-.fa-control__headline h2,
-.fa-open-source__headline h2 {
-  color: currentColor;
-}
+/* Heading/body type scale is owned by the final "BODY FIRST" block. */
 
 /* Keep the progressive effect inside the 4.5rem navigation bar. */
 .fa-nav-progressive-blur {
@@ -2651,8 +2602,7 @@
   color: var(--fa-ink);
 }
 
-.fa-landing[data-fa-theme="light"] .fa-process .fa-section-label,
-.fa-landing[data-fa-theme="light"] .fa-process__headline p {
+.fa-landing[data-fa-theme="light"] .fa-process .fa-section-label {
   color: var(--fa-muted);
 }
 
@@ -2661,7 +2611,6 @@
   border-color: var(--fa-line);
 }
 
-.fa-landing[data-fa-theme="light"] .fa-pipeline li p,
 .fa-landing[data-fa-theme="light"] .fa-pipeline > li > span,
 .fa-landing[data-fa-theme="light"] .fa-pipeline__number {
   color: var(--fa-muted);
@@ -2721,10 +2670,525 @@
 .fa-landing[data-fa-theme="light"] .fa-code-panel code em { color: #147a45; }
 .fa-landing[data-fa-theme="light"] .fa-code-panel > footer b { color: #147a45; }
 
+/* Secondary label colors are set in the final type-scale block. */
+
+/* Final CTA: fixed deep red so white type stays above 4.5:1 in both themes. */
+.fa-final-cta {
+  background: #c53628;
+  color: #fffaf7;
+}
+
+.fa-final-cta__index {
+  color: rgba(255, 250, 247, 0.94);
+  font-weight: 500;
+}
+
+.fa-final-cta h2,
+.fa-final-cta p {
+  color: #fffaf7;
+}
+
+.fa-button--outline-light {
+  border-color: rgba(255, 250, 247, 0.85);
+  color: #fffaf7 !important;
+}
+
+/* Citation chips stay readable on dark answer panels and light surfaces. */
+.fa-answer-column article > p button {
+  border-color: #5a5f6c;
+  background: #2a2e38;
+  color: #c5d0ff;
+  font-weight: 600;
+}
+
+.fa-answer-column article > p button:hover,
+.fa-answer-column article > p button.is-active {
+  border-color: #c53628;
+  background: #c53628;
+  color: #fffaf7;
+}
+
+.fa-widget-preview__reply button {
+  border: 0;
+  background: color-mix(in srgb, var(--fa-blue) 22%, var(--fa-surface-strong));
+  color: var(--fa-blue);
+  font-weight: 650;
+}
+
+.fa-landing[data-fa-theme="light"] .fa-answer-column article > p button {
+  border-color: color-mix(in srgb, var(--fa-blue) 35%, var(--fa-line));
+  background: var(--fa-blue-soft);
+  color: var(--fa-blue);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-answer-column article > p button:hover,
+.fa-landing[data-fa-theme="light"] .fa-answer-column article > p button.is-active {
+  border-color: #c53628;
+  background: #c53628;
+  color: #fffaf7;
+}
+
+.fa-landing[data-fa-theme="light"] .fa-answer-column article footer span,
+.fa-landing[data-fa-theme="light"] .fa-widget-preview > article > header > span {
+  color: #1f7a45;
+}
+
+.fa-landing[data-fa-theme="light"] .fa-source-list button.is-selected small,
+.fa-landing[data-fa-theme="light"] .fa-source-list button.is-selected > b {
+  color: var(--fa-muted);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-range-label b,
+.fa-landing[data-fa-theme="light"] .fa-retrieval-score strong {
+  color: var(--fa-red-strong);
+}
+
+/* Retrieval map selected node and similar bright red chips use deep red + light ink. */
+.fa-retrieval-map > i.is-selected {
+  background: #c53628;
+  border-color: #c53628;
+  color: #fffaf7;
+}
+
+.fa-widget-preview > article > footer button {
+  background: #c53628;
+  color: #fffaf7;
+}
+
+/* Trace / panel chrome + body colors are owned by the final type-scale block. */
+
+/* Prevent scroll-reveal from leaving copy invisible if intersection is missed. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-fa-reveal] {
+    --fa-reveal-y: 18px;
+    --fa-reveal-blur: 6px;
+  }
+}
+
+/* =============================================================================
+   Type scale — BODY FIRST
+   Rule: size + ink color make text readable. Weight only ranks hierarchy.
+   Headings stay present but stop drowning supporting copy.
+   ============================================================================= */
+
+/* --- 1) Real text (paragraphs / UI copy) ---------------------------------- */
+.fa-hero__lower > p,
+.fa-process__headline p,
+.fa-control__headline p,
+.fa-open-source__headline p,
+.fa-pipeline p,
+.fa-stack-node p,
+.fa-behavior-note,
+.fa-evidence-column article > p,
+.fa-answer-column article > p,
+.fa-widget-preview__message,
+.fa-widget-preview__reply,
+.fa-source-list strong,
+.fa-source-toggles button,
+.fa-range-label,
+.fa-trace__tabs button,
+.fa-segmented button {
+  color: var(--fa-ink-soft);
+  font-weight: var(--fa-weight-regular);
+}
+
+/* Lead paragraphs: size + near-ink color do the work, not weight */
+.fa-hero__lower > p,
+.fa-process__headline p,
+.fa-control__headline p,
+.fa-open-source__headline p {
+  max-width: 40rem;
+  color: var(--fa-ink-soft);
+  font-size: clamp(1.25rem, 1.7vw, 1.45rem);
+  font-weight: var(--fa-weight-regular);
+  letter-spacing: -0.008em;
+  line-height: 1.65;
+}
+
+.fa-process__headline p {
+  color: var(--fa-on-dark);
+}
+
+.fa-final-cta p {
+  color: #fffaf7;
+  font-size: clamp(1.3rem, 2vw, 1.7rem);
+  font-weight: var(--fa-weight-regular);
+  line-height: 1.5;
+}
+
+/* Card / step body: clearly larger than labels */
+.fa-pipeline p,
+.fa-stack-node p,
+.fa-behavior-note {
+  color: var(--fa-ink-soft);
+  font-size: clamp(1.05rem, 1.2vw, 1.15rem);
+  font-weight: var(--fa-weight-regular);
+  line-height: 1.6;
+}
+
+.fa-pipeline p {
+  color: #ebeaef;
+}
+
+.fa-evidence-column article > p {
+  color: var(--fa-ink);
+  font-size: clamp(1.1rem, 1.45vw, 1.25rem);
+  font-weight: var(--fa-weight-regular);
+  line-height: 1.6;
+}
+
+.fa-answer-column article > p {
+  color: var(--fa-on-dark);
+  font-size: clamp(1.15rem, 1.6vw, 1.4rem);
+  font-weight: var(--fa-weight-regular);
+  line-height: 1.55;
+}
+
+.fa-landing[data-fa-theme="light"] .fa-answer-column article > p {
+  color: var(--fa-ink);
+}
+
+.fa-widget-preview__message,
+.fa-widget-preview__reply {
+  font-size: 1.05rem;
+  font-weight: var(--fa-weight-regular);
+  line-height: 1.5;
+}
+
+.fa-source-list strong {
+  color: var(--fa-ink);
+  font-size: 1.05rem;
+  font-weight: var(--fa-weight-medium);
+}
+
+.fa-source-toggles button,
+.fa-segmented button,
+.fa-trace__tabs button,
+.fa-range-label {
+  color: var(--fa-ink);
+  font-size: 1.05rem;
+  font-weight: var(--fa-weight-regular);
+}
+
+.fa-trace__tabs button {
+  color: var(--fa-ink-soft);
+}
+
+.fa-trace__tabs button[aria-selected="true"] {
+  color: var(--fa-ink);
+  font-weight: var(--fa-weight-medium);
+}
+
+.fa-nav__links {
+  font-size: 1.05rem;
+  font-weight: var(--fa-weight-regular);
+}
+
+.fa-nav__actions {
+  font-size: 1.05rem;
+  font-weight: var(--fa-weight-medium);
+}
+
+.fa-button {
+  font-size: 1.05rem;
+  font-weight: var(--fa-weight-medium);
+  letter-spacing: -0.01em;
+}
+
+.fa-button--compact {
+  font-size: 1rem;
+  font-weight: var(--fa-weight-medium);
+}
+
+.fa-wordmark {
+  font-size: 1.15rem;
+}
+
+.fa-wordmark strong {
+  font-weight: var(--fa-weight-semibold);
+}
+
+.fa-wordmark > span:last-child {
+  font-weight: var(--fa-weight-regular);
+}
+
+.fa-mobile-menu > a:not(.fa-button),
+.fa-mobile-menu > button {
+  font-size: 1.1rem;
+  font-weight: var(--fa-weight-regular);
+}
+
+/* Light-theme process body uses soft ink (not washed muted gray) */
+.fa-landing[data-fa-theme="light"] .fa-process__headline p,
+.fa-landing[data-fa-theme="light"] .fa-pipeline p,
+.fa-landing[data-fa-theme="light"] .fa-hero__lower > p,
+.fa-landing[data-fa-theme="light"] .fa-control__headline p,
+.fa-landing[data-fa-theme="light"] .fa-open-source__headline p {
+  color: var(--fa-ink-soft);
+}
+
+/* --- 2) Headings: present, not loud -------------------------------------- */
 .fa-hero h1 {
-  font-weight: 480;
+  color: var(--fa-ink);
+  font-size: clamp(2.9rem, 7vw, 5.75rem);
+  font-weight: var(--fa-weight-medium);
+  letter-spacing: -0.055em;
+  line-height: 0.98;
 }
 
 .fa-hero h1 em {
-  font-weight: 520;
+  font-weight: var(--fa-weight-semibold);
+}
+
+.fa-hero h1 em::after {
+  font-size: var(--fa-mono-size);
+  font-weight: var(--fa-weight-regular);
+  letter-spacing: 0.02em;
+}
+
+.fa-process__headline h2,
+.fa-control__headline h2,
+.fa-open-source__headline h2 {
+  max-width: 14ch;
+  color: var(--fa-ink);
+  font-size: clamp(2.2rem, 4.4vw, 3.75rem);
+  font-weight: var(--fa-weight-medium);
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+.fa-final-cta h2 {
+  color: #fffaf7;
+  font-size: clamp(2.6rem, 6.5vw, 5.5rem);
+  font-weight: var(--fa-weight-medium);
+  letter-spacing: -0.05em;
+  line-height: 1.02;
+}
+
+.fa-trace__question h2 {
+  color: var(--fa-ink);
+  font-size: clamp(1.35rem, 2.2vw, 1.9rem);
+  font-weight: var(--fa-weight-medium);
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.fa-pipeline h3,
+.fa-stack-node h3 {
+  color: var(--fa-ink);
+  font-size: clamp(1.2rem, 1.7vw, 1.45rem);
+  font-weight: var(--fa-weight-medium);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+/* --- 3) Mono labels: bigger size, light weight, muted only here ---------- */
+.fa-eyebrow,
+.fa-panel-heading,
+.fa-section-label,
+.fa-field-label,
+.fa-trace__chrome,
+.fa-trace__baseline,
+.fa-final-cta__index,
+.fa-hero__meta span,
+.fa-trace__question > span,
+.fa-trace__tabs button span,
+.fa-source-list small,
+.fa-source-list button > b,
+.fa-retrieval-score,
+.fa-evidence-column article footer,
+.fa-answer-column article footer,
+.fa-answer-column__label,
+.fa-pipeline__number,
+.fa-pipeline > li > span,
+.fa-process__rail::before,
+.fa-process__rail::after,
+.fa-config-panel > header,
+.fa-code-panel > header,
+.fa-code-panel > footer,
+.fa-control-connector span,
+.fa-repo-card > header b,
+.fa-repo-card__command,
+.fa-repo-card__tree,
+.fa-repo-card > footer span,
+.fa-stack-node span,
+.fa-open-source__facts span,
+.fa-footer__process,
+.fa-footer__legal,
+.fa-footer__links,
+.fa-widget-preview__browser span,
+.fa-widget-preview > article > header > span,
+.fa-widget-preview > article > footer,
+.fa-evidence-corner,
+.fa-retrieval-map > i b,
+.fa-retrieval-map__origin::after,
+.fa-loader__topline,
+.fa-loader__status {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: var(--fa-mono-size);
+  font-weight: var(--fa-weight-regular);
+  letter-spacing: 0.03em;
+  line-height: 1.45;
+}
+
+/* Muted is reserved for labels — never for real paragraphs */
+.fa-eyebrow,
+.fa-panel-heading,
+.fa-section-label,
+.fa-field-label,
+.fa-trace__chrome,
+.fa-trace__baseline,
+.fa-hero__meta span,
+.fa-trace__question > span,
+.fa-source-list small,
+.fa-source-list button > b,
+.fa-retrieval-score,
+.fa-evidence-column article footer,
+.fa-pipeline__number,
+.fa-pipeline > li > span,
+.fa-process__rail::before,
+.fa-process__rail::after,
+.fa-control-connector span,
+.fa-repo-card > header b,
+.fa-repo-card > footer span,
+.fa-stack-node span,
+.fa-open-source__facts span,
+.fa-footer__process,
+.fa-footer__legal,
+.fa-widget-preview__browser span,
+.fa-widget-preview > article > footer {
+  color: var(--fa-muted);
+}
+
+.fa-section-label {
+  font-size: var(--fa-mono-size);
+  font-weight: var(--fa-weight-regular);
+  letter-spacing: 0.05em;
+}
+
+.fa-section-label span,
+.fa-eyebrow span,
+.fa-hero__meta b,
+.fa-open-source__facts b {
+  font-weight: var(--fa-weight-medium);
+}
+
+.fa-panel-heading b,
+.fa-config-panel > header b,
+.fa-code-panel > header b {
+  font-size: inherit;
+  font-weight: var(--fa-weight-regular);
+}
+
+.fa-range-label b,
+.fa-retrieval-score strong,
+.fa-evidence-column article footer strong,
+.fa-answer-column article footer b {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: var(--fa-mono-size);
+  font-weight: var(--fa-weight-medium);
+}
+
+.fa-source-toggles i,
+.fa-code-panel > header button,
+.fa-answer-column article > p button,
+.fa-widget-preview__reply button {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: var(--fa-mono-size-sm);
+  font-weight: var(--fa-weight-medium);
+  letter-spacing: 0.02em;
+}
+
+.fa-code-panel code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: clamp(1.05rem, 1.3vw, 1.15rem);
+  font-weight: var(--fa-weight-regular);
+  line-height: 1.9;
+}
+
+.fa-code-panel code b {
+  font-weight: var(--fa-weight-medium);
+}
+
+.fa-repo-card__command,
+.fa-repo-card__tree {
+  font-size: var(--fa-mono-size);
+  font-weight: var(--fa-weight-regular);
+}
+
+.fa-repo-card__tree b {
+  font-weight: var(--fa-weight-regular);
+}
+
+.fa-final-cta__index {
+  color: rgba(255, 250, 247, 0.92);
+  font-size: var(--fa-mono-size);
+  font-weight: var(--fa-weight-regular);
+  letter-spacing: 0.06em;
+}
+
+.fa-footer__links {
+  color: var(--fa-on-dark);
+  font-size: var(--fa-mono-size);
+  font-weight: var(--fa-weight-regular);
+}
+
+.fa-footer__legal,
+.fa-footer__process {
+  font-size: var(--fa-mono-size-sm);
+  font-weight: var(--fa-weight-regular);
+}
+
+.fa-retrieval-map > i b,
+.fa-retrieval-map__origin::after {
+  font-size: var(--fa-mono-size-sm);
+  font-weight: var(--fa-weight-medium);
+}
+
+/* Dark process labels stay bright enough without going bold */
+.fa-process .fa-section-label {
+  color: #c8c9ce;
+}
+
+.fa-process .fa-pipeline__number,
+.fa-process .fa-pipeline > li > span {
+  color: #b4b6bc;
+}
+
+.fa-landing[data-fa-theme="light"] .fa-process .fa-section-label,
+.fa-landing[data-fa-theme="light"] .fa-process .fa-pipeline__number,
+.fa-landing[data-fa-theme="light"] .fa-process .fa-pipeline > li > span {
+  color: var(--fa-muted);
+}
+
+.fa-landing[data-fa-theme="light"] .fa-process__headline h2,
+.fa-landing[data-fa-theme="light"] .fa-pipeline h3 {
+  color: var(--fa-ink);
+}
+
+@media (max-width: 48rem) {
+  .fa-hero h1 {
+    font-size: clamp(2.5rem, 12vw, 3.5rem);
+  }
+
+  .fa-process__headline h2,
+  .fa-control__headline h2,
+  .fa-open-source__headline h2 {
+    font-size: clamp(1.9rem, 8vw, 2.75rem);
+  }
+
+  .fa-hero__lower > p,
+  .fa-process__headline p,
+  .fa-control__headline p,
+  .fa-open-source__headline p {
+    font-size: 1.15rem;
+  }
+}
+
+@media (max-width: 30rem) {
+  .fa-landing {
+    --fa-mono-size: 1rem;
+    --fa-mono-size-sm: 0.9375rem;
+    --fa-mono-size-lg: 1.0625rem;
+  }
 }

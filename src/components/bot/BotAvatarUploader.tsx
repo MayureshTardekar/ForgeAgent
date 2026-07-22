@@ -1,9 +1,3 @@
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Bot, ImagePlus, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 interface BotAvatarUploaderProps {
@@ -12,10 +6,10 @@ interface BotAvatarUploaderProps {
   isSaving?: boolean;
 }
 
-export function BotAvatarUploader({ 
-  currentAvatar, 
+export function BotAvatarUploader({
+  currentAvatar,
   onAvatarChange,
-  isSaving 
+  isSaving,
 }: BotAvatarUploaderProps) {
   const [previewUrl, setPreviewUrl] = useState<string>(currentAvatar || '');
   const [urlInput, setUrlInput] = useState('');
@@ -42,83 +36,78 @@ export function BotAvatarUploader({
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ImagePlus className="h-5 w-5" />
-          Bot Avatar
-        </CardTitle>
-        <CardDescription>
-          Customize the avatar that appears in the chat widget. 
-          Match it with your website's branding or favicon.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Current Avatar Preview */}
+    <section className="md-card">
+      <div className="md-card__header">
+        <div>
+          <h2 className="md-typescale-title-medium m-0">Bot avatar</h2>
+          <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            Customize the avatar that appears in the chat widget.
+          </p>
+        </div>
+      </div>
+      <div className="md-card__body md-stack">
         <div className="flex items-center gap-4">
-          <Avatar className="h-20 w-20 border-2 border-border">
-            <AvatarImage src={previewUrl} alt="Agent avatar" />
-            <AvatarFallback className="bg-primary text-primary-foreground">
-              <Bot className="h-8 w-8" />
-            </AvatarFallback>
-          </Avatar>
-          <div className="space-y-1">
-            <p className="text-sm font-medium">Current Avatar</p>
-            <p className="text-xs text-muted-foreground">
-              This icon will appear in the chat widget header and messages
+          <div
+            className="grid h-20 w-20 place-items-center overflow-hidden rounded-full"
+            style={{
+              background: 'var(--md-sys-color-primary)',
+              color: 'var(--md-sys-color-on-primary)',
+              boxShadow: 'inset 0 0 0 2px var(--md-sys-color-outline-variant)',
+            }}
+          >
+            {previewUrl ? (
+              <img src={previewUrl} alt="Agent avatar" className="h-full w-full object-cover" />
+            ) : (
+              <md-icon>smart_toy</md-icon>
+            )}
+          </div>
+          <div>
+            <p className="md-typescale-title-small m-0">Current avatar</p>
+            <p className="md-typescale-body-small m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              Shown in the chat widget header and messages
             </p>
           </div>
         </div>
 
-        {/* Upload Option */}
-        <div className="space-y-3">
-          <Label>Upload Image</Label>
-          <div className="flex gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isSaving}
-            >
-              <Upload className="mr-2 h-4 w-4" />
-              Choose File
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Recommended: Square image, at least 64x64 pixels
+        <div className="md-stack" style={{ gap: '0.5rem' }}>
+          <p className="md-typescale-label-large m-0">Upload image</p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <md-outlined-button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isSaving || undefined}
+          >
+            <md-icon slot="icon">upload</md-icon>
+            Choose file
+          </md-outlined-button>
+          <p className="md-typescale-body-small m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            Recommended: square image, at least 64×64 pixels
           </p>
         </div>
 
-        {/* URL Option */}
-        <div className="space-y-3">
-          <Label>Or paste image URL</Label>
-          <div className="flex gap-2">
-            <Input
-              placeholder="https://example.com/avatar.png"
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
-            />
-            <Button 
-              type="button" 
-              variant="secondary"
-              onClick={handleUrlSubmit}
-              disabled={!urlInput.trim() || isSaving}
-            >
-              Apply
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Use your website's favicon or logo URL
-          </p>
+        <div className="flex flex-wrap items-end gap-2">
+          <md-filled-text-field
+            label="Or paste image URL"
+            placeholder="https://example.com/avatar.png"
+            value={urlInput}
+            style={{ flex: '1 1 12rem', width: '100%' }}
+            onInput={(event) => setUrlInput((event.target as HTMLInputElement).value)}
+          />
+          <md-filled-tonal-button
+            type="button"
+            onClick={handleUrlSubmit}
+            disabled={!urlInput.trim() || isSaving || undefined}
+          >
+            Apply
+          </md-filled-tonal-button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

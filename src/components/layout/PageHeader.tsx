@@ -1,37 +1,38 @@
 import type { ReactNode } from 'react';
-import { ForgeMark } from '@/components/forge/ForgeMark';
 
 interface PageHeaderProps {
   eyebrow?: string;
   title: string;
-  description: string;
+  description?: string;
   actions?: ReactNode;
   aside?: ReactNode;
 }
 
-export function PageHeader({ eyebrow = 'Workspace', title, description, actions, aside }: PageHeaderProps) {
+export function PageHeader({ eyebrow, title, description, actions, aside }: PageHeaderProps) {
   return (
-    <header className="app-page-header border-b">
-      <div className="min-w-0 flex-1">
-        <p className="app-kicker">{eyebrow}</p>
-        <h1 className="app-page-title">{title}</h1>
-        <p className="app-page-description">{description}</p>
+    <header className="md-page-header">
+      <div className="md-page-header__copy">
+        {eyebrow ? <p className="md-page-header__eyebrow">{eyebrow}</p> : null}
+        <h1 className="md-typescale-headline-small m-0">{title}</h1>
+        {description ? (
+          <p className="md-typescale-body-large m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            {description}
+          </p>
+        ) : null}
+        {aside ? <div className="mt-2">{aside}</div> : null}
       </div>
-      {(actions || aside) && (
-        <div className="app-page-header-actions flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-          {aside}{actions}
-        </div>
-      )}
+      {actions ? <div className="md-page-header__actions">{actions}</div> : null}
     </header>
   );
 }
 
-export function PageLoadingState({ label = 'Loading workspace' }: { label?: string }) {
+export function PageLoadingState({ label = 'Loading' }: { label?: string }) {
   return (
-    <div className="flex min-h-[320px] flex-col items-center justify-center gap-3" role="status" aria-live="polite">
-      <span className="fa-workspace-switcher__mark h-9 w-9"><ForgeMark /></span>
-      <span className="h-1 w-28 overflow-hidden rounded-full bg-muted"><span className="block h-full w-1/2 animate-pulse bg-primary" /></span>
-      <p className="text-xs text-muted-foreground">{label}…</p>
+    <div className="grid min-h-[40vh] place-items-center gap-3" role="status" aria-live="polite">
+      <md-circular-progress indeterminate aria-label={label} />
+      <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+        {label}
+      </p>
     </div>
   );
 }

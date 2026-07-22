@@ -1,15 +1,4 @@
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useThemePreset, type ThemePresetId } from '@/hooks/useThemePreset';
-import { Monitor, Moon, Palette, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
 interface ThemeOption {
@@ -51,117 +40,113 @@ const themeOptions: ThemeOption[] = [
   },
 ];
 
+const MODE_OPTIONS = [
+  { id: 'light', label: 'Light', icon: 'light_mode' },
+  { id: 'dark', label: 'Dark', icon: 'dark_mode' },
+  { id: 'system', label: 'Auto', icon: 'contrast' },
+] as const;
+
 export function AppearanceCard() {
   const { theme, resolvedTheme, setTheme } = useTheme();
   const { preset, setPreset } = useThemePreset();
   const isDark = resolvedTheme === 'dark';
 
-  const selectedTheme = themeOptions.find(t => t.id === preset);
-  const colors = selectedTheme ? (isDark ? selectedTheme.darkColors : selectedTheme.lightColors) : null;
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Palette className="h-5 w-5" />
-          Appearance
-        </CardTitle>
-        <CardDescription>
-          Choose your preferred theme and style
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Mode & Theme in one row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* Light/Dark Mode */}
-          <div className="space-y-2">
-            <Label>Mode</Label>
-            <div className="flex gap-2">
-              <Button
-                variant={theme === 'light' ? 'default' : 'outline'}
-                size="sm"
-                className="flex-1 gap-2"
-                onClick={() => setTheme('light')}
-              >
-                <Sun className="h-4 w-4" />
-                Light
-              </Button>
-              <Button
-                variant={theme === 'dark' ? 'default' : 'outline'}
-                size="sm"
-                className="flex-1 gap-2"
-                onClick={() => setTheme('dark')}
-              >
-                <Moon className="h-4 w-4" />
-                Dark
-              </Button>
-              <Button
-                variant={theme === 'system' ? 'default' : 'outline'}
-                size="sm"
-                className="flex-1 gap-2"
-                onClick={() => setTheme('system')}
-              >
-                <Monitor className="h-4 w-4" />
-                Auto
-              </Button>
-            </div>
-          </div>
-
-          {/* Theme Preset Dropdown */}
-          <div className="space-y-2">
-            <Label>Theme Preset</Label>
-            <Select value={preset} onValueChange={(value: ThemePresetId) => setPreset(value)}>
-              <SelectTrigger className="w-full">
-                <SelectValue>
-                  <div className="flex items-center gap-2">
-                    {colors && (
-                      <div className="flex gap-0.5">
-                        <div 
-                          className="w-3 h-3 rounded-full border"
-                          style={{ backgroundColor: colors.primary }}
-                        />
-                        <div 
-                          className="w-3 h-3 rounded-full border"
-                          style={{ backgroundColor: colors.accent }}
-                        />
-                      </div>
-                    )}
-                    <span>{selectedTheme?.name || 'Select theme'}</span>
-                  </div>
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {themeOptions.map((option) => {
-                  const optionColors = isDark ? option.darkColors : option.lightColors;
-                  return (
-                    <SelectItem key={option.id} value={option.id}>
-                      <div className="flex items-center gap-3">
-                        <div 
-                          className="w-8 h-6 rounded border flex items-center justify-center gap-0.5"
-                          style={{ backgroundColor: optionColors.bg }}
-                        >
-                          <div 
-                            className="w-2 h-2 rounded-full"
-                            style={{ backgroundColor: optionColors.primary }}
-                          />
-                          <div 
-                            className="w-2 h-2 rounded-full"
-                            style={{ backgroundColor: optionColors.accent }}
-                          />
-                        </div>
-                        <div>
-                          <div className="font-medium text-sm">{option.name}</div>
-                          <div className="text-xs text-muted-foreground">{option.description}</div>
-                        </div>
-                      </div>
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
+    <section className="md-card">
+      <div className="md-card__header">
+        <div>
+          <h2 className="md-typescale-title-medium m-0">Appearance</h2>
+          <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            Choose your preferred theme and style
+          </p>
+        </div>
+      </div>
+      <div className="md-card__body md-stack">
+        <div>
+          <p className="md-typescale-label-large m-0 mb-2">Mode</p>
+          <div className="flex flex-wrap gap-2">
+            {MODE_OPTIONS.map((mode) => {
+              const active = theme === mode.id;
+              if (active) {
+                return (
+                  <md-filled-button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setTheme(mode.id)}
+                    style={{ flex: '1 1 6rem' }}
+                  >
+                    <md-icon slot="icon">{mode.icon}</md-icon>
+                    {mode.label}
+                  </md-filled-button>
+                );
+              }
+              return (
+                <md-outlined-button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setTheme(mode.id)}
+                  style={{ flex: '1 1 6rem' }}
+                >
+                  <md-icon slot="icon">{mode.icon}</md-icon>
+                  {mode.label}
+                </md-outlined-button>
+              );
+            })}
           </div>
         </div>
-      </CardContent>
-    </Card>
+
+        <div>
+          <p className="md-typescale-label-large m-0 mb-2">Theme preset</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {themeOptions.map((option) => {
+              const colors = isDark ? option.darkColors : option.lightColors;
+              const selected = preset === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => setPreset(option.id)}
+                  className="flex items-center gap-3 rounded-xl p-3 text-left transition-colors"
+                  style={{
+                    background: selected
+                      ? 'var(--md-sys-color-secondary-container)'
+                      : 'var(--md-sys-color-surface-container)',
+                    color: selected
+                      ? 'var(--md-sys-color-on-secondary-container)'
+                      : 'var(--md-sys-color-on-surface)',
+                    boxShadow: selected
+                      ? 'inset 0 0 0 2px var(--md-sys-color-primary)'
+                      : 'inset 0 0 0 1px var(--md-sys-color-outline-variant)',
+                    cursor: 'pointer',
+                    border: 0,
+                    font: 'inherit',
+                  }}
+                  aria-pressed={selected}
+                >
+                  <div
+                    className="flex h-10 w-12 shrink-0 items-center justify-center gap-1 rounded-lg"
+                    style={{ backgroundColor: colors.bg }}
+                    aria-hidden
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: colors.primary }}
+                    />
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: colors.accent }}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="md-typescale-title-small">{option.name}</div>
+                    <p className="md-typescale-body-small m-0 opacity-80">{option.description}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

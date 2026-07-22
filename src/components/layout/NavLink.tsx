@@ -1,28 +1,52 @@
-import type { ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import {
+  BarChart3,
+  Bot,
+  FileText,
+  FlaskConical,
+  Home,
+  LayoutDashboard,
+  MessageSquare,
+  Settings,
+  Users,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
+import { NavLink as RouterNavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { ForgeIcon, type ForgeIconName } from '@/components/forge/ForgeIcon';
+
+const icons: Record<string, LucideIcon> = {
+  overview: Home,
+  agents: Bot,
+  knowledge: FileText,
+  conversations: MessageSquare,
+  analytics: BarChart3,
+  handoffs: Users,
+  builder: Wrench,
+  test: FlaskConical,
+  settings: Settings,
+  dashboard: LayoutDashboard,
+};
 
 interface NavLinkProps {
   to: string;
-  icon: ForgeIconName;
-  children: ReactNode;
+  icon: keyof typeof icons | string;
+  children: React.ReactNode;
   collapsed?: boolean;
+  end?: boolean;
 }
 
-export function NavLink({ to, icon, children, collapsed = false }: NavLinkProps) {
-  const { pathname } = useLocation();
-  const isActive = pathname === to || (to !== '/dashboard' && pathname.startsWith(to));
+export function NavLink({ to, icon, children, end }: NavLinkProps) {
+  const Icon = icons[icon] ?? LayoutDashboard;
 
   return (
-    <Link
+    <RouterNavLink
       to={to}
-      title={collapsed ? String(children) : undefined}
-      aria-current={isActive ? 'page' : undefined}
-      className={cn('fa-sidebar-nav-link', collapsed && 'justify-center px-2')}
+      end={end ?? to === '/dashboard'}
+      className={({ isActive }) => cn('md-nav-item', isActive && 'is-active')}
+      title={typeof children === 'string' ? children : undefined}
     >
-      <ForgeIcon name={icon} />
-      <span className={cn('min-w-0 truncate', collapsed && 'sr-only')}>{children}</span>
-    </Link>
+      <Icon aria-hidden="true" className="md-nav-item__icon" />
+      <span>{children}</span>
+    </RouterNavLink>
   );
 }

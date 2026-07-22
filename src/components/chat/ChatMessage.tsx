@@ -1,9 +1,13 @@
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { linkifyBareUrls } from '@/lib/markdown';
-import { cn } from '@/lib/utils';
-import { UserCheck } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+
+interface Citation {
+  chunk: number;
+  filename?: string;
+  document_id?: string;
+  url?: string;
+}
 
 interface ChatMessageProps {
   role: 'user' | 'assistant';
@@ -16,13 +20,6 @@ interface ChatMessageProps {
   ctaButtonLabel?: string;
   ctaButtonUrl?: string;
   showAvatar?: boolean;
-}
-
-interface Citation {
-  chunk: number;
-  filename?: string;
-  document_id?: string;
-  url?: string;
 }
 
 export function ChatMessage({
@@ -38,43 +35,63 @@ export function ChatMessage({
 }: ChatMessageProps) {
   const isUser = role === 'user';
 
-  // Handoff notification — show as banner instead of chat bubble
-  if (!isUser && content.includes("notified a human agent")) {
+  if (!isUser && content.includes('notified a human agent')) {
     return (
-      <div className="flex items-center gap-2 mx-2 mb-4 px-3 py-2 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400">
-        <UserCheck className="h-4 w-4 shrink-0" />
-        <p className="text-xs font-medium">A human agent has been notified and will join shortly.</p>
+      <div
+        className="mx-2 mb-4 flex items-center gap-2 rounded-xl px-3 py-2"
+        style={{
+          background: 'var(--md-sys-color-secondary-container, #f4d3ce)',
+          color: 'var(--md-sys-color-on-secondary-container, #3d1a15)',
+        }}
+      >
+        <md-icon style={{ fontSize: '1rem' }}>support_agent</md-icon>
+        <p className="m-0 text-xs font-medium">
+          A human agent has been notified and will join shortly.
+        </p>
       </div>
     );
   }
 
+  const bubbleStyle = themed
+    ? undefined
+    : isUser
+      ? {
+          background: 'var(--md-sys-color-primary, #c53628)',
+          color: 'var(--md-sys-color-on-primary, #fff8f6)',
+        }
+      : {
+          background: 'var(--md-sys-color-surface-container-highest, #f3edeb)',
+          color: 'var(--md-sys-color-on-surface, #231917)',
+        };
+
   return (
-    <div className={cn('flex w-full gap-2 mb-4', isUser ? 'justify-end' : 'justify-start')}>
-      {!isUser && showAvatar && avatarUrl && (
-        <img
-          src={avatarUrl}
-          alt=""
-          className="h-8 w-8 shrink-0 object-contain"
-          draggable={false}
-        />
-      )}
-      {!isUser && showAvatar && !avatarUrl && (
-        <Avatar className="h-8 w-8 shrink-0 bg-transparent">
-          <AvatarImage src="/bot-avatar.png" className="object-contain p-0.5" />
-          <AvatarFallback className="bg-muted" />
-        </Avatar>
+    <div className={`mb-4 flex w-full gap-2 ${isUser ? 'justify-end' : 'justify-start'}`}>
+      {!isUser && showAvatar && (
+        <div
+          className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full"
+          style={{
+            background: 'var(--md-sys-color-secondary-container, #f4d3ce)',
+            color: 'var(--md-sys-color-on-secondary-container, #3d1a15)',
+          }}
+        >
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="" className="h-full w-full object-contain" draggable={false} />
+          ) : (
+            <img src="/bot-avatar.png" alt="" className="h-full w-full object-contain p-0.5" draggable={false} />
+          )}
+        </div>
       )}
 
       <div
-        className={cn(
-          'max-w-[82%] px-4 py-2.5 shadow-sm',
-          themed
-            ? isUser ? 'wt-bubble-user' : 'wt-bubble-bot'
-            : isUser ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
-        )}
-        style={{ borderRadius: 'var(--wt-bubble-radius, 1rem)' }}
+        className={`max-w-[82%] px-4 py-2.5 shadow-sm ${
+          themed ? (isUser ? 'wt-bubble-user' : 'wt-bubble-bot') : ''
+        }`}
+        style={{
+          borderRadius: 'var(--wt-bubble-radius, 1rem)',
+          ...bubbleStyle,
+        }}
       >
-        <div className="text-sm leading-relaxed prose prose-sm dark:prose-invert max-w-none [&>p]:m-0 [&>ul]:my-1 [&>ol]:my-1 [&>pre]:my-1 [&>pre]:rounded [&>pre]:bg-black/10 [&>pre]:p-2 [&_a]:font-medium [&_a]:text-blue-600 [&_a]:underline [&_a]:underline-offset-2 dark:[&_a]:text-blue-400">
+        <div className="prose prose-sm max-w-none text-sm leading-relaxed dark:prose-invert [&>p]:m-0 [&>ul]:my-1 [&>ol]:my-1 [&>pre]:my-1 [&>pre]:rounded [&>pre]:bg-black/10 [&>pre]:p-2 [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-2">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
@@ -96,22 +113,20 @@ export function ChatMessage({
             rel="noopener noreferrer"
             className="mt-3 inline-flex max-w-full items-center justify-center rounded-full px-3 py-1.5 text-xs font-semibold no-underline transition-transform hover:scale-[1.02]"
             style={{
-              background: 'var(--wt-user-bubble, hsl(var(--primary)))',
-              color: 'var(--wt-user-text, hsl(var(--primary-foreground)))',
+              background: 'var(--wt-user-bubble, var(--md-sys-color-primary, #c53628))',
+              color: 'var(--wt-user-text, var(--md-sys-color-on-primary, #fff8f6))',
             }}
           >
             <span className="truncate">{ctaButtonLabel}</span>
           </a>
         )}
-        
+
         {timestamp && (
-          <span className="text-[10px] mt-1 block opacity-70">
+          <span className="mt-1 block text-[10px] opacity-70">
             {new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </span>
         )}
-
       </div>
-
     </div>
   );
 }

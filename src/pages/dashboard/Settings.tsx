@@ -4,7 +4,6 @@ import { DangerZoneCard } from '@/components/settings/DangerZoneCard';
 import { NotificationsCard } from '@/components/settings/NotificationsCard';
 import { ProfileCard } from '@/components/settings/ProfileCard';
 import { WebhooksCard } from '@/components/settings/WebhooksCard';
-import { Button } from '@/components/ui/button';
 import { useProfile } from '@/hooks/useProfile';
 import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
@@ -17,28 +16,34 @@ export default function Settings() {
 
   if (isError) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-4">
-        <p className="text-destructive">Failed to load profile settings.</p>
-        <Button onClick={() => window.location.reload()}>Retry</Button>
+      <div className="grid min-h-[40vh] place-items-center gap-4">
+        <p className="md-typescale-body-large" style={{ color: 'var(--md-sys-color-error)' }}>
+          Failed to load profile settings.
+        </p>
+        <md-filled-button type="button" onClick={() => window.location.reload()}>
+          Retry
+        </md-filled-button>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
+    <div className="mx-auto max-w-5xl md-stack-lg pb-20">
       <PageHeader
-        eyebrow="Workspace control"
-        title="Settings"
+        eyebrow="Settings"
+        title="Workspace"
         description="Manage identity, providers, notifications, integrations, and appearance."
       />
 
-      <div className="grid gap-6">
+      <div className="md-stack">
         <ApiKeyManagement />
-        <ProfileCard 
-          profile={profile} 
+
+        <ProfileCard
+          profile={profile}
           onSave={(data) => updateProfile.mutate(data)}
           isSaving={updateProfile.isPending}
         />
+
         <NotificationsCard />
         <WebhooksCard />
         <AppearanceCard />

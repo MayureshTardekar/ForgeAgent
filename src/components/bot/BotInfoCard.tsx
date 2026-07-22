@@ -1,5 +1,3 @@
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { Database } from '@/integrations/supabase/types';
 
 type Bot = Database['public']['Tables']['bots']['Row'] & {
@@ -11,50 +9,57 @@ interface BotInfoCardProps {
 }
 
 export function BotInfoCard({ bot }: BotInfoCardProps) {
+  const businessContext = (bot.bot_configs as { business_context?: string | null } | null)?.business_context;
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Agent information</CardTitle>
-        <CardDescription>The core details behind this agent</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <section className="md-card">
+      <div className="md-card__header">
         <div>
-          <h4 className="text-sm font-medium mb-2">Template Type</h4>
-          <Badge className="capitalize">{bot.template_type}</Badge>
+          <h2 className="md-typescale-title-medium m-0">Agent information</h2>
+          <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            The core details behind this agent
+          </p>
+        </div>
+      </div>
+      <div className="md-card__body md-stack">
+        <div>
+          <p className="md-typescale-label-large m-0 mb-2">Template type</p>
+          <span className="md-chip capitalize">{bot.template_type.replace(/_/g, ' ')}</span>
         </div>
         <div>
-          <h4 className="text-sm font-medium mb-2">Welcome Message</h4>
-          <p className="text-sm text-muted-foreground">
+          <p className="md-typescale-label-large m-0 mb-1">Welcome message</p>
+          <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
             {bot.bot_configs?.welcome_message || 'No welcome message set'}
           </p>
         </div>
         <div>
-          <h4 className="text-sm font-medium mb-2">Personality</h4>
-          <p className="text-sm text-muted-foreground capitalize">
+          <p className="md-typescale-label-large m-0 mb-1">Personality</p>
+          <p className="md-typescale-body-medium m-0 capitalize" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
             {bot.bot_configs?.personality || 'Professional'}
           </p>
         </div>
         <div>
-          <h4 className="text-sm font-medium mb-2">Business Adaptation</h4>
-          <p className="text-sm text-muted-foreground">
-            {(bot.bot_configs as any)?.business_context
-              ? (bot.bot_configs as any).business_context
-              : 'No business profile configured yet'}
+          <p className="md-typescale-label-large m-0 mb-1">Business adaptation</p>
+          <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            {businessContext || 'No business profile configured yet'}
           </p>
         </div>
         <div>
-          <h4 className="text-sm font-medium mb-2">Primary Color</h4>
+          <p className="md-typescale-label-large m-0 mb-2">Primary color</p>
           <div className="flex items-center gap-2">
             <div
-              className="w-8 h-8 rounded border"
-              style={{ backgroundColor: bot.bot_configs?.primary_color || '#dfff68' }}
+              className="h-8 w-8 rounded-lg"
+              style={{
+                backgroundColor: bot.bot_configs?.primary_color || '#c53628',
+                boxShadow: 'inset 0 0 0 1px var(--md-sys-color-outline-variant)',
+              }}
             />
-            <span className="text-sm font-mono">
-              {bot.bot_configs?.primary_color || '#dfff68'}
+            <span className="md-typescale-body-medium font-mono">
+              {bot.bot_configs?.primary_color || '#c53628'}
             </span>
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

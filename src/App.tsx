@@ -10,6 +10,7 @@ import { useThemePreset } from '@/hooks/useThemePreset';
 
 const Index = lazy(() => import('@/pages/Index'));
 const Auth = lazy(() => import('@/pages/Auth'));
+const Prototype = lazy(() => import('@/pages/Prototype'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const Bots = lazy(() => import('@/pages/dashboard/Bots'));
 const BotSettings = lazy(() => import('@/pages/dashboard/BotSettings'));
@@ -35,7 +36,7 @@ function ThemePresetApplier({ children }: { children: React.ReactNode }) {
 }
 
 function RouteFallback() {
-  return <div className="app-shell"><PageLoadingState label="Opening view" /></div>;
+  return <div className="md-app md-loading"><PageLoadingState label="Opening view" /></div>;
 }
 
 export default function App() {
@@ -49,6 +50,7 @@ export default function App() {
                 <Routes>
                   <Route path="/" element={<Index />} />
                   <Route path="/auth" element={<Auth />} />
+                  <Route path="/prototype" element={<Prototype />} />
                   <Route path="/dashboard" element={<DashboardLayout />}>
                     <Route index element={<Dashboard />} />
                     <Route path="bots" element={<Bots />} />

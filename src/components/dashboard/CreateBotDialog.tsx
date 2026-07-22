@@ -1,24 +1,7 @@
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Progress } from '@/components/ui/progress';
-import { Textarea } from '@/components/ui/textarea';
 import { botTemplates, type TemplateType } from '@/lib/templates';
 import { cn } from '@/lib/utils';
 import {
-  ArrowLeft,
-  ArrowRight,
   Calendar,
-  Check,
   Headphones,
   HelpCircle,
   MessageSquare,
@@ -27,7 +10,7 @@ import {
   TrendingUp,
   UserPlus,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface CreateBotDialogProps {
   open: boolean;
@@ -54,7 +37,6 @@ const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
 
 const STEPS = ['Template', 'Details', 'Personality', 'Review'] as const;
 
-
 const PERSONALITIES = [
   { id: 'professional', label: 'Professional', desc: 'Formal and business-oriented' },
   { id: 'friendly', label: 'Friendly', desc: 'Warm and approachable' },
@@ -63,7 +45,7 @@ const PERSONALITIES = [
 ] as const;
 
 const THEME_COLORS = [
-  { id: '#dfff68', label: 'Forge Lime' },
+  { id: '#c53628', label: 'Forge Coral' },
   { id: '#6366f1', label: 'Indigo' },
   { id: '#0ea5e9', label: 'Sky' },
   { id: '#10b981', label: 'Emerald' },
@@ -71,16 +53,17 @@ const THEME_COLORS = [
   { id: '#ef4444', label: 'Red' },
   { id: '#8b5cf6', label: 'Violet' },
   { id: '#ec4899', label: 'Pink' },
-  { id: '#000000', label: 'Default' },
+  { id: '#1a1110', label: 'Charcoal' },
 ];
 
 export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDialogProps) {
+  const dialogRef = useRef<HTMLElement & { open: boolean }>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateType | null>(null);
   const [name, setName] = useState('');
   const [welcomeMessage, setWelcomeMessage] = useState('');
   const [personality, setPersonality] = useState('professional');
-  const [themeColor, setThemeColor] = useState('#dfff68');
+  const [themeColor, setThemeColor] = useState('#c53628');
 
   const currentStep = STEPS[stepIndex];
   const progress = ((stepIndex + 1) / STEPS.length) * 100;
@@ -91,8 +74,31 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
     setName('');
     setWelcomeMessage('');
     setPersonality('professional');
-    setThemeColor('#dfff68');
+    setThemeColor('#c53628');
   };
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    el.open = open;
+  }, [open]);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+
+    const handleClose = () => {
+      resetState();
+      onOpenChange(false);
+    };
+
+    el.addEventListener('close', handleClose);
+    el.addEventListener('cancel', handleClose);
+    return () => {
+      el.removeEventListener('close', handleClose);
+      el.removeEventListener('cancel', handleClose);
+    };
+  }, [onOpenChange]);
 
   const handleTemplateSelect = (templateId: TemplateType) => {
     setSelectedTemplate(templateId);
@@ -118,154 +124,186 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
     }
   };
 
+  const closeDialog = () => {
+    resetState();
+    onOpenChange(false);
+  };
+
   const canGoNext =
     (currentStep === 'Template' && selectedTemplate) ||
     (currentStep === 'Details' && name.trim()) ||
     currentStep === 'Personality' ||
     currentStep === 'Review';
 
+  const titles: Record<(typeof STEPS)[number], string> = {
+    Template: 'Choose a template',
+    Details: 'Name your agent',
+    Personality: 'Personality & theme',
+    Review: 'Review & create',
+  };
+
+  const descriptions: Record<(typeof STEPS)[number], string> = {
+    Template: 'Pick a template to get started quickly.',
+    Details: 'Give your agent a name and welcome message.',
+    Personality: 'Choose how your agent communicates and looks.',
+    Review: 'Confirm the setup, then create the agent.',
+  };
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(v) => {
-        if (!v) resetState();
-        onOpenChange(v);
-      }}
-    >
-      <DialogContent className="sm:max-w-[680px]">
-        {/* Step indicator */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            {STEPS.map((s, i) => (
+    <md-dialog ref={dialogRef as never} style={{ maxWidth: 'min(92vw, 44rem)' }}>
+      <div slot="headline" className="md-typescale-headline-small">
+        {titles[currentStep]}
+      </div>
+
+      <div slot="content" className="grid gap-4" style={{ minWidth: 'min(100%, 36rem)' }}>
+        <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+          {descriptions[currentStep]}
+        </p>
+
+        <div className="grid gap-2">
+          <div className="flex items-center justify-between gap-2">
+            {STEPS.map((step, index) => (
               <span
-                key={s}
-                className={cn(
-                  'flex items-center gap-1 font-medium transition-colors',
-                  i <= stepIndex ? 'text-foreground' : 'text-muted-foreground/50'
-                )}
+                key={step}
+                className="md-typescale-label-medium inline-flex items-center gap-1"
+                style={{
+                  color: index <= stepIndex
+                    ? 'var(--md-sys-color-on-surface)'
+                    : 'var(--md-sys-color-on-surface-variant)',
+                  opacity: index <= stepIndex ? 1 : 0.55,
+                }}
               >
                 <span
-                  className={cn(
-                    'flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold border transition-colors',
-                    i < stepIndex
-                      ? 'bg-primary text-primary-foreground border-primary'
-                      : i === stepIndex
-                        ? 'border-primary bg-primary/20 text-foreground'
-                        : 'border-muted-foreground/30 text-muted-foreground/50'
-                  )}
+                  className="grid h-6 w-6 place-items-center rounded-full text-[11px] font-medium"
+                  style={{
+                    background: index < stepIndex
+                      ? 'var(--md-sys-color-primary)'
+                      : index === stepIndex
+                        ? 'var(--md-sys-color-secondary-container)'
+                        : 'var(--md-sys-color-surface-container-highest)',
+                    color: index < stepIndex
+                      ? 'var(--md-sys-color-on-primary)'
+                      : 'var(--md-sys-color-on-surface)',
+                  }}
                 >
-                  {i < stepIndex ? <Check className="h-3 w-3" /> : i + 1}
+                  {index < stepIndex ? '✓' : index + 1}
                 </span>
-                <span className="hidden min-[460px]:inline">{s}</span>
+                <span className="hidden min-[460px]:inline">{step}</span>
               </span>
             ))}
           </div>
-          <Progress value={progress} className="h-1" />
+          <md-linear-progress value={progress / 100} aria-label="Create agent progress" />
         </div>
 
-        <DialogHeader>
-          <DialogTitle>
-            {currentStep === 'Template' && 'Choose a Template'}
-            {currentStep === 'Details' && 'Name your agent'}
-            {currentStep === 'Personality' && 'Set Personality & Theme'}
-            {currentStep === 'Review' && 'Review & Create'}
-          </DialogTitle>
-          <DialogDescription>
-            {currentStep === 'Template' && 'Pick a template to get started quickly.'}
-            {currentStep === 'Details' && 'Give your agent a name and welcome message.'}
-            {currentStep === 'Personality' && 'Choose how your agent communicates and looks.'}
-            {currentStep === 'Review' && 'Everything looks good? Hit create!'}
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* ── Step 1: Template ── */}
         {currentStep === 'Template' && (
-          <div className="grid grid-cols-1 gap-3 py-4 min-[440px]:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2">
             {botTemplates.map((template) => {
               const Icon = iconMap[template.icon];
+              const selected = selectedTemplate === template.id;
               return (
                 <button
                   key={template.id}
+                  type="button"
                   onClick={() => handleTemplateSelect(template.id)}
                   className={cn(
-                    'group flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:bg-muted',
-                    selectedTemplate === template.id && 'border-primary bg-primary/5'
+                    'flex flex-col items-start gap-2 rounded-2xl p-4 text-left transition-colors',
                   )}
+                  style={{
+                    background: selected
+                      ? 'var(--md-sys-color-secondary-container)'
+                      : 'var(--md-sys-color-surface-container-low)',
+                    color: selected
+                      ? 'var(--md-sys-color-on-secondary-container)'
+                      : 'var(--md-sys-color-on-surface)',
+                    boxShadow: selected
+                      ? 'inset 0 0 0 2px var(--md-sys-color-primary)'
+                      : 'inset 0 0 0 1px var(--md-sys-color-outline-variant)',
+                  }}
                 >
-                  <div className="app-icon-tile rounded-lg bg-primary p-2 text-primary-foreground">
+                  <span
+                    className="grid h-10 w-10 place-items-center rounded-xl"
+                    style={{
+                      background: 'var(--md-sys-color-primary)',
+                      color: 'var(--md-sys-color-on-primary)',
+                    }}
+                  >
                     <Icon className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <p className="font-medium">{template.name}</p>
-                    <p className="text-xs text-muted-foreground">{template.description}</p>
-                  </div>
+                  </span>
+                  <span className="md-typescale-title-medium">{template.name}</span>
+                  <span className="md-typescale-body-small" style={{ opacity: 0.8 }}>
+                    {template.description}
+                  </span>
                 </button>
               );
             })}
           </div>
         )}
 
-        {/* ── Step 2: Details ── */}
         {currentStep === 'Details' && (
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="bot-name">Agent name</Label>
-              <Input
-                id="bot-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Customer support agent"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="welcome-message">Welcome Message</Label>
-              <Textarea
-                id="welcome-message"
-                value={welcomeMessage}
-                onChange={(e) => setWelcomeMessage(e.target.value)}
-                placeholder="The first message your agent will send…"
-                rows={3}
-              />
-            </div>
+          <div className="grid gap-4">
+            <md-filled-text-field
+              label="Agent name"
+              value={name}
+              onInput={(event) => setName((event.target as HTMLInputElement).value)}
+            />
+            <md-filled-text-field
+              label="Welcome message"
+              type="textarea"
+              rows={3}
+              value={welcomeMessage}
+              onInput={(event) => setWelcomeMessage((event.target as HTMLInputElement).value)}
+            />
           </div>
         )}
 
-        {/* ── Step 3: Personality & Theme ── */}
         {currentStep === 'Personality' && (
-          <div className="space-y-6 py-4">
-            <div className="space-y-3">
-              <Label>Personality</Label>
+          <div className="grid gap-5">
+            <div className="grid gap-2">
+              <p className="md-typescale-label-large m-0">Personality</p>
               <div className="grid grid-cols-1 gap-2 min-[440px]:grid-cols-2">
-                {PERSONALITIES.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => setPersonality(p.id)}
-                    className={cn(
-                      'rounded-lg border p-3 text-left transition-colors hover:bg-muted',
-                      personality === p.id && 'border-primary bg-primary/5'
-                    )}
-                  >
-                    <p className="text-sm font-medium">{p.label}</p>
-                    <p className="text-xs text-muted-foreground">{p.desc}</p>
-                  </button>
-                ))}
+                {PERSONALITIES.map((item) => {
+                  const selected = personality === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setPersonality(item.id)}
+                      className="rounded-xl p-3 text-left"
+                      style={{
+                        background: selected
+                          ? 'var(--md-sys-color-secondary-container)'
+                          : 'var(--md-sys-color-surface-container-low)',
+                        boxShadow: selected
+                          ? 'inset 0 0 0 2px var(--md-sys-color-primary)'
+                          : 'inset 0 0 0 1px var(--md-sys-color-outline-variant)',
+                      }}
+                    >
+                      <p className="md-typescale-title-small m-0">{item.label}</p>
+                      <p className="md-typescale-body-small m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                        {item.desc}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            <div className="space-y-3">
-              <Label>Theme Color</Label>
+            <div className="grid gap-2">
+              <p className="md-typescale-label-large m-0">Theme color</p>
               <div className="flex flex-wrap gap-2">
-                {THEME_COLORS.map((c) => (
+                {THEME_COLORS.map((color) => (
                   <button
-                    key={c.id}
-                    onClick={() => setThemeColor(c.id)}
-                    className={cn(
-                      'h-8 w-8 rounded-full border-2 transition-all hover:scale-110',
-                      themeColor === c.id
-                        ? 'border-foreground scale-110 ring-2 ring-primary/30'
-                        : 'border-transparent'
-                    )}
-                    style={{ backgroundColor: c.id }}
-                    title={c.label}
+                    key={color.id}
+                    type="button"
+                    title={color.label}
+                    aria-label={color.label}
+                    onClick={() => setThemeColor(color.id)}
+                    className="h-9 w-9 rounded-full"
+                    style={{
+                      backgroundColor: color.id,
+                      boxShadow: themeColor === color.id
+                        ? '0 0 0 2px var(--md-sys-color-surface), 0 0 0 4px var(--md-sys-color-primary)'
+                        : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
+                    }}
                   />
                 ))}
               </div>
@@ -273,66 +311,69 @@ export function CreateBotDialog({ open, onOpenChange, onCreateBot }: CreateBotDi
           </div>
         )}
 
-        {/* ── Step 4: Review ── */}
         {currentStep === 'Review' && (
-          <div className="space-y-4 py-4">
-            <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Template</span>
-                <Badge variant="secondary" className="capitalize">
-                  {botTemplates.find((t) => t.id === selectedTemplate)?.name ?? selectedTemplate}
-                </Badge>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Name</span>
-                <span className="text-sm font-medium">{name}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Personality</span>
-                <span className="text-sm font-medium capitalize">{personality}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Theme</span>
-                <div className="flex items-center gap-2">
-                  <span
-                    className="h-4 w-4 rounded-full border"
-                    style={{ backgroundColor: themeColor }}
-                  />
-                  <span className="text-sm">
-                    {THEME_COLORS.find((c) => c.id === themeColor)?.label}
-                  </span>
-                </div>
-              </div>
-              <div>
-                <span className="text-sm text-muted-foreground">Welcome Message</span>
-                <p className="mt-1 text-sm bg-background rounded-md p-2 border">
-                  {welcomeMessage || '(none)'}
-                </p>
-              </div>
+          <div
+            className="grid gap-3 rounded-2xl p-4"
+            style={{ background: 'var(--md-sys-color-surface-container-low)' }}
+          >
+            <ReviewRow label="Template" value={botTemplates.find((t) => t.id === selectedTemplate)?.name ?? selectedTemplate ?? '—'} />
+            <ReviewRow label="Name" value={name} />
+            <ReviewRow label="Personality" value={personality} />
+            <div className="flex items-center justify-between gap-3">
+              <span className="md-typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Theme</span>
+              <span className="inline-flex items-center gap-2 md-typescale-body-medium">
+                <span className="h-4 w-4 rounded-full" style={{ backgroundColor: themeColor }} />
+                {THEME_COLORS.find((c) => c.id === themeColor)?.label}
+              </span>
+            </div>
+            <div>
+              <p className="md-typescale-body-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                Welcome message
+              </p>
+              <p
+                className="md-typescale-body-large mt-2 rounded-xl p-3"
+                style={{ background: 'var(--md-sys-color-surface)' }}
+              >
+                {welcomeMessage || '(none)'}
+              </p>
             </div>
           </div>
         )}
+      </div>
 
-        <DialogFooter className="gap-2">
-          {stepIndex > 0 && (
-            <Button variant="outline" onClick={() => setStepIndex((i) => i - 1)}>
-              <ArrowLeft className="h-4 w-4 mr-1" />
-              Back
-            </Button>
-          )}
-          {currentStep === 'Review' ? (
-            <Button onClick={handleCreate} disabled={!name}>
-              <Check className="h-4 w-4 mr-1" />
-              Create agent
-            </Button>
-          ) : currentStep !== 'Template' ? (
-            <Button onClick={() => setStepIndex((i) => i + 1)} disabled={!canGoNext}>
-              Next
-              <ArrowRight className="h-4 w-4 ml-1" />
-            </Button>
-          ) : null}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <div slot="actions" className="flex flex-wrap gap-2">
+        <md-text-button type="button" onClick={closeDialog}>
+          Cancel
+        </md-text-button>
+        {stepIndex > 0 && (
+          <md-outlined-button type="button" onClick={() => setStepIndex((i) => i - 1)}>
+            <md-icon slot="icon">arrow_back</md-icon>
+            Back
+          </md-outlined-button>
+        )}
+        {currentStep === 'Review' ? (
+          <md-filled-button type="button" onClick={handleCreate} disabled={!name.trim() || undefined}>
+            <md-icon slot="icon">check</md-icon>
+            Create agent
+          </md-filled-button>
+        ) : currentStep !== 'Template' ? (
+          <md-filled-button type="button" onClick={() => setStepIndex((i) => i + 1)} disabled={!canGoNext || undefined}>
+            Next
+            <md-icon slot="icon">arrow_forward</md-icon>
+          </md-filled-button>
+        ) : null}
+      </div>
+    </md-dialog>
+  );
+}
+
+function ReviewRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="md-typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+        {label}
+      </span>
+      <span className="md-typescale-body-medium capitalize">{value}</span>
+    </div>
   );
 }

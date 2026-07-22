@@ -1,6 +1,3 @@
-
-import { Button } from '@/components/ui/button';
-import { AlertTriangle } from 'lucide-react';
 import { Component, ErrorInfo, ReactNode } from 'react';
 
 interface Props {
@@ -28,29 +25,42 @@ class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="flex h-screen w-full flex-col items-center justify-center bg-background p-4 text-center">
-          <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/20">
-            <AlertTriangle className="h-10 w-10 text-red-600 dark:text-red-500" />
-          </div>
-          <h1 className="mb-2 text-3xl font-bold tracking-tight">Something went wrong</h1>
-          <p className="mb-8 text-muted-foreground lg:max-w-md">
+        <div
+          className="grid min-h-screen place-items-center gap-4 p-6 text-center"
+          style={{
+            background: 'var(--md-sys-color-surface)',
+            color: 'var(--md-sys-color-on-surface)',
+          }}
+        >
+          <span
+            className="md-list-item__icon--danger grid h-16 w-16 place-items-center rounded-full"
+            style={{
+              background: 'var(--md-sys-color-error-container)',
+              color: 'var(--md-sys-color-on-error-container)',
+            }}
+          >
+            <md-icon style={{ fontSize: '2rem' }}>error</md-icon>
+          </span>
+          <h1 className="md-typescale-headline-small m-0">Something went wrong</h1>
+          <p
+            className="md-typescale-body-large m-0 max-w-md"
+            style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+          >
             We apologize for the inconvenience. A critical error has occurred.
           </p>
-          <div className="flex gap-4">
-            <Button
-              variant="outline"
-              onClick={() => window.location.reload()}
-            >
-              Reload Page
-            </Button>
-            <Button
+          <div className="flex flex-wrap justify-center gap-3">
+            <md-outlined-button type="button" onClick={() => window.location.reload()}>
+              Reload page
+            </md-outlined-button>
+            <md-filled-button
+              type="button"
               onClick={() => {
                 this.setState({ hasError: false });
                 window.location.href = '/';
               }}
             >
-              Return Home
-            </Button>
+              Return home
+            </md-filled-button>
           </div>
         </div>
       );

@@ -1,17 +1,3 @@
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
 import {
   useActions,
   useCreateAction,
@@ -19,7 +5,6 @@ import {
   useUpdateAction,
   type BotAction,
 } from '@/hooks/useActions';
-import { Loader2, Plus, Trash2, Zap } from 'lucide-react';
 import { useState } from 'react';
 
 interface ActionsManagerProps {
@@ -98,85 +83,84 @@ function ActionForm({
   const isPending = createAction.isPending || updateAction.isPending;
 
   return (
-    <Card className="border-primary/30">
-      <CardContent className="pt-6 space-y-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label>Action Name</Label>
-            <Input
-              placeholder="check_order_status"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>HTTP Method</Label>
-            <Select value={method} onValueChange={setMethod}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="GET">GET</SelectItem>
-                <SelectItem value="POST">POST</SelectItem>
-                <SelectItem value="PUT">PUT</SelectItem>
-                <SelectItem value="DELETE">DELETE</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+    <section
+      className="md-card md-card--outlined"
+      style={{ boxShadow: 'inset 0 0 0 1px var(--md-sys-color-primary)' }}
+    >
+      <div className="md-card__body md-stack">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <md-filled-text-field
+            label="Action name"
+            placeholder="check_order_status"
+            value={name}
+            style={{ width: '100%' }}
+            onInput={(event) => setName((event.target as HTMLInputElement).value)}
+          />
+          <md-outlined-select
+            label="HTTP method"
+            value={method}
+            onChange={(event) => {
+              const value = (event.target as HTMLElement & { value?: string }).value;
+              if (value) setMethod(value);
+            }}
+          >
+            {['GET', 'POST', 'PUT', 'DELETE'].map((m) => (
+              <md-select-option key={m} value={m}>
+                <div slot="headline">{m}</div>
+              </md-select-option>
+            ))}
+          </md-outlined-select>
         </div>
 
-        <div className="space-y-2">
-          <Label>Description (tells the AI when to use this action)</Label>
-          <Input
-            placeholder="Check the status of a customer order by order ID"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </div>
+        <md-filled-text-field
+          label="Description (when AI should use this)"
+          placeholder="Check the status of a customer order by order ID"
+          value={description}
+          style={{ width: '100%' }}
+          onInput={(event) => setDescription((event.target as HTMLInputElement).value)}
+        />
 
-        <div className="space-y-2">
-          <Label>API URL</Label>
-          <Input
-            placeholder="https://api.example.com/orders/{order_id}"
-            value={apiUrl}
-            onChange={(e) => setApiUrl(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">
-            Use {'{'} {'}'} placeholders for parameters, e.g. /orders/{'{order_id}'}
-          </p>
-        </div>
+        <md-filled-text-field
+          label="API URL"
+          placeholder="https://api.example.com/orders/{order_id}"
+          value={apiUrl}
+          style={{ width: '100%' }}
+          supporting-text="Use {placeholders} for parameters"
+          onInput={(event) => setApiUrl((event.target as HTMLInputElement).value)}
+        />
 
-        <div className="space-y-2">
-          <Label>Parameters (JSON Schema)</Label>
-          <Textarea
-            className="font-mono text-xs min-h-[100px]"
-            value={paramsStr}
-            onChange={(e) => setParamsStr(e.target.value)}
-            placeholder='{"type":"object","properties":{"order_id":{"type":"string","description":"Order ID"}},"required":["order_id"]}'
-          />
-        </div>
+        <md-filled-text-field
+          label="Parameters (JSON schema)"
+          type="textarea"
+          rows={4}
+          value={paramsStr}
+          style={{ width: '100%' }}
+          onInput={(event) => setParamsStr((event.target as HTMLInputElement).value)}
+        />
 
-        <div className="space-y-2">
-          <Label>Headers (JSON)</Label>
-          <Textarea
-            className="font-mono text-xs min-h-[60px]"
-            value={headersStr}
-            onChange={(e) => setHeadersStr(e.target.value)}
-            placeholder='{"Authorization": "Bearer YOUR_API_KEY"}'
-          />
-        </div>
+        <md-filled-text-field
+          label="Headers (JSON)"
+          type="textarea"
+          rows={3}
+          value={headersStr}
+          style={{ width: '100%' }}
+          onInput={(event) => setHeadersStr((event.target as HTMLInputElement).value)}
+        />
 
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={onClose} disabled={isPending}>
+          <md-outlined-button type="button" onClick={onClose} disabled={isPending || undefined}>
             Cancel
-          </Button>
-          <Button onClick={handleSubmit} disabled={isPending || !name.trim() || !description.trim() || !apiUrl.trim()}>
-            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {action ? 'Update' : 'Create'} Action
-          </Button>
+          </md-outlined-button>
+          <md-filled-button
+            type="button"
+            onClick={handleSubmit}
+            disabled={isPending || !name.trim() || !description.trim() || !apiUrl.trim() || undefined}
+          >
+            {isPending ? 'Saving…' : action ? 'Update action' : 'Create action'}
+          </md-filled-button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -188,93 +172,91 @@ export function ActionsManager({ botId }: ActionsManagerProps) {
   const [editingAction, setEditingAction] = useState<BotAction | null>(null);
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <Zap className="h-5 w-5" />
-              AI Actions
-            </CardTitle>
-            <CardDescription>
-              Define API actions your agent can execute during conversations
-            </CardDescription>
-          </div>
-          <Button size="sm" onClick={() => { setEditingAction(null); setShowForm(true); }}>
-            <Plus className="h-4 w-4 mr-1" />
-            Add Action
-          </Button>
+    <section className="md-card">
+      <div className="md-card__header">
+        <div>
+          <h2 className="md-typescale-title-medium m-0">AI actions</h2>
+          <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            Define API actions your agent can execute during conversations
+          </p>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
+        <md-filled-tonal-button
+          type="button"
+          onClick={() => {
+            setEditingAction(null);
+            setShowForm(true);
+          }}
+        >
+          <md-icon slot="icon">add</md-icon>
+          Add action
+        </md-filled-tonal-button>
+      </div>
+      <div className="md-card__body md-stack">
         {(showForm || editingAction) && (
           <ActionForm
             botId={botId}
             action={editingAction ?? undefined}
-            onClose={() => { setShowForm(false); setEditingAction(null); }}
+            onClose={() => {
+              setShowForm(false);
+              setEditingAction(null);
+            }}
           />
         )}
 
         {isLoading ? (
-          <div className="flex justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin" />
+          <div className="grid place-items-center py-8">
+            <md-circular-progress indeterminate />
           </div>
         ) : actions.length === 0 && !showForm ? (
-          <div className="text-center py-8 text-muted-foreground">
-            <Zap className="h-10 w-10 mx-auto mb-3 opacity-30" />
-            <p className="text-sm">No actions configured yet.</p>
-            <p className="text-xs mt-1">
+          <div className="grid place-items-center gap-2 py-10 text-center">
+            <span className="md-metric__icon"><md-icon>bolt</md-icon></span>
+            <p className="md-typescale-body-large m-0">No actions configured yet</p>
+            <p className="md-typescale-body-medium m-0 max-w-md" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
               Actions let your agent call external APIs—check orders, book appointments, look up data, and more.
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="md-list">
             {actions.map((action) => (
-              <div
-                key={action.id}
-                className="flex items-center justify-between gap-2 rounded-lg border p-3"
-              >
-                <div className="flex items-center gap-3 flex-1 min-w-0">
-                  <Switch
-                    checked={action.is_active}
-                    onCheckedChange={(checked) =>
-                      updateAction.mutate({ id: action.id, botId, is_active: checked })
-                    }
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-medium truncate">{action.name}</span>
-                      <Badge variant="outline" className="text-[10px] px-1.5">
-                        {action.method}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground truncate">{action.description}</p>
+              <div key={action.id} className="md-list-item" style={{ cursor: 'default' }}>
+                <md-switch
+                  selected={!!action.is_active}
+                  aria-label={action.is_active ? `Disable ${action.name}` : `Enable ${action.name}`}
+                  onChange={() =>
+                    updateAction.mutate({ id: action.id, botId, is_active: !action.is_active })
+                  }
+                />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="md-list-item__title font-mono">{action.name}</span>
+                    <span className="md-chip">{action.method}</span>
                   </div>
+                  <p className="md-list-item__support m-0 truncate">{action.description}</p>
                 </div>
-                <div className="flex gap-1 shrink-0">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={() => { setEditingAction(action); setShowForm(false); }}
+                <div className="flex shrink-0 gap-1">
+                  <md-text-button
+                    type="button"
+                    onClick={() => {
+                      setEditingAction(action);
+                      setShowForm(false);
+                    }}
                   >
-                    <span className="text-xs">Edit</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-destructive"
+                    Edit
+                  </md-text-button>
+                  <md-icon-button
+                    type="button"
+                    aria-label={`Delete ${action.name}`}
+                    disabled={deleteAction.isPending || undefined}
                     onClick={() => deleteAction.mutate({ id: action.id, botId })}
-                    disabled={deleteAction.isPending}
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                    <md-icon>delete</md-icon>
+                  </md-icon-button>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

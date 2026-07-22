@@ -1,12 +1,8 @@
 import { DocumentList } from '@/components/documents/DocumentList';
 import { DocumentUploader } from '@/components/documents/DocumentUploader';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { useDeleteDocument, useDocuments, useScrapeUrl, useUploadDocument } from '@/hooks/useDocuments';
-import { ArrowLeft, Globe, Loader2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
 export default function BotDocuments() {
@@ -38,83 +34,92 @@ export default function BotDocuments() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="md-stack-lg pb-20">
       <PageHeader
-        eyebrow="Agent knowledge"
-        title="Knowledge base"
-        description="Upload files or import public pages to ground this agent’s answers."
-        actions={<Button variant="outline" asChild><Link to="/dashboard/bots"><ArrowLeft className="h-4 w-4" />All agents</Link></Button>}
+        eyebrow="Knowledge"
+        title="Ground this agent"
+        description="Sources must be Ready before you trust production answers."
+        actions={
+          <>
+            <md-outlined-button href={`/dashboard/bots/${id}`}>
+              <md-icon slot="icon">tune</md-icon>
+              Builder
+            </md-outlined-button>
+            <md-filled-button href={`/dashboard/bots/${id}/preview`}>
+              <md-icon slot="icon">science</md-icon>
+              Test agent
+            </md-filled-button>
+          </>
+        }
       />
 
-      <div className="app-split-grid app-split-grid--knowledge grid gap-6">
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Upload Document</CardTitle>
-              <CardDescription>
-                Add PDFs, text files, or markdown documents
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <DocumentUploader
-                onUpload={handleUpload}
-                isUploading={uploadMutation.isPending}
-              />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Globe className="h-5 w-5" />
-                Import from URL
-              </CardTitle>
-              <CardDescription>
-                Paste a webpage URL to automatically extract and train on its content
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  placeholder="https://example.com/docs/getting-started"
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleScrapeUrl()}
-                  disabled={scrapeMutation.isPending}
-                />
-                <Button
-                  onClick={handleScrapeUrl}
-                  disabled={!urlInput.trim() || scrapeMutation.isPending}
-                >
-                  {scrapeMutation.isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    'Import'
-                  )}
-                </Button>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="md-stack">
+          <section className="md-card">
+            <div className="md-card__header">
+              <div>
+                <h2 className="md-typescale-title-medium m-0">Upload</h2>
+                <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  PDF, Markdown, or text
+                </p>
               </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Works with any public webpage — blog posts, docs, FAQs, etc.
-              </p>
-            </CardContent>
-          </Card>
+            </div>
+            <div className="md-card__body">
+              <DocumentUploader onUpload={handleUpload} isUploading={uploadMutation.isPending} />
+            </div>
+          </section>
+
+          <section className="md-card">
+            <div className="md-card__header">
+              <div>
+                <h2 className="md-typescale-title-medium m-0">Import from URL</h2>
+                <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  Public docs, FAQs, and help centers
+                </p>
+              </div>
+            </div>
+            <div className="md-card__body md-stack">
+              <md-filled-text-field
+                label="Page URL"
+                type="url"
+                style={{ width: '100%' }}
+                value={urlInput}
+                disabled={scrapeMutation.isPending || undefined}
+                onInput={(event) => setUrlInput((event.target as HTMLInputElement).value)}
+              />
+              <md-filled-button
+                type="button"
+                onClick={handleScrapeUrl}
+                disabled={!urlInput.trim() || scrapeMutation.isPending || undefined}
+              >
+                {scrapeMutation.isPending ? 'Importing…' : 'Import URL'}
+                {!scrapeMutation.isPending && <md-icon slot="icon">download</md-icon>}
+              </md-filled-button>
+            </div>
+          </section>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Knowledge Base</CardTitle>
-            <CardDescription>
-              {documents.length} document{documents.length !== 1 ? 's' : ''} in knowledge base
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+        <section className="md-card">
+          <div className="md-card__header">
+            <div>
+              <h2 className="md-typescale-title-medium m-0">Sources</h2>
+              <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                {documents.length} document{documents.length !== 1 ? 's' : ''} in knowledge base
+              </p>
+            </div>
+            <md-outlined-button href="/dashboard/bots">
+              <md-icon slot="icon">arrow_back</md-icon>
+              Agents
+            </md-outlined-button>
+          </div>
+          <div className="md-card__body">
             <DocumentList
               documents={documents}
               onDelete={handleDelete}
               isDeleting={deleteMutation.isPending}
             />
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       </div>
     </div>
   );

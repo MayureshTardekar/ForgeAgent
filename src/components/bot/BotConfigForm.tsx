@@ -1,24 +1,8 @@
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
 import { WidgetThemePicker } from '@/components/bot/WidgetThemePicker';
 import type { WidgetTheme } from '@/components/chat/widget-themes';
 import type { Database } from '@/integrations/supabase/types';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Bot, Briefcase, Key, Loader2, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -52,18 +36,16 @@ interface BotConfigFormProps {
   isSaving?: boolean;
 }
 
-// ─── Provider Metadata ────────────────────────────────────────
-
 const CHAT_PROVIDERS = [
-  { value: 'gemini', label: 'Gemini Flash',  tier: 'Free',    info: '1,500 req/day' },
-  { value: 'groq',   label: 'Groq LLaMA',   tier: 'Free',    info: '14,400 req/day' },
-  { value: 'openai', label: 'OpenAI',        tier: 'Paid',    info: 'Pay-per-use' },
-  { value: 'claude', label: 'Claude',        tier: 'Paid',    info: 'Pay-per-use' },
+  { value: 'gemini', label: 'Gemini Flash', tier: 'Free', info: '1,500 req/day' },
+  { value: 'groq', label: 'Groq LLaMA', tier: 'Free', info: '14,400 req/day' },
+  { value: 'openai', label: 'OpenAI', tier: 'Paid', info: 'Pay-per-use' },
+  { value: 'claude', label: 'Claude', tier: 'Paid', info: 'Pay-per-use' },
 ] as const;
 
 const EMBEDDING_PROVIDERS = [
   { value: 'gemini', label: 'Gemini Embed', tier: 'Free', info: '1,500 req/day' },
-  { value: 'openai', label: 'OpenAI Ada',   tier: 'Paid', info: 'Pay-per-use' },
+  { value: 'openai', label: 'OpenAI Ada', tier: 'Paid', info: 'Pay-per-use' },
 ] as const;
 
 const PAID_PROVIDERS = ['openai', 'claude'];
@@ -123,8 +105,6 @@ const BUSINESS_PRESETS = [
   },
 ] as const;
 
-// ─── Component ────────────────────────────────────────────────
-
 export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
   const queryClient = useQueryClient();
   const [welcomeMessage, setWelcomeMessage] = useState(
@@ -149,7 +129,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
     bot.bot_configs?.personality ?? 'professional',
   );
   const [primaryColor, setPrimaryColor] = useState(
-    bot.bot_configs?.primary_color ?? '#dfff68',
+    bot.bot_configs?.primary_color ?? '#c53628',
   );
   const savedAvatarUrl = (bot.bot_configs as { avatar_url?: string | null } | null)?.avatar_url ?? '';
   const [avatarUrl, setAvatarUrl] = useState(savedAvatarUrl);
@@ -192,12 +172,10 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Show local preview immediately
     const reader = new FileReader();
     reader.onloadend = () => setAvatarPreview(reader.result as string);
     reader.readAsDataURL(file);
 
-    // Upload to Supabase Storage
     setIsUploadingAvatar(true);
     try {
       const ext = file.name.split('.').pop();
@@ -225,16 +203,17 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
         queryClient.invalidateQueries({ queryKey: ['bots'] }),
       ]);
       toast.success('Avatar uploaded and saved!');
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Check Supabase Storage policies';
       console.error('Avatar upload failed:', err);
-      toast.error(`Avatar upload failed: ${err?.message ?? 'Check Supabase Storage policies'}`);
-      setAvatarPreview(savedAvatarUrl); // revert preview to last saved
+      toast.error(`Avatar upload failed: ${message}`);
+      setAvatarPreview(savedAvatarUrl);
     } finally {
       setIsUploadingAvatar(false);
     }
   };
 
-  const applyBusinessPreset = (preset: typeof BUSINESS_PRESETS[number]) => {
+  const applyBusinessPreset = (preset: (typeof BUSINESS_PRESETS)[number]) => {
     setBusinessContext(preset.business_context);
     setBrandVoice(preset.brand_voice);
     setResponseStyle(preset.response_style);
@@ -254,8 +233,8 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
       embedding_provider: embeddingProvider,
       widget_theme: widgetTheme,
       use_own_key: useOwnKey,
-      suggested_messages: suggestedMessages.filter(m => m.trim().length > 0),
-      quick_replies: quickReplies.filter(r => r.trim().length > 0),
+      suggested_messages: suggestedMessages.filter((m) => m.trim().length > 0),
+      quick_replies: quickReplies.filter((r) => r.trim().length > 0),
       cta_button_label: ctaButtonLabel.trim() || null,
       cta_button_url: ctaButtonUrl.trim() || null,
       business_context: businessContext.trim(),
@@ -266,28 +245,39 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Configuration</CardTitle>
-        <CardDescription>Customize your bot's behavior, appearance, and AI provider</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <form className="space-y-6" onSubmit={handleSubmit}>
-
-          {/* Bot Avatar */}
-          <div className="space-y-3">
-            <Label>Bot Avatar</Label>
-            <p className="text-xs text-muted-foreground">
+    <section className="md-card">
+      <div className="md-card__header">
+        <div>
+          <h2 className="md-typescale-title-medium m-0">Configuration</h2>
+          <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            Customize behavior, appearance, and AI provider
+          </p>
+        </div>
+      </div>
+      <div className="md-card__body">
+        <form className="md-stack-lg" onSubmit={handleSubmit}>
+          {/* Avatar */}
+          <div className="md-stack">
+            <p className="md-typescale-label-large m-0">Bot avatar</p>
+            <p className="md-typescale-body-small m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
               Customize the icon that appears in the chat widget.
             </p>
             <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16 border-2 border-border">
-                <AvatarImage src={avatarPreview} alt="Agent avatar" />
-                <AvatarFallback className="bg-primary text-primary-foreground">
-                  <Bot className="h-6 w-6" />
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex flex-col gap-2">
+              <div
+                className="grid h-16 w-16 place-items-center overflow-hidden rounded-full"
+                style={{
+                  background: 'var(--md-sys-color-primary)',
+                  color: 'var(--md-sys-color-on-primary)',
+                  boxShadow: 'inset 0 0 0 2px var(--md-sys-color-outline-variant)',
+                }}
+              >
+                {avatarPreview ? (
+                  <img src={avatarPreview} alt="Agent avatar" className="h-full w-full object-cover" />
+                ) : (
+                  <md-icon>smart_toy</md-icon>
+                )}
+              </div>
+              <div className="md-stack" style={{ gap: '0.5rem' }}>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -295,63 +285,62 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
                   onChange={handleFileChange}
                   className="hidden"
                 />
-                <Button
+                <md-outlined-button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploadingAvatar}
+                  disabled={isUploadingAvatar || undefined}
                 >
-                  {isUploadingAvatar
-                    ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Uploading...</>
-                    : <><Upload className="mr-2 h-4 w-4" />Upload Avatar</>
-                  }
-                </Button>
-                <span className="text-xs text-muted-foreground">Recommended: 64×64px</span>
+                  <md-icon slot="icon">{isUploadingAvatar ? 'hourglass_top' : 'upload'}</md-icon>
+                  {isUploadingAvatar ? 'Uploading…' : 'Upload avatar'}
+                </md-outlined-button>
+                <span className="md-typescale-label-small" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  Recommended: 64×64px
+                </span>
               </div>
             </div>
-            <Input
-              placeholder="Or paste image URL..."
+            <md-filled-text-field
+              label="Or paste image URL"
               value={avatarUrl}
-              onChange={(e) => { setAvatarUrl(e.target.value); setAvatarPreview(e.target.value); }}
+              style={{ width: '100%' }}
+              onInput={(event) => {
+                const value = (event.target as HTMLInputElement).value;
+                setAvatarUrl(value);
+                setAvatarPreview(value);
+              }}
             />
           </div>
 
-          {/* Welcome Message */}
-          <div className="space-y-2">
-            <Label htmlFor="welcome">Welcome Message</Label>
-            <Textarea
-              id="welcome"
-              placeholder="Hello! How can I help you today?"
-              value={welcomeMessage}
-              onChange={(e) => setWelcomeMessage(e.target.value)}
-            />
-          </div>
+          <md-filled-text-field
+            label="Welcome message"
+            type="textarea"
+            rows={2}
+            value={welcomeMessage}
+            style={{ width: '100%' }}
+            onInput={(event) => setWelcomeMessage((event.target as HTMLInputElement).value)}
+          />
 
-          {/* Agent Instructions */}
-          <div className="space-y-2">
-            <Label htmlFor="instructions">Agent instructions</Label>
-            <p className="text-xs text-muted-foreground">
-              Define your agent’s purpose and scope. For example: “Only answer questions about Git. For unrelated topics, guide users back to Git.”
-            </p>
-            <Textarea
-              id="instructions"
-              placeholder="e.g. You are a Git guide. Only answer questions about Git, GitHub, and version control. For anything else, politely redirect."
-              value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
-              rows={3}
-            />
-          </div>
+          <md-filled-text-field
+            label="Agent instructions"
+            type="textarea"
+            rows={3}
+            value={instructions}
+            style={{ width: '100%' }}
+            supporting-text="Define purpose and scope — e.g. only answer Git questions."
+            onInput={(event) => setInstructions((event.target as HTMLInputElement).value)}
+          />
 
-          {/* Business Adaptation */}
-          <div className="group space-y-4 rounded-2xl border border-border/70 bg-muted/30 p-4">
+          {/* Business adaptation */}
+          <div
+            className="md-stack rounded-xl p-4"
+            style={{ background: 'var(--md-sys-color-surface-container)' }}
+          >
             <div className="flex items-start gap-3">
-              <div className="app-icon-tile rounded-md bg-primary p-2 text-primary-foreground">
-                <Briefcase className="h-4 w-4" />
-              </div>
+              <span className="md-list-item__icon shrink-0" aria-hidden>
+                <md-icon>business_center</md-icon>
+              </span>
               <div>
-                <Label className="text-base font-semibold">Business Adaptation</Label>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="md-typescale-title-medium m-0">Business adaptation</p>
+                <p className="md-typescale-body-small m-0 mt-0.5" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
                   Teach the agent how this client works, sounds, sells, and escalates.
                 </p>
               </div>
@@ -359,330 +348,283 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
 
             <div className="grid gap-2 sm:grid-cols-2">
               {BUSINESS_PRESETS.map((preset) => (
-                <Button
+                <md-outlined-button
                   key={preset.label}
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  className="justify-start"
                   onClick={() => applyBusinessPreset(preset)}
                 >
-                  <Sparkles className="mr-2 h-3.5 w-3.5" />
+                  <md-icon slot="icon">auto_awesome</md-icon>
                   {preset.label}
-                </Button>
+                </md-outlined-button>
               ))}
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="response-style">Response Style</Label>
-              <Select value={responseStyle} onValueChange={setResponseStyle}>
-                <SelectTrigger id="response-style">
-                  <SelectValue placeholder="Select response style" />
-                </SelectTrigger>
-                <SelectContent>
-                  {RESPONSE_STYLES.map((style) => (
-                    <SelectItem key={style.value} value={style.value} textValue={style.label}>
-                      <div className="flex flex-col">
-                        <span>{style.label}</span>
-                        <span className="text-xs text-muted-foreground">{style.helper}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <md-outlined-select
+              label="Response style"
+              value={responseStyle}
+              onChange={(event) => {
+                const value = (event.target as HTMLElement & { value?: string }).value;
+                if (value) setResponseStyle(value);
+              }}
+            >
+              {RESPONSE_STYLES.map((style) => (
+                <md-select-option key={style.value} value={style.value}>
+                  <div slot="headline">{style.label}</div>
+                  <div slot="supporting-text">{style.helper}</div>
+                </md-select-option>
+              ))}
+            </md-outlined-select>
 
-            <div className="space-y-2">
-              <Label htmlFor="business-context">Client Business Context</Label>
-              <Textarea
-                id="business-context"
-                placeholder="e.g. AWS learning academy for beginners. Users are students and founders who need a practical roadmap, verified resources, and course guidance."
-                value={businessContext}
-                onChange={(e) => setBusinessContext(e.target.value)}
-                rows={4}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="brand-voice">Brand Voice</Label>
-              <Textarea
-                id="brand-voice"
-                placeholder="e.g. Friendly, direct, Hinglish-friendly, no jargon unless the user asks for depth."
-                value={brandVoice}
-                onChange={(e) => setBrandVoice(e.target.value)}
-                rows={2}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="handoff-guidance">Human Handoff Guidance</Label>
-              <Input
-                id="handoff-guidance"
-                placeholder="e.g. Connect the user with an AWS mentor and include their goal."
-                value={handoffGuidance}
-                onChange={(e) => setHandoffGuidance(e.target.value)}
-              />
-            </div>
+            <md-filled-text-field
+              label="Client business context"
+              type="textarea"
+              rows={4}
+              value={businessContext}
+              style={{ width: '100%' }}
+              onInput={(event) => setBusinessContext((event.target as HTMLInputElement).value)}
+            />
+            <md-filled-text-field
+              label="Brand voice"
+              type="textarea"
+              rows={2}
+              value={brandVoice}
+              style={{ width: '100%' }}
+              onInput={(event) => setBrandVoice((event.target as HTMLInputElement).value)}
+            />
+            <md-filled-text-field
+              label="Human handoff guidance"
+              value={handoffGuidance}
+              style={{ width: '100%' }}
+              onInput={(event) => setHandoffGuidance((event.target as HTMLInputElement).value)}
+            />
           </div>
 
-          {/* Suggested Messages */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+          {/* Suggested messages */}
+          <div className="md-stack">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <Label>Suggested Messages</Label>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Quick-click questions shown when chat opens (max 4)
+                <p className="md-typescale-label-large m-0">Suggested messages</p>
+                <p className="md-typescale-body-small m-0 mt-0.5" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  Quick-click questions when chat opens (max 4)
                 </p>
               </div>
               {suggestedMessages.length < 4 && (
-                <Button
+                <md-text-button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   onClick={() => setSuggestedMessages([...suggestedMessages, ''])}
                 >
-                  <Plus className="h-3 w-3 mr-1" />
+                  <md-icon slot="icon">add</md-icon>
                   Add
-                </Button>
+                </md-text-button>
               )}
             </div>
             {suggestedMessages.length === 0 && (
-              <p className="text-xs text-muted-foreground italic">
-                No suggestions yet. Add up to 4 preset questions.
+              <p className="md-typescale-body-small m-0 italic" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                No suggestions yet.
               </p>
             )}
             {suggestedMessages.map((msg, i) => (
-              <div key={i} className="flex gap-2">
-                <Input
-                  placeholder={`e.g. "What are your pricing plans?"`}
+              <div key={i} className="flex items-end gap-2">
+                <md-filled-text-field
+                  label={`Suggestion ${i + 1}`}
                   value={msg}
-                  onChange={(e) => {
+                  style={{ flex: 1, width: '100%' }}
+                  onInput={(event) => {
                     const updated = [...suggestedMessages];
-                    updated[i] = e.target.value;
+                    updated[i] = (event.target as HTMLInputElement).value;
                     setSuggestedMessages(updated);
                   }}
-                  maxLength={80}
                 />
-                <Button
+                <md-icon-button
                   type="button"
-                  variant="ghost"
-                  size="icon"
+                  aria-label="Remove suggestion"
                   onClick={() => setSuggestedMessages(suggestedMessages.filter((_, j) => j !== i))}
                 >
-                  <Trash2 className="h-4 w-4 text-destructive" />
-                </Button>
+                  <md-icon>delete</md-icon>
+                </md-icon-button>
               </div>
             ))}
           </div>
 
-          {/* Quick Replies */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+          {/* Quick replies */}
+          <div className="md-stack">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <Label>Quick Replies</Label>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Pill buttons shown below the latest agent message (max 5)
+                <p className="md-typescale-label-large m-0">Quick replies</p>
+                <p className="md-typescale-body-small m-0 mt-0.5" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  Pill buttons below the latest agent message (max 5)
                 </p>
               </div>
               {quickReplies.length < 5 && (
-                <Button
+                <md-text-button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   onClick={() => setQuickReplies([...quickReplies, ''])}
                 >
-                  <Plus className="h-3 w-3 mr-1" />
+                  <md-icon slot="icon">add</md-icon>
                   Add
-                </Button>
+                </md-text-button>
               )}
             </div>
-            {quickReplies.length === 0 && (
-              <p className="text-xs text-muted-foreground italic">
-                No quick replies yet. Add up to 5.
-              </p>
-            )}
             {quickReplies.map((reply, i) => (
-              <div key={i} className="flex gap-2">
-                <Input
-                  placeholder={`e.g. "How does pricing work?"`}
+              <div key={i} className="flex items-end gap-2">
+                <md-filled-text-field
+                  label={`Quick reply ${i + 1}`}
                   value={reply}
-                  onChange={(e) => {
+                  style={{ flex: 1, width: '100%' }}
+                  onInput={(event) => {
                     const updated = [...quickReplies];
-                    updated[i] = e.target.value;
+                    updated[i] = (event.target as HTMLInputElement).value;
                     setQuickReplies(updated);
                   }}
-                  maxLength={60}
                 />
-                <Button
+                <md-icon-button
                   type="button"
-                  variant="ghost"
-                  size="icon"
+                  aria-label="Remove quick reply"
                   onClick={() => setQuickReplies(quickReplies.filter((_, j) => j !== i))}
                 >
-                  <Trash2 className="h-4 w-4 text-destructive" />
-                </Button>
+                  <md-icon>delete</md-icon>
+                </md-icon-button>
               </div>
             ))}
           </div>
 
-          {/* Welcome CTA Button */}
-          <div className="space-y-3">
-            <div>
-              <Label>Welcome Message CTA Button</Label>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                A call-to-action button inside the welcome message. Leave blank to hide.
-              </p>
-            </div>
-            <Input
-              placeholder="Button label, e.g. See pricing"
+          {/* CTA */}
+          <div className="md-stack">
+            <p className="md-typescale-label-large m-0">Welcome CTA button</p>
+            <p className="md-typescale-body-small m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              Leave blank to hide.
+            </p>
+            <md-filled-text-field
+              label="Button label"
               value={ctaButtonLabel}
-              onChange={(e) => setCtaButtonLabel(e.target.value)}
-              maxLength={50}
+              style={{ width: '100%' }}
+              onInput={(event) => setCtaButtonLabel((event.target as HTMLInputElement).value)}
             />
-            <Input
-              placeholder="URL, e.g. https://yoursite.com/pricing"
+            <md-filled-text-field
+              label="Button URL"
+              type="url"
               value={ctaButtonUrl}
-              onChange={(e) => setCtaButtonUrl(e.target.value)}
+              style={{ width: '100%' }}
+              onInput={(event) => setCtaButtonUrl((event.target as HTMLInputElement).value)}
             />
           </div>
 
-          {/* Personality */}
-          <div className="space-y-2">
-            <Label htmlFor="personality">Personality</Label>
-            <Input
-              id="personality"
-              value={personality}
-              onChange={(e) => setPersonality(e.target.value)}
+          <md-filled-text-field
+            label="Personality"
+            value={personality}
+            style={{ width: '100%' }}
+            onInput={(event) => setPersonality((event.target as HTMLInputElement).value)}
+          />
+
+          <div className="flex items-end gap-2">
+            <input
+              type="color"
+              value={primaryColor}
+              onChange={(e) => setPrimaryColor(e.target.value)}
+              aria-label="Primary color"
+              className="h-14 w-14 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent p-1"
+            />
+            <md-filled-text-field
+              label="Primary color"
+              value={primaryColor}
+              style={{ flex: 1, width: '100%' }}
+              onInput={(event) => setPrimaryColor((event.target as HTMLInputElement).value)}
             />
           </div>
 
-          {/* Primary Color */}
-          <div className="space-y-2">
-            <Label htmlFor="color">Primary Color</Label>
-            <div className="flex gap-2">
-              <Input
-                id="color"
-                type="color"
-                value={primaryColor}
-                onChange={(e) => setPrimaryColor(e.target.value)}
-                className="w-12 h-10 p-1"
-              />
-              <Input
-                type="text"
-                value={primaryColor}
-                onChange={(e) => setPrimaryColor(e.target.value)}
-                className="flex-1"
-              />
-            </div>
-          </div>
-
-          {/* ── AI Provider Section ── */}
-          <div className="space-y-4 pt-2 border-t">
+          {/* AI provider */}
+          <div
+            className="md-stack pt-4"
+            style={{ borderTop: '1px solid var(--md-sys-color-outline-variant)' }}
+          >
             <div>
-              <Label className="text-base font-semibold">AI Provider</Label>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Choose the AI model for chat responses and document embeddings.
+              <p className="md-typescale-title-medium m-0">AI provider</p>
+              <p className="md-typescale-body-small m-0 mt-0.5" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                Choose models for chat responses and document embeddings.
               </p>
             </div>
 
-            {/* Chat Provider */}
-            <div className="space-y-2">
-              <Label htmlFor="chat-provider">Chat Model</Label>
-              <Select value={chatProvider} onValueChange={setChatProvider}>
-                <SelectTrigger id="chat-provider">
-                  <SelectValue placeholder="Select chat provider" />
-                </SelectTrigger>
-                <SelectContent>
-                  {CHAT_PROVIDERS.map((p) => (
-                    <SelectItem key={p.value} value={p.value}>
-                      <div className="flex items-center gap-2">
-                        <span>{p.label}</span>
-                        <Badge
-                          variant={p.tier === 'Free' ? 'default' : 'secondary'}
-                          className="text-[10px] h-4 px-1"
-                        >
-                          {p.tier}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">{p.info}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <md-outlined-select
+              label="Chat model"
+              value={chatProvider}
+              onChange={(event) => {
+                const value = (event.target as HTMLElement & { value?: string }).value;
+                if (value) setChatProvider(value);
+              }}
+            >
+              {CHAT_PROVIDERS.map((p) => (
+                <md-select-option key={p.value} value={p.value}>
+                  <div slot="headline">{p.label} · {p.tier}</div>
+                  <div slot="supporting-text">{p.info}</div>
+                </md-select-option>
+              ))}
+            </md-outlined-select>
 
-            {/* Embedding Provider */}
-            <div className="space-y-2">
-              <Label htmlFor="embed-provider">Embedding Model</Label>
-              <Select value={embeddingProvider} onValueChange={setEmbeddingProvider}>
-                <SelectTrigger id="embed-provider">
-                  <SelectValue placeholder="Select embedding provider" />
-                </SelectTrigger>
-                <SelectContent>
-                  {EMBEDDING_PROVIDERS.map((p) => (
-                    <SelectItem key={p.value} value={p.value}>
-                      <div className="flex items-center gap-2">
-                        <span>{p.label}</span>
-                        <Badge
-                          variant={p.tier === 'Free' ? 'default' : 'secondary'}
-                          className="text-[10px] h-4 px-1"
-                        >
-                          {p.tier}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">{p.info}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <md-outlined-select
+              label="Embedding model"
+              value={embeddingProvider}
+              onChange={(event) => {
+                const value = (event.target as HTMLElement & { value?: string }).value;
+                if (value) setEmbeddingProvider(value);
+              }}
+            >
+              {EMBEDDING_PROVIDERS.map((p) => (
+                <md-select-option key={p.value} value={p.value}>
+                  <div slot="headline">{p.label} · {p.tier}</div>
+                  <div slot="supporting-text">{p.info}</div>
+                </md-select-option>
+              ))}
+            </md-outlined-select>
 
-            {/* BYOK Toggle */}
-            <div className="flex items-center justify-between rounded-md border p-3">
-              <div className="flex items-center gap-3">
-                <Key className="h-4 w-4 text-muted-foreground" />
-                <div>
-                  <Label htmlFor="use-own-key" className="text-sm font-medium cursor-pointer">
-                    Use Own API Key
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Use your personal API keys from{' '}
-                    <a href="/dashboard/settings" className="underline">Settings</a>
-                    {' '}instead of shared pool
-                  </p>
-                </div>
+            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl p-3"
+              style={{ background: 'var(--md-sys-color-surface-container)' }}
+            >
+              <div className="min-w-0">
+                <div className="md-typescale-body-large">Use own API key</div>
+                <p className="md-typescale-body-small m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  Use personal keys from{' '}
+                  <a href="/dashboard/settings" style={{ color: 'var(--md-sys-color-primary)' }}>
+                    Settings
+                  </a>{' '}
+                  instead of the shared pool
+                </p>
               </div>
-              <Switch
-                id="use-own-key"
-                checked={useOwnKey}
-                onCheckedChange={setUseOwnKey}
+              <md-switch
+                selected={useOwnKey}
+                aria-label="Use own API key"
+                onChange={() => setUseOwnKey((v) => !v)}
               />
-            </div>
+            </label>
 
-            {/* Warning for paid providers */}
             {needsOwnKey && !useOwnKey && (
-              <div className="flex items-start gap-2 rounded-md border border-yellow-300 bg-yellow-50 dark:bg-yellow-950/30 dark:border-yellow-700 p-3 text-sm">
-                <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-yellow-400 mt-0.5 shrink-0" />
-                <p className="text-yellow-800 dark:text-yellow-300">
-                  This provider requires your own API key. Enable "Use Own API Key" above and{' '}
-                  <a href="/dashboard/settings" className="underline font-medium">
-                    add it in Settings → API Keys
+              <div
+                className="flex items-start gap-2 rounded-xl p-3"
+                style={{
+                  background: 'var(--md-sys-color-tertiary-container)',
+                  color: 'var(--md-sys-color-on-tertiary-container)',
+                }}
+              >
+                <md-icon>warning</md-icon>
+                <p className="md-typescale-body-medium m-0">
+                  This provider requires your own API key. Enable &quot;Use own API key&quot; and{' '}
+                  <a href="/dashboard/settings" className="underline">
+                    add it in Settings → API keys
                   </a>
+                  .
                 </p>
               </div>
             )}
           </div>
 
-          {/* ── Widget Theme Section ── */}
-          <div className="pt-2 border-t">
+          <div style={{ borderTop: '1px solid var(--md-sys-color-outline-variant)', paddingTop: '1rem' }}>
             <WidgetThemePicker value={widgetTheme} onChange={setWidgetTheme} />
           </div>
 
-          <Button type="submit" className="w-full" disabled={isSaving}>
-            {isSaving ? 'Saving...' : 'Save Changes'}
-          </Button>
+          <md-filled-button type="submit" disabled={isSaving || undefined} style={{ width: '100%' }}>
+            {isSaving ? 'Saving…' : 'Save changes'}
+          </md-filled-button>
         </form>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

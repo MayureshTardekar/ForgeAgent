@@ -2,11 +2,9 @@ import { ChatInput } from '@/components/chat/ChatInput';
 import { ChatMessage } from '@/components/chat/ChatMessage';
 import { ChatWidgetHeader } from '@/components/chat/ChatWidgetHeader';
 import { ThemedChatWidget } from '@/components/chat/ThemedChatWidget';
-import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { getThemeConfig, type WidgetTheme } from '@/components/chat/widget-themes';
 import { casualFallbackMessage, isCasualOrLowSignalInput } from '@/lib/chatFallback';
-import { MessageCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 interface Message {
@@ -320,18 +318,24 @@ export function ChatWidget({
 
   if (!isOpen) {
     return (
-      <Button
+      <button
+        type="button"
         onClick={() => setIsOpen(true)}
         className={
           avatarUrl
-            ? `${contained ? 'absolute' : 'fixed'} bottom-4 right-4 h-14 w-14 rounded-full !bg-transparent p-0 shadow-none hover:!bg-transparent hover:shadow-none transition-transform duration-300 hover:scale-105 z-50 overflow-visible`
-            : `${contained ? 'absolute' : 'fixed'} bottom-4 right-4 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 z-50`
+            ? `${contained ? 'absolute' : 'fixed'} bottom-4 right-4 z-50 h-14 w-14 overflow-visible rounded-full border-0 bg-transparent p-0 shadow-none transition-transform duration-300 hover:scale-105`
+            : `${contained ? 'absolute' : 'fixed'} bottom-4 right-4 z-50 grid h-14 w-14 place-items-center rounded-full border-0 shadow-lg transition-all duration-300 hover:scale-105 hover:shadow-xl`
         }
-        style={!avatarUrl && (primaryColor || themedLauncher) ? {
-          background: primaryColor || themedLauncher,
-          color: themedLauncherText || readableTextColor(primaryColor),
-        } : undefined}
+        style={
+          !avatarUrl
+            ? {
+                background: primaryColor || themedLauncher || 'var(--md-sys-color-primary, #c53628)',
+                color: themedLauncherText || readableTextColor(primaryColor) || 'var(--md-sys-color-on-primary, #fff8f6)',
+              }
+            : undefined
+        }
         title={`Open ${botName}`}
+        aria-label={`Open ${botName}`}
       >
         {avatarUrl ? (
           <img
@@ -341,9 +345,9 @@ export function ChatWidget({
             draggable={false}
           />
         ) : (
-          <MessageCircle className="h-6 w-6 text-current" />
+          <md-icon style={{ fontSize: '1.5rem' }}>chat</md-icon>
         )}
-      </Button>
+      </button>
     );
   }
 
@@ -397,8 +401,14 @@ export function ChatWidget({
           {suggestedMessages.map((msg) => (
             <button
               key={msg}
+              type="button"
               onClick={() => handleSend(msg)}
-              className="text-xs px-3 py-1.5 rounded-full border border-primary/40 text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+              className="cursor-pointer rounded-full border px-3 py-1.5 text-xs transition-colors"
+              style={{
+                borderColor: 'var(--wt-user-bubble, var(--md-sys-color-primary, #c53628))',
+                color: 'var(--wt-user-bubble, var(--md-sys-color-primary, #c53628))',
+                background: 'transparent',
+              }}
             >
               {msg}
             </button>
@@ -415,11 +425,12 @@ export function ChatWidget({
             {quickReplies.map((reply) => (
               <button
                 key={reply}
+                type="button"
                 onClick={() => handleSend(reply)}
                 className="max-w-full rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
                 style={{
-                  borderColor: 'var(--wt-user-bubble, hsl(var(--primary)))',
-                  color: 'var(--wt-user-bubble, hsl(var(--primary)))',
+                  borderColor: 'var(--wt-user-bubble, var(--md-sys-color-primary, #c53628))',
+                  color: 'var(--wt-user-bubble, var(--md-sys-color-primary, #c53628))',
                   background: 'transparent',
                 }}
               >

@@ -1,34 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import Joyride from 'react-joyride';
-import {
-  AlertTriangle,
-  Bot,
-  CheckCircle2,
-  FileText,
-  FileWarning,
-  HelpCircle,
-  MessageSquare,
-  Plus,
-  Sparkles,
-  Users,
-} from 'lucide-react';
-import { BotCard } from '@/components/dashboard/BotCard';
 import { CreateBotDialog } from '@/components/dashboard/CreateBotDialog';
-import { AttentionItem, ForgeStatus, MetricCell, Panel } from '@/components/forge/ProductSystem';
 import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
-import { Button } from '@/components/ui/button';
-import { useBots, useCreateBot, useDeleteBot, useToggleBotActive } from '@/hooks/useBots';
+import { useBots, useCreateBot } from '@/hooks/useBots';
 import { useDashboardStats } from '@/hooks/useDashboardStats';
 import { useDashboardTour } from '@/hooks/useDashboardTour';
 import type { TemplateType } from '@/lib/templates';
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const { data: bots = [], isLoading } = useBots();
   const { data: stats } = useDashboardStats();
   const createMutation = useCreateBot();
-  const toggleMutation = useToggleBotActive();
-  const deleteMutation = useDeleteBot();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const { run, steps, handleCallback, restart } = useDashboardTour();
 
@@ -37,15 +21,43 @@ export default function Dashboard() {
   const pendingHandoffs = stats?.pendingHandoffs ?? 0;
   const totalDocuments = stats?.totalDocuments ?? 0;
   const totalConversations = stats?.totalConversations ?? 0;
-
-  const attentionCount = Number(pendingHandoffs > 0) + Number(inactiveBots > 0) + Number(bots.length > 0 && totalDocuments === 0);
+  const attentionCount =
+    Number(pendingHandoffs > 0) +
+    Number(inactiveBots > 0) +
+    Number(bots.length > 0 && totalDocuments === 0);
 
   const recommendation = useMemo(() => {
-    if (!bots.length) return { title: 'Create your first agent', copy: 'Start with one focused use case, then connect the smallest useful set of sources.' };
-    if (!totalDocuments) return { title: 'Ground your agents', copy: 'No indexed knowledge is available yet. Add a source before testing or publishing.' };
-    if (pendingHandoffs) return { title: 'Review handoff patterns', copy: `${pendingHandoffs} conversation${pendingHandoffs === 1 ? '' : 's'} needed a human. Review the reasons before changing prompts.` };
-    return { title: 'Run a focused test', copy: 'Your workspace is healthy. Test a high-value question and inspect the retrieved evidence before publishing.' };
-  }, [bots.length, pendingHandoffs, totalDocuments]);
+    if (!bots.length) {
+      return {
+        title: 'Create your first agent',
+        copy: 'Start with one focused use case, then connect the smallest useful set of sources.',
+        action: 'Create agent',
+        onClick: () => setCreateDialogOpen(true),
+      };
+    }
+    if (!totalDocuments) {
+      return {
+        title: 'Ground your agents',
+        copy: 'No indexed knowledge is available yet. Add a source before testing or publishing.',
+        action: 'Add knowledge',
+        onClick: () => navigate('/dashboard/documents'),
+      };
+    }
+    if (pendingHandoffs) {
+      return {
+        title: 'Review handoff patterns',
+        copy: `${pendingHandoffs} conversation${pendingHandoffs === 1 ? '' : 's'} needed a human. Review the reasons before changing prompts.`,
+        action: 'Open handoffs',
+        onClick: () => navigate('/dashboard/handoffs'),
+      };
+    }
+    return {
+      title: 'Run a focused test',
+      copy: 'Your workspace is healthy. Test a high-value question and inspect the retrieved evidence before publishing.',
+      action: 'Test agent',
+      onClick: () => navigate(`/dashboard/bots/${bots[0].id}/preview`),
+    };
+  }, [bots, navigate, pendingHandoffs, totalDocuments]);
 
   const createAgent = (data: {
     name: string;
@@ -58,7 +70,7 @@ export default function Dashboard() {
   if (isLoading) return <PageLoadingState label="Loading overview" />;
 
   return (
-    <div className="space-y-6">
+    <div className="md-stack-lg pb-20">
       <Joyride
         steps={steps}
         run={run}
@@ -66,83 +78,181 @@ export default function Dashboard() {
         continuous
         showSkipButton
         scrollToFirstStep
-        styles={{ options: { zIndex: 10000, primaryColor: '#1868db' }, spotlight: { borderRadius: 8 } }}
+        styles={{ options: { zIndex: 10000, primaryColor: '#9b2b1f' }, spotlight: { borderRadius: 16 } }}
       />
 
       <PageHeader
-        eyebrow="Overview"
+        eyebrow="Home"
         title="What needs attention?"
-        description="Operate agents, resolve issues, and improve answer quality without losing context."
-        aside={<ForgeStatus tone={attentionCount ? 'warning' : 'success'}>{attentionCount ? `${attentionCount} items need review` : 'Workspace healthy'}</ForgeStatus>}
+        description="Operate agents and clear blockers before you publish."
+        aside={
+          <span className={attentionCount ? 'md-chip md-chip--warning' : 'md-chip md-chip--success'}>
+            {attentionCount
+              ? `${attentionCount} item${attentionCount === 1 ? '' : 's'} need review`
+              : 'Workspace healthy'}
+          </span>
+        }
         actions={
           <>
-            <Button variant="ghost" size="icon" onClick={restart} aria-label="Replay workspace tour"><HelpCircle className="h-4 w-4" /></Button>
-            <Button data-tour="create-bot" onClick={() => setCreateDialogOpen(true)}><Plus className="mr-2 h-4 w-4" />Create agent</Button>
+            <md-icon-button type="button" onClick={restart} aria-label="Replay workspace tour">
+              <md-icon>help</md-icon>
+            </md-icon-button>
+            <md-filled-button type="button" data-tour="create-bot" onClick={() => setCreateDialogOpen(true)}>
+              <md-icon slot="icon">add</md-icon>
+              Create agent
+            </md-filled-button>
           </>
         }
       />
 
-      <section className="app-stats-grid grid gap-4" aria-label="Workspace metrics" data-tour="stats-grid">
-        <MetricCell icon={Bot} label="Active agents" value={`${activeBots}/${bots.length}`} meta={inactiveBots ? `${inactiveBots} inactive` : 'All available'} />
-        <MetricCell icon={MessageSquare} label="Conversations" value={totalConversations.toLocaleString()} meta="All-time visitor sessions" />
-        <MetricCell icon={FileText} label="Knowledge sources" value={totalDocuments.toLocaleString()} meta="Across every agent" />
-        <MetricCell icon={Users} label="Human handoffs" value={pendingHandoffs.toLocaleString()} meta={pendingHandoffs ? 'Waiting for action' : 'Inbox clear'} />
+      <section className="md-metric-grid" aria-label="Workspace metrics" data-tour="stats-grid">
+        <article className="md-metric">
+          <span className="md-metric__icon"><md-icon>smart_toy</md-icon></span>
+          <div>
+            <p className="md-metric__value">{activeBots}/{bots.length}</p>
+            <p className="md-metric__label">Active agents</p>
+            <p className="md-metric__meta">{inactiveBots ? `${inactiveBots} inactive` : 'All available'}</p>
+          </div>
+        </article>
+        <article className="md-metric">
+          <span className="md-metric__icon"><md-icon>forum</md-icon></span>
+          <div>
+            <p className="md-metric__value">{totalConversations.toLocaleString()}</p>
+            <p className="md-metric__label">Conversations</p>
+            <p className="md-metric__meta">All-time visitor sessions</p>
+          </div>
+        </article>
+        <article className="md-metric">
+          <span className="md-metric__icon"><md-icon>menu_book</md-icon></span>
+          <div>
+            <p className="md-metric__value">{totalDocuments.toLocaleString()}</p>
+            <p className="md-metric__label">Knowledge sources</p>
+            <p className="md-metric__meta">Across every agent</p>
+          </div>
+        </article>
+        <article className="md-metric">
+          <span className="md-metric__icon"><md-icon>support_agent</md-icon></span>
+          <div>
+            <p className="md-metric__value">{pendingHandoffs.toLocaleString()}</p>
+            <p className="md-metric__label">Human handoffs</p>
+            <p className="md-metric__meta">{pendingHandoffs ? 'Waiting for action' : 'Inbox clear'}</p>
+          </div>
+        </article>
       </section>
 
-      <div className="fa-work-grid">
-        <Panel
-          title="Attention queue"
-          description="Issues are ordered by their impact on answer quality."
-          action={<Link className="text-xs font-medium text-primary" to="/dashboard/analytics">View signals</Link>}
-          flush
-        >
-          <div className="fa-attention-list">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="md-card">
+          <div className="md-card__header">
+            <div>
+              <h2 className="md-typescale-title-medium m-0">Attention</h2>
+              <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                Issues ordered by impact on answer quality.
+              </p>
+            </div>
+            <md-text-button href="/dashboard/analytics">Signals</md-text-button>
+          </div>
+          <div className="md-list">
             {pendingHandoffs > 0 && (
-              <AttentionItem icon={Users} tone="danger" title={`${pendingHandoffs} handoff${pendingHandoffs === 1 ? '' : 's'} waiting`} description="A visitor needs judgement or context from your team." href="/dashboard/handoffs" action="Open inbox" />
+              <button type="button" className="md-list-item" onClick={() => navigate('/dashboard/handoffs')}>
+                <span className="md-list-item__icon md-list-item__icon--danger"><md-icon>support_agent</md-icon></span>
+                <span>
+                  <span className="md-list-item__title">{pendingHandoffs} handoff{pendingHandoffs === 1 ? '' : 's'} waiting</span>
+                  <span className="md-list-item__support block">Visitors need a human</span>
+                </span>
+                <md-icon>chevron_right</md-icon>
+              </button>
             )}
             {bots.length > 0 && totalDocuments === 0 && (
-              <AttentionItem icon={FileWarning} tone="warning" title="Agents have no indexed knowledge" description="Answers cannot be grounded until at least one source is processed." href="/dashboard/documents" action="Add sources" />
+              <button type="button" className="md-list-item" onClick={() => navigate('/dashboard/documents')}>
+                <span className="md-list-item__icon md-list-item__icon--warning"><md-icon>warning</md-icon></span>
+                <span>
+                  <span className="md-list-item__title">No indexed knowledge</span>
+                  <span className="md-list-item__support block">Add a source before trusting answers</span>
+                </span>
+                <md-icon>chevron_right</md-icon>
+              </button>
             )}
             {inactiveBots > 0 && (
-              <AttentionItem icon={AlertTriangle} tone="warning" title={`${inactiveBots} inactive agent${inactiveBots === 1 ? '' : 's'}`} description="Review configuration and testing status before enabling these agents." href="/dashboard/bots" action="Review agents" />
+              <button type="button" className="md-list-item" onClick={() => navigate('/dashboard/bots')}>
+                <span className="md-list-item__icon md-list-item__icon--warning"><md-icon>pause_circle</md-icon></span>
+                <span>
+                  <span className="md-list-item__title">{inactiveBots} inactive agent{inactiveBots === 1 ? '' : 's'}</span>
+                  <span className="md-list-item__support block">Review before enabling</span>
+                </span>
+                <md-icon>chevron_right</md-icon>
+              </button>
             )}
             {!attentionCount && (
-              <AttentionItem icon={CheckCircle2} title="No blocking issues" description="Sources are available and the human handoff queue is clear." href="/dashboard/analytics" action="Inspect quality" />
+              <button type="button" className="md-list-item" onClick={() => navigate('/dashboard/analytics')}>
+                <span className="md-list-item__icon"><md-icon>check_circle</md-icon></span>
+                <span>
+                  <span className="md-list-item__title">No blocking issues</span>
+                  <span className="md-list-item__support block">Sources ready and handoff queue clear</span>
+                </span>
+                <md-icon>chevron_right</md-icon>
+              </button>
             )}
           </div>
-        </Panel>
+        </section>
 
-        <Panel title="Suggested next action" description="Based on current workspace signals." ai>
-          <div className="space-y-4">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--fa-ai-soft)] text-[var(--fa-ai)]"><Sparkles className="h-4 w-4" /></span>
-            <div>
-              <h3 className="text-sm font-semibold">{recommendation.title}</h3>
-              <p className="mt-1 text-sm leading-5 text-muted-foreground">{recommendation.copy}</p>
-            </div>
-            <Button variant="outline" asChild className="w-full">
-              <Link to={!bots.length ? '/dashboard/bots' : !totalDocuments ? '/dashboard/documents' : pendingHandoffs ? '/dashboard/handoffs' : `/dashboard/bots/${bots[0].id}/preview`}>
-                Take recommended action
-              </Link>
-            </Button>
+        <section className="md-card">
+          <div className="md-card__body md-stack">
+            <h2 className="md-typescale-title-medium m-0">Suggested next action</h2>
+            <p className="md-typescale-body-large m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              {recommendation.copy}
+            </p>
+            <p className="md-typescale-title-small m-0">{recommendation.title}</p>
+            <md-filled-tonal-button type="button" onClick={recommendation.onClick}>
+              {recommendation.action}
+            </md-filled-tonal-button>
           </div>
-        </Panel>
+        </section>
       </div>
 
-      <section data-tour="bots-section">
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div><h2 className="fa-section-heading">Recently configured agents</h2><p className="fa-section-copy">Open an agent to configure, test, or inspect its knowledge.</p></div>
-          <Link className="text-xs font-medium text-primary" to="/dashboard/bots">View all agents</Link>
+      <section data-tour="bots-section" className="md-stack">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="md-typescale-title-large m-0">Agents</h2>
+            <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              Configure, ground, test, and embed.
+            </p>
+          </div>
+          <md-text-button href="/dashboard/bots">View all</md-text-button>
         </div>
+
         {bots.length ? (
-          <div className="app-card-grid grid gap-4">
-            {bots.slice(0, 3).map((bot) => (
-              <BotCard key={bot.id} bot={bot} onToggleActive={(botId, isActive) => toggleMutation.mutate({ botId, isActive })} onDelete={(botId) => deleteMutation.mutate(botId)} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            {bots.slice(0, 4).map((bot) => (
+              <button
+                key={bot.id}
+                type="button"
+                className="md-card md-card__body text-left"
+                onClick={() => navigate(`/dashboard/bots/${bot.id}`)}
+              >
+                <p className="md-typescale-title-medium m-0">{bot.name}</p>
+                <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  {bot.template_type.replace('_', ' ')} · {bot.is_active ? 'active' : 'inactive'}
+                </p>
+                <span className={`md-chip mt-3 ${bot.is_active ? 'md-chip--success' : ''}`}>
+                  {bot.is_active ? 'active' : 'inactive'}
+                </span>
+              </button>
             ))}
           </div>
         ) : (
-          <Panel title="No agents yet" description="Create an agent to begin building a grounded support workflow.">
-            <Button onClick={() => setCreateDialogOpen(true)}><Bot className="mr-2 h-4 w-4" />Create your first agent</Button>
-          </Panel>
+          <div className="md-card">
+            <div className="md-card__body grid place-items-center gap-3 py-12 text-center">
+              <span className="md-metric__icon"><md-icon>smart_toy</md-icon></span>
+              <h3 className="md-typescale-title-large m-0">No agents yet</h3>
+              <p className="md-typescale-body-large m-0 max-w-md" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                Create an agent to begin the deploy loop: ground, test, then embed.
+              </p>
+              <md-filled-button type="button" onClick={() => setCreateDialogOpen(true)}>
+                <md-icon slot="icon">add</md-icon>
+                Create your first agent
+              </md-filled-button>
+            </div>
+          </div>
         )}
       </section>
 

@@ -1,10 +1,8 @@
 import { BotPreviewConfig } from '@/components/chat/BotPreviewConfig';
 import { ChatWidget } from '@/components/chat/ChatWidget';
-import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { PageHeader, PageLoadingState } from '@/components/layout/PageHeader';
 
 export default function BotPreview() {
@@ -15,70 +13,93 @@ export default function BotPreview() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('bots')
-        .select(`
-          *,
-          bot_configs (*)
-        `)
+        .select(`*, bot_configs (*)`)
         .eq('id', id!)
         .single();
-
       if (error) throw error;
       return data;
     },
     enabled: !!id,
   });
 
-  if (isLoading) {
-    return <PageLoadingState label="Loading preview" />;
-  }
+  if (isLoading) return <PageLoadingState label="Loading preview" />;
 
   if (!bot) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-muted-foreground">Agent not found</p>
+      <div className="grid min-h-[40vh] place-items-center">
+        <p className="md-typescale-body-large" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+          Agent not found
+        </p>
       </div>
     );
   }
 
+  const config = bot.bot_configs as {
+    welcome_message?: string;
+    primary_color?: string;
+    widget_theme?: string;
+    suggested_messages?: string[];
+    quick_replies?: string[];
+    avatar_url?: string;
+    cta_button_label?: string;
+    cta_button_url?: string;
+  } | null;
+
   return (
-    <div className="space-y-8">
+    <div className="md-stack-lg pb-20">
       <PageHeader
-        eyebrow="Live test"
-        title="Widget preview"
-        description="Test the visitor experience before you publish changes."
-        actions={<Button variant="outline" asChild><Link to={`/dashboard/bots/${id}`}><ArrowLeft className="h-4 w-4" />Back to agent</Link></Button>}
+        eyebrow="Test"
+        title="Preview the visitor experience"
+        description="Ask a real question before you publish changes."
+        actions={
+          <>
+            <md-outlined-button href={`/dashboard/bots/${id}/docs`}>
+              <md-icon slot="icon">menu_book</md-icon>
+              Knowledge
+            </md-outlined-button>
+            <md-outlined-button href={`/dashboard/bots/${id}`}>
+              <md-icon slot="icon">arrow_back</md-icon>
+              Builder
+            </md-outlined-button>
+          </>
+        }
       />
 
-      <div className="app-split-grid app-split-grid--preview grid gap-6">
-        {/* Preview Info */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <BotPreviewConfig bot={bot} />
 
-        {/* Live Preview */}
-        <div className="relative flex h-[560px] items-center justify-center overflow-hidden rounded-2xl border border-border bg-card/55 shadow-inner sm:h-[650px]">
-          <div className="absolute inset-0 pattern-grid-lg opacity-10" />
-          <p className="text-muted-foreground text-sm absolute top-4 left-4 font-medium">
+        <div
+          className="relative flex min-h-[32rem] items-center justify-center overflow-hidden rounded-3xl sm:min-h-[40rem]"
+          style={{
+            background: 'var(--md-sys-color-surface-container-low)',
+            boxShadow: 'inset 0 0 0 1px var(--md-sys-color-outline-variant)',
+          }}
+        >
+          <p
+            className="md-typescale-label-medium absolute left-4 top-4 m-0"
+            style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+          >
             Visitor preview canvas
           </p>
-          
-          {/* Mock Website Content */}
-          <div className="w-3/4 space-y-4 opacity-10 blur-[1px]">
-            <div className="h-8 bg-muted rounded w-1/3" />
-            <div className="h-4 bg-muted rounded w-full" />
-            <div className="h-4 bg-muted rounded w-5/6" />
-            <div className="h-32 bg-muted rounded w-full" />
+
+          <div className="w-3/4 space-y-3 opacity-15">
+            <div className="h-8 rounded-lg w-1/3" style={{ background: 'var(--md-sys-color-outline-variant)' }} />
+            <div className="h-3 rounded w-full" style={{ background: 'var(--md-sys-color-outline-variant)' }} />
+            <div className="h-3 rounded w-5/6" style={{ background: 'var(--md-sys-color-outline-variant)' }} />
+            <div className="h-28 rounded-xl w-full" style={{ background: 'var(--md-sys-color-outline-variant)' }} />
           </div>
 
           <ChatWidget
             botId={bot.id}
             botName={bot.name}
-            welcomeMessage={bot.bot_configs?.welcome_message || undefined}
-            primaryColor={bot.bot_configs?.primary_color || undefined}
-            theme={bot.bot_configs?.widget_theme || undefined}
-            suggestedMessages={(bot.bot_configs as any)?.suggested_messages ?? []}
-            quickReplies={Array.isArray((bot.bot_configs as any)?.quick_replies) ? (bot.bot_configs as any).quick_replies : []}
-            avatarUrl={(bot.bot_configs as any)?.avatar_url || undefined}
-            ctaButtonLabel={(bot.bot_configs as any)?.cta_button_label || undefined}
-            ctaButtonUrl={(bot.bot_configs as any)?.cta_button_url || undefined}
+            welcomeMessage={config?.welcome_message || undefined}
+            primaryColor={config?.primary_color || undefined}
+            theme={config?.widget_theme || undefined}
+            suggestedMessages={config?.suggested_messages ?? []}
+            quickReplies={Array.isArray(config?.quick_replies) ? config.quick_replies : []}
+            avatarUrl={config?.avatar_url || undefined}
+            ctaButtonLabel={config?.cta_button_label || undefined}
+            ctaButtonUrl={config?.cta_button_url || undefined}
             contained
           />
         </div>

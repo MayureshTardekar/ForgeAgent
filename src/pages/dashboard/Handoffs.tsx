@@ -1,164 +1,109 @@
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useConversationMessages, type Message } from '@/hooks/useConversations';
 import { Handoff, useAgentReply, useHandoffs } from '@/hooks/useHandoffs';
 import { supabase } from '@/integrations/supabase/client';
-import { CheckCircle2, Clock, Loader2, MessageSquare, Send } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
+
+type TabKey = 'pending' | 'active' | 'resolved';
 
 export default function Handoffs() {
   const { handoffs, isLoading, updateStatus } = useHandoffs();
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <Loader2 className="h-8 w-8 animate-spin text-foreground" />
-      </div>
-    );
-  }
+  const [tab, setTab] = useState<TabKey>('pending');
+  const tabsRef = useRef<HTMLElement>(null);
 
   const pendingHandoffs = handoffs?.filter((h) => h.status === 'pending') || [];
   const inProgressHandoffs = handoffs?.filter((h) => h.status === 'in_progress') || [];
   const resolvedHandoffs = handoffs?.filter((h) => h.status === 'resolved') || [];
 
-  const HandoffCard = ({ handoff }: { handoff: Handoff }) => (
-    <Card className="mb-4 transition-colors hover:border-foreground/15">
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between">
-          <div>
-            <CardTitle className="text-lg font-medium flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-foreground" />
-              {handoff.bot_name || 'Unknown agent'}
-            </CardTitle>
-            <CardDescription>
-              Requested {new Date(handoff.created_at).toLocaleString()}
-            </CardDescription>
-          </div>
-          <Badge
-            variant={
-              handoff.status === 'pending'
-                ? 'destructive'
-                : handoff.status === 'in_progress'
-                ? 'default'
-                : 'secondary'
-            }
-          >
-            {handoff.status.replace('_', ' ')}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          <div className="rounded-xl border border-border/70 bg-muted/55 p-4 text-sm leading-6">
-            <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.13em] text-muted-foreground">Reason</span>
-            {handoff.reason || 'No reason provided'}
-          </div>
+  useEffect(() => {
+    const el = tabsRef.current as (HTMLElement & { activeTabIndex?: number }) | null;
+    if (!el) return;
+    const index = tab === 'pending' ? 0 : tab === 'active' ? 1 : 2;
+    el.activeTabIndex = index;
+    const onChange = () => {
+      const i = el.activeTabIndex ?? 0;
+      setTab(i === 0 ? 'pending' : i === 1 ? 'active' : 'resolved');
+    };
+    el.addEventListener('change', onChange);
+    return () => el.removeEventListener('change', onChange);
+  }, [tab, isLoading]);
 
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setActiveConversationId(handoff.conversation_id)}
-            >
-              <MessageSquare className="mr-2 h-4 w-4" />
-              View Conversation
-            </Button>
+  if (isLoading) {
+    return (
+      <div className="grid min-h-[40vh] place-items-center">
+        <md-circular-progress indeterminate aria-label="Loading handoffs" />
+      </div>
+    );
+  }
 
-            {handoff.status === 'pending' && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  updateStatus.mutate({ id: handoff.id, status: 'in_progress' });
-                  setActiveConversationId(handoff.conversation_id);
-                }}
-              >
-                Take Over
-              </Button>
-            )}
-            {handoff.status === 'in_progress' && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
-                onClick={() => updateStatus.mutate({ id: handoff.id, status: 'resolved' })}
-              >
-                <CheckCircle2 className="mr-2 h-4 w-4" />
-                Mark Resolved
-              </Button>
-            )}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
+  const list =
+    tab === 'pending' ? pendingHandoffs : tab === 'active' ? inProgressHandoffs : resolvedHandoffs;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="mx-auto max-w-6xl md-stack-lg pb-20">
       <PageHeader
-        eyebrow="Human support"
-        title="Handoff inbox"
-        description="Take over the conversations that need judgement, context, or a human touch."
-        aside={<>
-          <div className="min-w-[92px] rounded-xl border border-border bg-card/70 px-4 py-2.5 text-center">
-            <div className="text-xl font-semibold tracking-[-0.04em] text-destructive">{pendingHandoffs.length}</div>
-            <div className="text-[9px] font-semibold uppercase tracking-[0.13em] text-muted-foreground">Pending</div>
+        eyebrow="Handoffs"
+        title="Needs a human"
+        description="Take over sessions that need judgement, context, or a human touch."
+        aside={
+          <div className="flex gap-2">
+            <div className="md-metric min-w-[6.5rem] !gap-1 !p-3 text-center">
+              <p className="md-metric__value !text-xl" style={{ color: 'var(--md-sys-color-error)' }}>
+                {pendingHandoffs.length}
+              </p>
+              <p className="md-typescale-label-medium m-0" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                Pending
+              </p>
+            </div>
+            <div
+              className="md-metric min-w-[6.5rem] !gap-1 !p-3 text-center"
+              style={{ background: 'var(--md-sys-color-primary)', color: 'var(--md-sys-color-on-primary)' }}
+            >
+              <p className="md-metric__value !text-xl" style={{ color: 'inherit' }}>
+                {inProgressHandoffs.length}
+              </p>
+              <p className="md-typescale-label-medium m-0 opacity-80">Active</p>
+            </div>
           </div>
-          <div className="min-w-[92px] rounded-xl bg-primary px-4 py-2.5 text-center text-primary-foreground shadow-sm shadow-primary/20">
-            <div className="text-xl font-semibold tracking-[-0.04em]">{inProgressHandoffs.length}</div>
-            <div className="text-[9px] font-semibold uppercase tracking-[0.13em] text-primary-foreground/60">Active</div>
-          </div>
-        </>}
+        }
       />
 
-      <Tabs defaultValue="pending" className="w-full">
-        <TabsList className="grid w-full grid-cols-3 sm:max-w-[440px]">
-          <TabsTrigger value="pending">Pending</TabsTrigger>
-          <TabsTrigger value="active">In Progress</TabsTrigger>
-          <TabsTrigger value="resolved">Resolved</TabsTrigger>
-        </TabsList>
+      <md-tabs ref={tabsRef as never}>
+        <md-primary-tab>Pending ({pendingHandoffs.length})</md-primary-tab>
+        <md-primary-tab>Active ({inProgressHandoffs.length})</md-primary-tab>
+        <md-primary-tab>Resolved ({resolvedHandoffs.length})</md-primary-tab>
+      </md-tabs>
 
-        <TabsContent value="pending" className="mt-6">
-          {pendingHandoffs.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              <CheckCircle2 className="mx-auto h-12 w-12 mb-4 opacity-20" />
-              <p>No pending handoff requests</p>
-            </div>
-          ) : (
-            pendingHandoffs.map((h) => <HandoffCard key={h.id} handoff={h} />)
-          )}
-        </TabsContent>
+      {list.length === 0 ? (
+        <div className="grid place-items-center gap-2 py-16" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+          <md-icon style={{ fontSize: 40, opacity: 0.35 }}>
+            {tab === 'active' ? 'schedule' : 'check_circle'}
+          </md-icon>
+          <p className="md-typescale-body-large m-0">
+            {tab === 'pending' && 'No pending handoff requests'}
+            {tab === 'active' && 'No active conversations'}
+            {tab === 'resolved' && 'No resolved handoffs yet'}
+          </p>
+        </div>
+      ) : (
+        <div className="md-stack">
+          {list.map((handoff) => (
+            <HandoffCard
+              key={handoff.id}
+              handoff={handoff}
+              onView={() => setActiveConversationId(handoff.conversation_id)}
+              onTakeOver={() => {
+                updateStatus.mutate({ id: handoff.id, status: 'in_progress' });
+                setActiveConversationId(handoff.conversation_id);
+              }}
+              onResolve={() => updateStatus.mutate({ id: handoff.id, status: 'resolved' })}
+            />
+          ))}
+        </div>
+      )}
 
-        <TabsContent value="active" className="mt-6">
-          {inProgressHandoffs.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              <Clock className="mx-auto h-12 w-12 mb-4 opacity-20" />
-              <p>No active conversations</p>
-            </div>
-          ) : (
-            inProgressHandoffs.map((h) => <HandoffCard key={h.id} handoff={h} />)
-          )}
-        </TabsContent>
-
-        <TabsContent value="resolved" className="mt-6">
-          {resolvedHandoffs.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              <CheckCircle2 className="mx-auto h-12 w-12 mb-4 opacity-20" />
-              <p>No past resolved requests</p>
-            </div>
-          ) : (
-            resolvedHandoffs.map((h) => <HandoffCard key={h.id} handoff={h} />)
-          )}
-        </TabsContent>
-      </Tabs>
-
-      {/* Live chat sheet */}
-      <ConversationSheet
+      <ConversationDialog
         conversationId={activeConversationId}
         onClose={() => setActiveConversationId(null)}
       />
@@ -166,22 +111,84 @@ export default function Handoffs() {
   );
 }
 
-// ─── Conversation Sheet Component ────────────────────────────
+function HandoffCard({
+  handoff,
+  onView,
+  onTakeOver,
+  onResolve,
+}: {
+  handoff: Handoff;
+  onView: () => void;
+  onTakeOver: () => void;
+  onResolve: () => void;
+}) {
+  const chipClass =
+    handoff.status === 'pending'
+      ? 'md-chip md-chip--error'
+      : handoff.status === 'in_progress'
+        ? 'md-chip md-chip--warning'
+        : 'md-chip md-chip--success';
 
-function ConversationSheet({
+  return (
+    <article className="md-card">
+      <div className="md-card__header">
+        <div>
+          <h3 className="md-typescale-title-medium m-0 flex items-center gap-2">
+            <md-icon style={{ fontSize: 20 }}>support_agent</md-icon>
+            {handoff.bot_name || 'Unknown agent'}
+          </h3>
+          <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            Requested {new Date(handoff.created_at).toLocaleString()}
+          </p>
+        </div>
+        <span className={chipClass}>{handoff.status.replace('_', ' ')}</span>
+      </div>
+      <div className="md-card__body md-stack">
+        <div
+          className="rounded-2xl p-4 md-typescale-body-large"
+          style={{ background: 'var(--md-sys-color-surface-container-high)' }}
+        >
+          <span className="md-typescale-label-medium mb-1 block" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            Reason
+          </span>
+          {handoff.reason || 'No reason provided'}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <md-outlined-button type="button" onClick={onView}>
+            <md-icon slot="icon">forum</md-icon>
+            View
+          </md-outlined-button>
+          {handoff.status === 'pending' && (
+            <md-filled-button type="button" onClick={onTakeOver}>
+              Take over
+            </md-filled-button>
+          )}
+          {handoff.status === 'in_progress' && (
+            <md-filled-tonal-button type="button" onClick={onResolve}>
+              <md-icon slot="icon">check_circle</md-icon>
+              Mark resolved
+            </md-filled-tonal-button>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function ConversationDialog({
   conversationId,
   onClose,
 }: {
   conversationId: string | null;
   onClose: () => void;
 }) {
+  const dialogRef = useRef<HTMLElement & { open: boolean }>(null);
   const { data: messages, isLoading } = useConversationMessages(conversationId);
   const { sendReply } = useAgentReply();
   const [replyText, setReplyText] = useState('');
   const [realtimeMessages, setRealtimeMessages] = useState<Message[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Combine DB messages + realtime messages
   const allMessages = (() => {
     const dbMsgs = messages ?? [];
     const dbIds = new Set(dbMsgs.map((m) => m.id));
@@ -189,23 +196,35 @@ function ConversationSheet({
     return [...dbMsgs, ...newMsgs];
   })();
 
-  // Auto-scroll
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
+    const el = dialogRef.current;
+    if (!el) return;
+    el.open = !!conversationId;
+  }, [conversationId]);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    const handleClose = () => onClose();
+    el.addEventListener('close', handleClose);
+    el.addEventListener('cancel', handleClose);
+    return () => {
+      el.removeEventListener('close', handleClose);
+      el.removeEventListener('cancel', handleClose);
+    };
+  }, [onClose]);
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [allMessages.length]);
 
-  // Reset realtime messages when conversation changes
   useEffect(() => {
     setRealtimeMessages([]);
     setReplyText('');
   }, [conversationId]);
 
-  // Supabase Realtime subscription for live messages
   useEffect(() => {
     if (!conversationId) return;
-
     const channel = supabase
       .channel(`handoff-chat-${conversationId}`)
       .on(
@@ -228,7 +247,6 @@ function ConversationSheet({
         },
       )
       .subscribe();
-
     return () => {
       supabase.removeChannel(channel);
     };
@@ -236,84 +254,69 @@ function ConversationSheet({
 
   const handleSend = useCallback(() => {
     if (!replyText.trim() || !conversationId || sendReply.isPending) return;
-
     sendReply.mutate(
       { conversationId, message: replyText.trim() },
-      {
-        onSuccess: () => setReplyText(''),
-      },
+      { onSuccess: () => setReplyText('') },
     );
   }, [replyText, conversationId, sendReply]);
 
   return (
-    <Sheet open={!!conversationId} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full sm:max-w-lg flex flex-col p-0">
-        <SheetHeader className="p-6 pb-4 border-b">
-          <SheetTitle className="flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-foreground" />
-            Conversation
-          </SheetTitle>
-        </SheetHeader>
-
-        {/* Messages area */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
+    <md-dialog ref={dialogRef as never} style={{ maxWidth: 'min(96vw, 32rem)', minHeight: '70vh' }}>
+      <div slot="headline" className="md-typescale-headline-small">Conversation</div>
+      <div slot="content" className="grid gap-3" style={{ minWidth: 'min(100%, 28rem)' }}>
+        <div ref={scrollRef} className="max-h-[50vh] min-h-[16rem] space-y-3 overflow-y-auto pr-1">
           {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            <div className="grid place-items-center py-12">
+              <md-circular-progress indeterminate />
             </div>
           ) : allMessages.length === 0 ? (
-            <p className="text-center text-muted-foreground py-12">No messages yet</p>
+            <p className="md-typescale-body-large py-12 text-center" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              No messages yet
+            </p>
           ) : (
             allMessages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex ${msg.role === 'user' ? 'justify-start' : 'justify-end'}`}
-              >
+              <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-start' : 'justify-end'}`}>
                 <div
-                  className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${
-                    msg.role === 'user'
-                      ? 'bg-muted text-foreground'
-                      : 'bg-primary text-primary-foreground'
-                  }`}
+                  className="max-w-[85%] rounded-2xl px-3 py-2 md-typescale-body-medium"
+                  style={{
+                    background: msg.role === 'user'
+                      ? 'var(--md-sys-color-surface-container-highest)'
+                      : 'var(--md-sys-color-primary)',
+                    color: msg.role === 'user'
+                      ? 'var(--md-sys-color-on-surface)'
+                      : 'var(--md-sys-color-on-primary)',
+                  }}
                 >
-                  <div className="text-[10px] opacity-60 mb-1">
+                  <div className="md-typescale-label-small mb-1 opacity-70">
                     {msg.role === 'user' ? 'Visitor' : 'Agent'}
                   </div>
-                  <p className="whitespace-pre-wrap">{msg.content}</p>
-                  {msg.created_at && (
-                    <div className="text-[10px] opacity-50 mt-1 text-right">
-                      {new Date(msg.created_at).toLocaleTimeString()}
-                    </div>
-                  )}
+                  <p className="m-0 whitespace-pre-wrap">{msg.content}</p>
                 </div>
               </div>
             ))
           )}
         </div>
-
-        {/* Reply input */}
-        <div className="border-t p-4 flex gap-2">
-          <Input
+        <div className="flex items-end gap-2">
+          <md-filled-text-field
+            label="Reply"
+            style={{ flex: 1, width: '100%' }}
             value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
-            placeholder="Type a reply..."
-            disabled={sendReply.isPending}
-            className="flex-1"
+            disabled={sendReply.isPending || undefined}
+            onInput={(event) => setReplyText((event.target as HTMLInputElement).value)}
           />
-          <Button
+          <md-filled-icon-button
+            type="button"
             onClick={handleSend}
-            disabled={!replyText.trim() || sendReply.isPending}
-            size="icon"
+            disabled={!replyText.trim() || sendReply.isPending || undefined}
+            aria-label="Send reply"
           >
-            {sendReply.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-          </Button>
+            <md-icon>send</md-icon>
+          </md-filled-icon-button>
         </div>
-      </SheetContent>
-    </Sheet>
+      </div>
+      <div slot="actions">
+        <md-text-button type="button" onClick={onClose}>Close</md-text-button>
+      </div>
+    </md-dialog>
   );
 }

@@ -1,6 +1,3 @@
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { Loader2, ArrowRight } from 'lucide-react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { useState } from 'react';
 
@@ -22,9 +19,13 @@ export function ChatInput({ onSend, disabled, placeholder = 'Ask a question', th
         color: 'var(--wt-body-text)',
         caretColor: 'var(--wt-body-text)',
       }
-    : undefined;
+    : {
+        background: 'var(--md-sys-color-surface-container-highest, #f3edeb)',
+        borderColor: 'var(--md-sys-color-outline-variant, #e6bfb7)',
+        color: 'var(--md-sys-color-on-surface, #231917)',
+      };
 
-  const buttonStyle: CSSProperties | undefined = themed
+  const buttonStyle: CSSProperties = themed
     ? {
         background: hasMessage && !disabled
           ? 'var(--wt-user-bubble)'
@@ -33,7 +34,14 @@ export function ChatInput({ onSend, disabled, placeholder = 'Ask a question', th
           ? 'var(--wt-user-text)'
           : 'color-mix(in srgb, var(--wt-body-text) 65%, transparent)',
       }
-    : undefined;
+    : {
+        background: hasMessage && !disabled
+          ? 'var(--md-sys-color-primary, #c53628)'
+          : 'var(--md-sys-color-surface-container-high, #f0e0dd)',
+        color: hasMessage && !disabled
+          ? 'var(--md-sys-color-on-primary, #fff8f6)'
+          : 'var(--md-sys-color-on-surface-variant, #5c403b)',
+      };
 
   const handleSend = () => {
     if (message.trim() && !disabled) {
@@ -50,31 +58,36 @@ export function ChatInput({ onSend, disabled, placeholder = 'Ask a question', th
   };
 
   return (
-    <div className={`relative flex flex-col gap-2 px-3 py-3 ${themed ? 'wt-input-area' : 'bg-white'}`}>
-      <div className="relative flex items-end w-full">
-        <Textarea
+    <div
+      className={`relative flex flex-col gap-2 px-3 py-3 ${themed ? 'wt-input-area' : ''}`}
+      style={!themed ? { background: 'var(--md-sys-color-surface, #fff8f6)' } : undefined}
+    >
+      <div className="relative flex w-full items-end">
+        <textarea
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           disabled={disabled}
-          className={`forgeagent-chat-input min-h-[44px] max-h-[120px] w-full resize-none rounded-lg py-3 pl-4 pr-12 shadow-none focus-visible:ring-1 focus-visible:ring-offset-0 ${themed ? 'border bg-transparent focus-visible:ring-[var(--wt-input-border)]' : 'border border-gray-300 bg-white focus-visible:border-gray-400 focus-visible:ring-gray-300'}`}
-          style={inputStyle}
           rows={1}
+          className="forgeagent-chat-input min-h-[44px] max-h-[120px] w-full resize-none rounded-xl border py-3 pl-4 pr-12 text-sm shadow-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary,#c53628)] focus-visible:ring-offset-0 disabled:opacity-60"
+          style={inputStyle}
+          aria-label={placeholder}
         />
-        <Button
+        <button
+          type="button"
           onClick={handleSend}
           disabled={disabled || !hasMessage}
-          size="icon"
-          className={`absolute bottom-2 right-2 h-7 w-7 rounded-full shadow-none transition-transform active:scale-95 disabled:opacity-100 ${themed ? 'hover:brightness-110' : 'bg-gray-300/80 hover:bg-gray-400 text-white disabled:bg-gray-200'}`}
+          aria-label="Send message"
+          className="absolute bottom-2 right-2 grid h-7 w-7 place-items-center rounded-full border-0 transition-transform active:scale-95 disabled:cursor-not-allowed"
           style={buttonStyle}
         >
           {disabled ? (
-            <Loader2 className="h-3 w-3 animate-spin text-gray-500" />
+            <md-circular-progress indeterminate style={{ width: '14px', height: '14px' }} />
           ) : (
-            <ArrowRight className="h-4 w-4" />
+            <md-icon style={{ fontSize: '1rem' }}>arrow_forward</md-icon>
           )}
-        </Button>
+        </button>
       </div>
     </div>
   );

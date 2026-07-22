@@ -1,18 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Plus } from 'lucide-react';
-import { BotCard } from '@/components/dashboard/BotCard';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CreateBotDialog } from '@/components/dashboard/CreateBotDialog';
 import { EmptyState } from '@/components/dashboard/EmptyState';
-import { UsageCard } from '@/components/dashboard/UsageCard';
-import { ForgeStatus } from '@/components/forge/ProductSystem';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useBots, useCreateBot, useDeleteBot, useToggleBotActive, type Bot } from '@/hooks/useBots';
 import type { TemplateType } from '@/lib/templates';
 
 export default function Bots() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [createDialogOpen, setCreateDialogOpen] = useState(searchParams.get('create') === '1');
   const { data: bots = [], isLoading } = useBots();
@@ -43,32 +38,77 @@ export default function Bots() {
   }) => createBotMutation.mutate(data, { onSuccess: () => setDialog(false) });
 
   if (isLoading) {
-    return <div className="space-y-4"><Skeleton className="h-20 w-full" /><div className="app-card-grid grid gap-4">{[1, 2, 3].map((item) => <Skeleton key={item} className="h-48 w-full" />)}</div></div>;
+    return (
+      <div className="grid min-h-[40vh] place-items-center">
+        <md-circular-progress indeterminate aria-label="Loading agents" />
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="md-stack-lg pb-20">
       <PageHeader
         eyebrow="Agents"
-        title="What exists and what needs action?"
-        description="Configure behavior, knowledge, deployment, and availability from one agent inventory."
-        aside={<ForgeStatus tone={activeCount === bots.length ? 'success' : 'warning'}>{activeCount} of {bots.length} active</ForgeStatus>}
-        actions={<Button onClick={() => setDialog(true)}><Plus className="mr-2 h-4 w-4" />Create agent</Button>}
+        title="Your agents"
+        description="Configure, ground, test, and embed from one inventory."
+        aside={
+          <span className={activeCount === bots.length && bots.length ? 'md-chip md-chip--success' : 'md-chip md-chip--warning'}>
+            {activeCount} of {bots.length} active
+          </span>
+        }
+        actions={
+          <md-filled-button type="button" onClick={() => setDialog(true)}>
+            <md-icon slot="icon">add</md-icon>
+            Create agent
+          </md-filled-button>
+        }
       />
-
-      <UsageCard />
 
       {bots.length === 0 ? (
         <EmptyState onCreateBot={() => setDialog(true)} />
       ) : (
-        <div className="app-card-grid grid gap-4">
+        <div className="md-stack">
           {bots.map((bot: Bot) => (
-            <BotCard
-              key={bot.id}
-              bot={bot}
-              onToggleActive={(botId, isActive) => toggleActiveMutation.mutate({ botId, isActive })}
-              onDelete={(botId) => deleteBotMutation.mutate(botId)}
-            />
+            <article key={bot.id} className="md-card">
+              <div className="md-card__body flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="md-typescale-title-medium m-0">{bot.name}</p>
+                  <p className="md-typescale-body-medium m-0 mt-1" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                    {bot.template_type.replace('_', ' ')} · {bot.is_active ? 'active' : 'inactive'}
+                  </p>
+                  <span className={`md-chip mt-3 ${bot.is_active ? 'md-chip--success' : ''}`}>
+                    {bot.is_active ? 'active' : 'inactive'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <md-switch
+                    selected={!!bot.is_active}
+                    aria-label={bot.is_active ? 'Deactivate agent' : 'Activate agent'}
+                    onChange={() => toggleActiveMutation.mutate({ botId: bot.id, isActive: !bot.is_active })}
+                  />
+                  <md-outlined-button type="button" onClick={() => navigate(`/dashboard/bots/${bot.id}/preview`)}>
+                    Test
+                  </md-outlined-button>
+                  <md-outlined-button type="button" onClick={() => navigate(`/dashboard/bots/${bot.id}/docs`)}>
+                    Knowledge
+                  </md-outlined-button>
+                  <md-filled-tonal-button type="button" onClick={() => navigate(`/dashboard/bots/${bot.id}`)}>
+                    Configure
+                  </md-filled-tonal-button>
+                  <md-icon-button
+                    type="button"
+                    aria-label={`Delete ${bot.name}`}
+                    onClick={() => {
+                      if (window.confirm(`Delete agent “${bot.name}”? This cannot be undone.`)) {
+                        deleteBotMutation.mutate(bot.id);
+                      }
+                    }}
+                  >
+                    <md-icon>delete</md-icon>
+                  </md-icon-button>
+                </div>
+              </div>
+            </article>
           ))}
         </div>
       )}

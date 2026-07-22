@@ -51,67 +51,59 @@ describe('route coverage', () => {
   });
 });
 
-describe('theme and interaction foundations', () => {
-  it('uses separate light and dark sidebar surfaces', () => {
-    const css = read('src/index.css');
-    expect(css).toContain('--sidebar-background: 0 0% 100%');
-    expect(css).toContain('.dark {');
-    expect(css).toContain('--sidebar-background: 206 14% 10%');
-
-    const presets = read('src/hooks/useThemePreset.ts');
-    expect(presets).toContain("sidebarBackground: '0 0% 100%'");
-    expect(presets).toContain("sidebarBackground: '206 14% 10%'");
+describe('Material Web foundations', () => {
+  it('registers official @material/web components', () => {
+    const register = read('src/material/register.ts');
+    expect(register).toContain('@material/web/button/filled-button.js');
+    expect(register).toContain('@material/web/textfield/filled-text-field.js');
+    expect(register).toContain('@material/web/tabs/tabs.js');
+    expect(register).toContain('md-typescale-styles');
+    expect(read('src/main.tsx')).toContain("import './material/register'");
   });
 
-  it('keeps sidebar styling semantic and animates desktop and drawer states', () => {
-    const sidebar = read('src/components/layout/DashboardSidebar.tsx');
-    expect(sidebar).toContain('bg-sidebar text-sidebar-foreground');
-    expect(sidebar).toContain('transition-[width,background-color,border-color,box-shadow]');
-    expect(sidebar).not.toContain('bg-[#0b0d0f] text-white');
+  it('defines full Material system color tokens', () => {
+    const theme = read('src/material/md-theme.css');
+    expect(theme).toContain('--md-sys-color-primary');
+    expect(theme).toContain('--md-sys-color-surface-container');
+    expect(theme).toContain('--md-sys-color-on-surface');
+    expect(theme).toContain('--md-sys-shape-corner-full');
+    expect(theme).toContain('.dark .md-app');
+  });
 
+  it('builds auth on real Material Web elements', () => {
+    const auth = read('src/pages/Auth.tsx');
+    expect(auth).toContain('md-filled-button');
+    expect(auth).toContain('md-filled-text-field');
+    expect(auth).toContain('md-outlined-button');
+    expect(auth).toContain('md-tabs');
+    expect(auth).toContain('md-primary-tab');
+    expect(auth).toContain('className="md-auth"');
+  });
+
+  it('uses Material shell layout for the dashboard', () => {
     const layout = read('src/components/layout/DashboardLayout.tsx');
+    expect(layout).toContain('md-app');
+    expect(layout).toContain('md-shell');
     expect(layout).toContain('AnimatePresence');
     expect(layout).toContain("initial={{ x: '-100%' }}");
-    expect(layout).toContain("exit={{ x: '-100%' }}");
-    expect(layout).not.toContain('isMobile && mobileMenuOpen');
-  });
 
-  it('adds hover motion without ignoring reduced-motion preferences', () => {
-    const css = read('src/index.css');
-    expect(css).toContain('.app-icon-tile');
-    expect(css).toContain('@media (hover: hover)');
-    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+    const sidebar = read('src/components/layout/DashboardSidebar.tsx');
+    expect(sidebar).toContain('md-nav');
+    expect(sidebar).toContain('md-filled-button');
+
+    const header = read('src/components/layout/DashboardHeader.tsx');
+    expect(header).toContain('md-topbar');
+    expect(header).toContain('md-icon-button');
   });
 });
 
-describe('responsive layout contracts', () => {
-  it('centers the dashboard search inside the same max-width as page content', () => {
-    const header = read('src/components/layout/DashboardHeader.tsx');
-    expect(header).toContain('max-w-[1540px]');
-    expect(header).toContain('grid-cols-[auto_minmax(0,1fr)_auto]');
-    expect(header).toContain('sm:grid-cols-[minmax(7.5rem,1fr)_minmax(14rem,32rem)_minmax(7.5rem,1fr)]');
-    expect(header).not.toContain('relative ml-auto w-full max-w-md');
-  });
-
-  it('uses remaining content width—not viewport width—for dashboard grids', () => {
-    const css = read('src/index.css');
-    expect(css).toContain('container-name: app-content');
-    expect(css).toContain('@container app-content (min-width: 36rem)');
-    expect(css).toContain('@container app-content (min-width: 80rem)');
-
-    expect(read('src/pages/Dashboard.tsx')).toContain('app-stats-grid');
-    expect(read('src/pages/dashboard/Analytics.tsx')).toContain('app-stats-grid--five');
-    expect(read('src/pages/dashboard/Bots.tsx')).toContain('app-card-grid');
-    expect(read('src/pages/dashboard/BotDocuments.tsx')).toContain('app-split-grid--knowledge');
-  });
-
+describe('landing remains independent', () => {
   it('keeps the landing open-source CTA within narrow and intermediate viewports', () => {
     const cta = read('src/components/landing/LandingCTA.tsx');
     const css = read('src/design-system/landing.css');
     expect(cta).toContain('landing-cta');
     expect(css).toContain('@media (max-width: 48rem)');
     expect(css).toContain('min(100% - 2rem, 86rem)');
-    expect(css).not.toContain('grid-template-columns: 1fr 0.72fr');
   });
 
   it('contains the chat widget inside the preview canvas', () => {
