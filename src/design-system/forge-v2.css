@@ -1813,6 +1813,11 @@
   color: var(--fa-bg);
 }
 
+.fa-landing[data-fa-theme="dark"] .fa-widget-preview__message {
+  background: var(--fa-charcoal);
+  color: var(--fa-on-dark);
+}
+
 .fa-widget-preview__reply {
   border-left: 2px solid var(--fa-red);
   background: var(--fa-blue-soft);

@@ -13,9 +13,10 @@ import {
   RedirectWithTab,
 } from '@/components/layout/Redirect';
 import { useThemePreset } from '@/hooks/useThemePreset';
+// Eager public surfaces — never flash the app (md-loading) shell on marketing/auth
+import Index from '@/pages/Index';
+import Auth from '@/pages/Auth';
 
-const Index = lazy(() => import('@/pages/Index'));
-const Auth = lazy(() => import('@/pages/Auth'));
 const Prototype = lazy(() => import('@/pages/Prototype'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const Agents = lazy(() => import('@/pages/dashboard/Agents'));
@@ -37,8 +38,13 @@ function ThemePresetApplier({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function RouteFallback() {
-  return <div className="md-app md-loading"><PageLoadingState label="Opening view" /></div>;
+/** App-shell loader — only for authenticated / lazy product routes */
+function AppRouteFallback() {
+  return (
+    <div className="md-app md-loading">
+      <PageLoadingState label="Opening view" />
+    </div>
+  );
 }
 
 export default function App() {
@@ -48,33 +54,43 @@ export default function App() {
         <ThemePresetApplier>
           <QueryClientProvider client={queryClient}>
             <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-              <Suspense fallback={<RouteFallback />}>
-                <Routes>
-                  <Route path="/" element={<Index />} />
-                  <Route path="/auth" element={<Auth />} />
-                  <Route path="/prototype" element={<Prototype />} />
-                  <Route path="/dashboard" element={<DashboardLayout />}>
-                    <Route index element={<Dashboard />} />
-                    <Route path="agents" element={<Agents />} />
-                    <Route path="agents/:id" element={<AgentStudio />} />
-                    <Route path="inbox" element={<Inbox />} />
-                    <Route path="insights" element={<Insights />} />
-                    <Route path="settings" element={<Settings />} />
+              <Routes>
+                {/* Public: no Suspense app loader */}
+                <Route path="/" element={<Index />} />
+                <Route path="/auth" element={<Auth />} />
 
-                    {/* Legacy routes → new IA */}
-                    <Route path="bots" element={<RedirectTo to="/dashboard/agents" />} />
-                    <Route path="bots/:id" element={<RedirectBotToStudio step="setup" />} />
-                    <Route path="bots/:id/docs" element={<RedirectBotToStudio step="knowledge" />} />
-                    <Route path="bots/:id/preview" element={<RedirectBotToStudio step="play" />} />
-                    <Route path="documents" element={<RedirectDocuments />} />
-                    <Route path="conversations" element={<RedirectWithTab base="/dashboard/insights" tab="threads" />} />
-                    <Route path="analytics" element={<RedirectWithTab base="/dashboard/insights" tab="usage" />} />
-                    <Route path="handoffs" element={<RedirectTo to="/dashboard/inbox" />} />
-                  </Route>
-                  <Route path="/embed/:botId" element={<Embed />} />
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
-              </Suspense>
+                {/* Product / lazy: keep Material loading only here */}
+                <Route
+                  path="/*"
+                  element={
+                    <Suspense fallback={<AppRouteFallback />}>
+                      <Routes>
+                        <Route path="/prototype" element={<Prototype />} />
+                        <Route path="/dashboard" element={<DashboardLayout />}>
+                          <Route index element={<Dashboard />} />
+                          <Route path="agents" element={<Agents />} />
+                          <Route path="agents/:id" element={<AgentStudio />} />
+                          <Route path="inbox" element={<Inbox />} />
+                          <Route path="insights" element={<Insights />} />
+                          <Route path="settings" element={<Settings />} />
+
+                          {/* Legacy routes → new IA */}
+                          <Route path="bots" element={<RedirectTo to="/dashboard/agents" />} />
+                          <Route path="bots/:id" element={<RedirectBotToStudio step="setup" />} />
+                          <Route path="bots/:id/docs" element={<RedirectBotToStudio step="knowledge" />} />
+                          <Route path="bots/:id/preview" element={<RedirectBotToStudio step="play" />} />
+                          <Route path="documents" element={<RedirectDocuments />} />
+                          <Route path="conversations" element={<RedirectWithTab base="/dashboard/insights" tab="threads" />} />
+                          <Route path="analytics" element={<RedirectWithTab base="/dashboard/insights" tab="usage" />} />
+                          <Route path="handoffs" element={<RedirectTo to="/dashboard/inbox" />} />
+                        </Route>
+                        <Route path="/embed/:botId" element={<Embed />} />
+                        <Route path="*" element={<NotFound />} />
+                      </Routes>
+                    </Suspense>
+                  }
+                />
+              </Routes>
             </BrowserRouter>
             <Toaster position="top-right" richColors />
           </QueryClientProvider>
