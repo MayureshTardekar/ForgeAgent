@@ -95,6 +95,18 @@ export function useCreateBot() {
 
             if (configError) throw configError;
 
+            // Fire bot_created notification (non-blocking — failure is silent)
+            supabase.from('notifications').insert({
+                user_id: user.id,
+                type: 'bot_created',
+                title: '🤖 Bot Created',
+                message: `"${botData.name}" is live and ready to configure and embed.`,
+                metadata: { bot_id: bot.id },
+                read: false,
+            }).then(({ error }) => {
+                if (error) console.warn('[useBots] Failed to insert bot_created notification:', error.message);
+            });
+
             return bot;
         },
         onSuccess: () => {
@@ -136,12 +148,28 @@ export function useDeleteBot() {
 
     return useMutation({
         mutationFn: async (botId: string) => {
+            const { data: { user } } = await supabase.auth.getUser();
+            const { data: bot } = await supabase.from('bots').select('name').eq('id', botId).maybeSingle();
+
             const { error } = await supabase
                 .from('bots')
                 .delete()
                 .eq('id', botId);
 
             if (error) throw error;
+
+            if (user && bot) {
+                supabase.from('notifications').insert({
+                    user_id: user.id,
+                    type: 'system',
+                    title: '🗑️ Bot Deleted',
+                    message: `Bot "${bot.name}" was deleted.`,
+                    metadata: { bot_id: botId },
+                    read: false,
+                }).then(({ error: ne }) => {
+                    if (ne) console.warn('[useBots] Failed to insert delete notification:', ne.message);
+                });
+            }
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['bots'] });

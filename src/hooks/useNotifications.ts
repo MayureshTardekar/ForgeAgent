@@ -1,162 +1,169 @@
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
-import { randomUUID } from '@/lib/utils';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 export interface Notification {
   id: string;
-  type: 'handoff' | 'bot_created' | 'document_processed' | 'system';
+  user_id: string;
+  type: 'handoff' | 'bot_created' | 'document_processed' | 'document_failed' | 'system';
   title: string;
   message: string;
   read: boolean;
+  metadata: Record<string, unknown>;
   created_at: string;
-  metadata?: Record<string, unknown>;
 }
 
-// For now, we'll use localStorage to store notifications since there's no notifications table
-// This can be migrated to Supabase later
-const STORAGE_KEY = 'forgeagent-notifications';
+export type NewNotification = Omit<Notification, 'id' | 'user_id' | 'created_at' | 'read'>;
 
-function getStoredNotifications(userId: string): Notification[] {
-  if (typeof window === 'undefined') return [];
-  const stored = localStorage.getItem(`${STORAGE_KEY}-${userId}`);
-  if (!stored) return [];
-  try {
-    return JSON.parse(stored);
-  } catch {
+const MAX_NOTIFICATIONS = 50;
+
+// Fetch notifications from Supabase for the current user
+async function fetchNotifications(userId: string): Promise<Notification[]> {
+  const { data, error } = await supabase
+    .from('notifications')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(MAX_NOTIFICATIONS);
+
+  if (error) {
+    console.error('[useNotifications] Failed to fetch:', error.message);
     return [];
   }
-}
 
-function setStoredNotifications(userId: string, notifications: Notification[]) {
-  localStorage.setItem(`${STORAGE_KEY}-${userId}`, JSON.stringify(notifications));
+  return (data ?? []) as Notification[];
 }
 
 export function useNotifications() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const userId = user?.id || 'guest';
+  const userId = user?.id;
+  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
-  // Fetch notifications
+  // Fetch all notifications
   const { data: notifications = [], isLoading } = useQuery({
     queryKey: ['notifications', userId],
-    queryFn: () => getStoredNotifications(userId),
-    staleTime: 1000 * 60, // 1 minute
+    queryFn: () => fetchNotifications(userId!),
+    enabled: !!userId,
+    staleTime: 1000 * 30, // 30 seconds
   });
 
-  // Count unread
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
-  // Mark as read
+  // Real-time subscription: new notification inserted anywhere for this user
+  useEffect(() => {
+    if (!userId) return;
+
+    // Avoid duplicate subscriptions
+    if (channelRef.current) {
+      supabase.removeChannel(channelRef.current);
+    }
+
+    const channel = supabase
+      .channel(`notifications:${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${userId}`,
+        },
+        () => {
+          // Invalidate to refetch — keeps data source of truth in DB
+          queryClient.invalidateQueries({ queryKey: ['notifications', userId] });
+        },
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${userId}`,
+        },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ['notifications', userId] });
+        },
+      )
+      .subscribe();
+
+    channelRef.current = channel;
+
+    return () => {
+      supabase.removeChannel(channel);
+      channelRef.current = null;
+    };
+  }, [userId, queryClient]);
+
+  // Mark single notification as read
   const markAsRead = useMutation({
     mutationFn: async (notificationId: string) => {
-      const updated = notifications.map(n =>
-        n.id === notificationId ? { ...n, read: true } : n
-      );
-      setStoredNotifications(userId, updated);
-      return updated;
+      const { error } = await supabase
+        .from('notifications')
+        .update({ read: true })
+        .eq('id', notificationId)
+        .eq('user_id', userId!);
+
+      if (error) throw error;
     },
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['notifications', userId], updated);
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications', userId] });
     },
   });
 
   // Mark all as read
   const markAllAsRead = useMutation({
     mutationFn: async () => {
-      const updated = notifications.map(n => ({ ...n, read: true }));
-      setStoredNotifications(userId, updated);
-      return updated;
+      const { error } = await supabase
+        .from('notifications')
+        .update({ read: true })
+        .eq('user_id', userId!)
+        .eq('read', false);
+
+      if (error) throw error;
     },
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['notifications', userId], updated);
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications', userId] });
     },
   });
 
-  // Clear all notifications
+  // Clear (delete) all notifications
   const clearAll = useMutation({
     mutationFn: async () => {
-      setStoredNotifications(userId, []);
-      return [];
+      const { error } = await supabase
+        .from('notifications')
+        .delete()
+        .eq('user_id', userId!);
+
+      if (error) throw error;
     },
     onSuccess: () => {
       queryClient.setQueryData(['notifications', userId], []);
     },
   });
 
-  // Add notification
+  // Add a new notification (frontend-triggered events like bot_created)
   const addNotification = useMutation({
-    mutationFn: async (notification: Omit<Notification, 'id' | 'created_at' | 'read'>) => {
-      const newNotification: Notification = {
-        ...notification,
-        id: randomUUID(),
-        created_at: new Date().toISOString(),
+    mutationFn: async (notification: NewNotification) => {
+      if (!userId) throw new Error('Not authenticated');
+
+      const { error } = await supabase.from('notifications').insert({
+        user_id: userId,
+        type: notification.type,
+        title: notification.title,
+        message: notification.message,
+        metadata: notification.metadata ?? {},
         read: false,
-      };
-      const updated = [newNotification, ...notifications].slice(0, 50); // Keep max 50
-      setStoredNotifications(userId, updated);
-      return updated;
+      });
+
+      if (error) throw error;
     },
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['notifications', userId], updated);
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications', userId] });
     },
   });
-
-  // Listen for real-time handoff events
-  useEffect(() => {
-    if (!user?.id) return;
-
-    const channel = supabase
-      .channel('handoff-notifications')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'human_handoffs',
-        },
-        (payload) => {
-          addNotification.mutate({
-            type: 'handoff',
-            title: 'New Handoff Request',
-            message: payload.new.reason || 'A user requested human support',
-            metadata: { handoffId: payload.new.id },
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user?.id]);
-
-  // Seed some initial notifications for demo purposes
-  useEffect(() => {
-    if (notifications.length === 0 && user?.id) {
-      const seedNotifications: Notification[] = [
-        {
-          id: randomUUID(),
-          type: 'system',
-          title: 'Welcome to ForgeAgent!',
-          message: 'Get started by creating your first bot.',
-          read: false,
-          created_at: new Date(Date.now() - 1000 * 60 * 5).toISOString(), // 5 mins ago
-        },
-        {
-          id: randomUUID(),
-          type: 'handoff',
-          title: 'Handoff Request',
-          message: 'A user needs help with billing questions.',
-          read: false,
-          created_at: new Date(Date.now() - 1000 * 60 * 30).toISOString(), // 30 mins ago
-        },
-      ];
-      setStoredNotifications(userId, seedNotifications);
-      queryClient.setQueryData(['notifications', userId], seedNotifications);
-    }
-  }, [user?.id, notifications.length, userId, queryClient]);
 
   return {
     notifications,

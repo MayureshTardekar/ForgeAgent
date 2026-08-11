@@ -10,13 +10,14 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useNotifications, type Notification } from '@/hooks/useNotifications';
 import { formatDistanceToNow } from 'date-fns';
-import { Bell, BellOff, Bot, Check, FileText, HandMetal, Info, Trash2 } from 'lucide-react';
+import { Bell, BellOff, Bot, Check, FileText, HandMetal, Info, AlertCircle, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const iconMap: Record<Notification['type'], React.ReactNode> = {
   handoff: <HandMetal className="h-4 w-4 text-destructive" />,
   bot_created: <Bot className="h-4 w-4 text-primary" />,
-  document_processed: <FileText className="h-4 w-4 text-accent-foreground" />,
+  document_processed: <FileText className="h-4 w-4 text-green-500" />,
+  document_failed: <AlertCircle className="h-4 w-4 text-destructive" />,
   system: <Info className="h-4 w-4 text-primary" />,
 };
 

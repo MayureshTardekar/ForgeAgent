@@ -1576,13 +1576,15 @@ serve(async (req) => {
                 ? `${handoffGuidance}`
                 : "I'm connecting you to a human agent. Someone will be with you shortly.";
 
-            // Create handoff + save messages in parallel
+            const handoffReason = query === "__REQUEST_HUMAN_HANDOFF__"
+                ? "User requested human support"
+                : `User asked: "${query.slice(0, 200)}"`;
+
+            // Create handoff + save messages + fire notification in parallel
             await Promise.all([
                 supabaseAdmin.from("human_handoffs").insert({
                     conversation_id: convId,
-                    reason: query === "__REQUEST_HUMAN_HANDOFF__"
-                        ? "User requested human support"
-                        : `User asked: "${query.slice(0, 200)}"`,
+                    reason: handoffReason,
                     status: "pending",
                 }),
                 dbClient.from("messages").insert([
@@ -1598,6 +1600,17 @@ serve(async (req) => {
                         console.error("[chat-response] Usage log error:", e);
                     }
                 })(),
+                // Fire real notification to bot owner's dashboard
+                supabaseAdmin.from("notifications").insert({
+                    user_id: userId,
+                    type: "handoff",
+                    title: "🤝 Handoff Request",
+                    message: handoffReason,
+                    metadata: { bot_id, conversation_id: convId },
+                    read: false,
+                }).then(({ error: ne }) => {
+                    if (ne) console.warn("[chat-response] Failed to insert handoff notification:", ne.message);
+                }),
             ]);
 
             // Fire webhooks

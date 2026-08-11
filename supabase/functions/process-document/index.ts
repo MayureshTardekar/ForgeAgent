@@ -299,6 +299,32 @@ serve(async (req) => {
             `[process-document] Done. ${processed}/${chunks.length} chunks stored. Status: ${finalStatus}`,
         );
 
+        // Fire notification — non-blocking
+        const docUserId = (doc as any).bots?.user_id;
+        if (docUserId) {
+            const notifPayload = processed > 0
+                ? {
+                    user_id: docUserId,
+                    type: "document_processed",
+                    title: "📄 Document Indexed",
+                    message: `"${doc.filename}" is ready — ${processed} chunks embedded.`,
+                    metadata: { document_id, chunks: processed },
+                    read: false,
+                }
+                : {
+                    user_id: docUserId,
+                    type: "document_failed",
+                    title: "❌ Indexing Failed",
+                    message: `"${doc.filename}" was processed but no embeddings were stored. Try re-syncing.`,
+                    metadata: { document_id },
+                    read: false,
+                };
+
+            supabaseAdmin.from("notifications").insert(notifPayload).then(({ error: ne }) => {
+                if (ne) console.warn("[process-document] Failed to insert notification:", ne.message);
+            });
+        }
+
         return corsJson({
             message: processed > 0 ? "Processing complete" : "Processing failed — no embeddings stored",
             chunks_total: chunks.length,
@@ -307,18 +333,37 @@ serve(async (req) => {
     } catch (error) {
         console.error("[process-document] Fatal error:", error);
 
-        // Always try to mark as failed — use fresh admin client to be safe
+        // Always try to mark as failed and fire failure notification
         if (document_id) {
             try {
                 const admin = createClient(
                     Deno.env.get("SUPABASE_URL") ?? "",
                     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
                 );
-                await admin
+
+                // Mark document as failed
+                await admin.from("documents").update({ status: "failed" }).eq("id", document_id);
+
+                // Fetch user_id to fire the failure notification
+                const { data: failDoc } = await admin
                     .from("documents")
-                    .update({ status: "failed" })
-                    .eq("id", document_id);
-            } catch {}
+                    .select("filename, bots!inner(user_id)")
+                    .eq("id", document_id)
+                    .single();
+
+                if (failDoc && (failDoc as any).bots?.user_id) {
+                    await admin.from("notifications").insert({
+                        user_id: (failDoc as any).bots.user_id,
+                        type: "document_failed",
+                        title: "❌ Indexing Failed",
+                        message: `"${failDoc.filename}" could not be processed. ${error instanceof Error ? error.message : "Unknown error"}.`,
+                        metadata: { document_id },
+                        read: false,
+                    });
+                }
+            } catch (cleanupErr) {
+                console.error("[process-document] Cleanup error:", cleanupErr);
+            }
         }
 
         const rawMessage = error instanceof Error ? error.message : String(error);
