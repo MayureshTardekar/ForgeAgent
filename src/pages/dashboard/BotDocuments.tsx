@@ -1,5 +1,6 @@
 import { DocumentList } from '@/components/documents/DocumentList';
 import { DocumentUploader } from '@/components/documents/DocumentUploader';
+import { VectorHealthCard } from '@/components/documents/VectorHealthCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -40,6 +41,8 @@ export default function BotDocuments() {
     );
   }
 
+  const documentIds = documents.map((d) => d.id);
+
   return (
     <div className="space-y-6">
       <div>
@@ -48,6 +51,9 @@ export default function BotDocuments() {
           Upload documents or scrape URLs to train your bot's knowledge base
         </p>
       </div>
+
+      {/* Vector Knowledge Base Health Card */}
+      {id && <VectorHealthCard botId={id} documentIds={documentIds} />}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">

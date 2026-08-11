@@ -4,7 +4,8 @@
       "Bash(npx supabase functions deploy process-document --project-ref spmxctqgsgrjntbjeaxa)",
       "Bash(npx supabase functions deploy chat-response --project-ref spmxctqgsgrjntbjeaxa)",
       "Bash(npx supabase functions deploy process-document --no-verify-jwt)",
-      "Bash(npx supabase link --project-ref spmxctqgsgrjntbjeaxa)"
+      "Bash(npx supabase link --project-ref spmxctqgsgrjntbjeaxa)",
+      "Bash(npx tsc *)"
     ]
   }
 }

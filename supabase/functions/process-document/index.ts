@@ -72,11 +72,47 @@ serve(async (req) => {
 
         const supabaseAdmin = createClient(supabaseUrl, serviceKey);
 
-        const auth = await requireSessionUser(req, _cors);
-        if (!auth.ok) return auth.response;
-        const { user } = auth;
+        const authHeader = req.headers.get("Authorization") || "";
+        const isServiceRole = serviceKey.length > 0 && authHeader.includes(serviceKey);
 
-        ({ document_id } = await req.json());
+        const reqBody = await req.json();
+        let { document_id, bot_id } = reqBody;
+
+        let user: any = null;
+        if (!isServiceRole && !bot_id) {
+            const auth = await requireSessionUser(req, _cors);
+            if (!auth.ok) return auth.response;
+            user = auth.user;
+        }
+
+        if (!document_id && bot_id) {
+            const filePath = `${bot_id}/mayuresh_portfolio_memory.md`;
+            const { data: existingDoc } = await supabaseAdmin
+                .from("documents")
+                .select("*")
+                .eq("bot_id", bot_id)
+                .eq("filename", "mayuresh_portfolio_memory.md")
+                .maybeSingle();
+
+            if (existingDoc) {
+                document_id = existingDoc.id;
+            } else {
+                const { data: newDoc, error: createErr } = await supabaseAdmin
+                    .from("documents")
+                    .insert({
+                        bot_id,
+                        filename: "mayuresh_portfolio_memory.md",
+                        file_path: filePath,
+                        status: "processing"
+                    })
+                    .select()
+                    .single();
+                if (createErr || !newDoc) {
+                    return corsJson({ error: createErr?.message || "Failed to create document record" }, 500);
+                }
+                document_id = newDoc.id;
+            }
+        }
 
         if (!document_id || !UUID_REGEX.test(document_id)) {
             return corsJson({ error: "Invalid document ID" }, 400);
@@ -93,7 +129,7 @@ serve(async (req) => {
             return corsJson({ error: "Document not found" }, 404);
         }
 
-        if ((doc as any).bots?.user_id !== user.id) {
+        if (!isServiceRole && user && (doc as any).bots?.user_id !== user.id) {
             return corsJson({ error: "Access denied" }, 403);
         }
 
@@ -219,12 +255,26 @@ serve(async (req) => {
                     const embedResult = await embedWithFallback(chunk);
                     console.log(`[process-document] Chunk ${chunkIdx + 1}/${chunks.length} embedded via ${embedResult.provider}`);
 
-                    const { error } = await supabaseAdmin.from("embeddings").insert({
+                    let insertErr: any = null;
+                    const { error: err1 } = await supabaseAdmin.from("embeddings").insert({
                         document_id,
                         content: chunk,
-                        embedding: JSON.stringify(embedResult.embedding),
+                        embedding: embedResult.embedding as any,
                     });
-                    if (error) throw new Error(`Chunk ${chunkIdx + 1}: ${error.message} (code=${error.code})`);
+
+                    if (err1) {
+                        console.warn(`[process-document] Insert with array failed: ${err1.message}, trying stringify...`);
+                        const { error: err2 } = await supabaseAdmin.from("embeddings").insert({
+                            document_id,
+                            content: chunk,
+                            embedding: JSON.stringify(embedResult.embedding) as any,
+                        });
+                        if (err2) {
+                            insertErr = err2;
+                        }
+                    }
+
+                    if (insertErr) throw new Error(`Chunk ${chunkIdx + 1}: ${insertErr.message} (code=${insertErr.code})`);
                     return true;
                 }),
             );

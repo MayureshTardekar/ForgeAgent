@@ -1,15 +1,16 @@
 import { Link } from 'react-router-dom';
-import { FileText, Bot, ArrowRight, FolderOpen } from 'lucide-react';
+import { FileText, Bot, ArrowRight, FolderOpen, Zap, AlertTriangle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBots, type Bot as BotType } from '@/hooks/useBots';
 import { useDocuments, type Document } from '@/hooks/useDocuments';
+import { useDocumentVectorStats } from '@/hooks/useVectorHealth';
 
 export default function Documents() {
   const { data: bots = [], isLoading: botsLoading } = useBots();
-  
+
   if (botsLoading) {
     return (
       <div className="space-y-6">
@@ -32,7 +33,7 @@ export default function Documents() {
             Manage knowledge base documents for your bots
           </p>
         </div>
-        
+
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-4">
@@ -74,15 +75,45 @@ export default function Documents() {
 
 function BotDocumentsCard({ botId, botName }: { botId: string; botName: string }) {
   const { data: documents = [], isLoading } = useDocuments(botId);
+  const documentIds = documents.map((d) => d.id);
+  const { data: vectorStats = {}, isLoading: isStatsLoading } = useDocumentVectorStats(documentIds);
+
+  const totalChunks = Object.values(vectorStats).reduce((sum, count) => sum + count, 0);
 
   return (
     <Card className="group hover:shadow-md transition-shadow">
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <CardTitle className="text-base font-medium">{botName}</CardTitle>
-          <Badge variant="secondary" className="text-xs">
-            {isLoading ? '...' : documents.length} documents
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="secondary" className="text-xs">
+              {isLoading ? '...' : documents.length} docs
+            </Badge>
+
+            {/* Real Vector Chunks Badge */}
+            {isStatsLoading ? (
+              <Badge variant="outline" className="text-xs animate-pulse">
+                ...
+              </Badge>
+            ) : totalChunks > 0 ? (
+              <Badge
+                variant="outline"
+                className="text-xs font-mono bg-emerald-500/10 text-emerald-600 border-emerald-500/30 flex items-center gap-1"
+              >
+                <Zap className="h-3 w-3 fill-emerald-500" />
+                {totalChunks} Chunks in DB
+              </Badge>
+            ) : (
+              <Badge
+                variant="outline"
+                className="text-xs font-mono bg-amber-500/10 text-amber-600 border-amber-500/30 flex items-center gap-1"
+                title="File records exist, but 0 chunks found in Supabase embeddings table"
+              >
+                <AlertTriangle className="h-3 w-3 text-amber-500" />
+                0 Chunks
+              </Badge>
+            )}
+          </div>
         </div>
         <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
           <FileText className="h-4 w-4 text-primary" />
@@ -108,7 +139,7 @@ function BotDocumentsCard({ botId, botName }: { botId: string; botName: string }
         ) : (
           <p className="text-sm text-muted-foreground">No documents uploaded</p>
         )}
-        
+
         <Button asChild variant="outline" size="sm" className="w-full">
           <Link to={`/dashboard/bots/${botId}/docs`}>
             Manage Documents

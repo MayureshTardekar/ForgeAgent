@@ -252,7 +252,8 @@ export default function Embed() {
         return;
       }
 
-      const welcome = data.config.welcome_message || 'Hello! How can I help you today?';
+      const botDisplayName = data.bot?.name || 'AI Assistant';
+      const welcome = data.config.welcome_message || `Hi! Ask me anything about ${botDisplayName}.`;
       const themeId = data.config.widget_theme || 'classic';
       const primaryColor = data.config.primary_color || '#6366f1';
       const avatarUrl = data.config.avatar_url || '';
@@ -264,7 +265,7 @@ export default function Embed() {
         : themeConfigs.classic;
 
       setBotConfig({
-        name: data.bot?.name || 'AI Assistant',
+        name: botDisplayName,
         welcome_message: welcome,
         theme,
         primaryColor,
@@ -277,7 +278,7 @@ export default function Embed() {
         {
           type: 'forgeagent:config',
           botId,
-          name: data.bot?.name || 'AI Assistant',
+          name: botDisplayName,
           avatarUrl,
           primaryColor,
         },
@@ -391,7 +392,7 @@ export default function Embed() {
       if (error) {
         const canUseCasualFallback = isCasualOrLowSignalInput(trimmed);
         const errorText = canUseCasualFallback
-          ? casualFallbackMessage(trimmed, botConfig?.name ? `${botConfig.name}'s docs` : 'the uploaded docs')
+          ? casualFallbackMessage(trimmed, botConfig?.name || 'this assistant')
           : await friendlyFunctionError(error);
         setMessages((prev) => [
           ...prev,
@@ -523,7 +524,7 @@ export default function Embed() {
     } catch (err) {
       const canUseCasualFallback = isCasualOrLowSignalInput(trimmed);
       const errorText = canUseCasualFallback
-        ? casualFallbackMessage(trimmed, botConfig?.name ? `${botConfig.name}'s docs` : 'the uploaded docs')
+        ? casualFallbackMessage(trimmed, botConfig?.name || 'this assistant')
         : await friendlyFunctionError(err);
       setMessages((prev) => [
         ...prev,

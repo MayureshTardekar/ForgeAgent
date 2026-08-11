@@ -68,7 +68,7 @@ async function friendlyFunctionError(error: unknown) {
 export function ChatWidget({
   botId,
   botName = 'AI Assistant',
-  welcomeMessage = 'Hello! How can I help you today?',
+  welcomeMessage = '',
   primaryColor,
   theme,
   suggestedMessages = [],
@@ -101,7 +101,7 @@ export function ChatWidget({
         {
           id: 'welcome',
           role: 'assistant',
-          content: welcomeMessage,
+          content: welcomeMessage.trim() || `Hi! Ask me anything about ${botName}.`,
           timestamp: new Date().toISOString(),
         },
       ]);
@@ -166,7 +166,7 @@ export function ChatWidget({
             {
               id: (Date.now() + 1).toString(),
               role: 'assistant',
-              content: casualFallbackMessage(content, botName ? `${botName}'s docs` : 'the uploaded docs'),
+              content: casualFallbackMessage(content, botName),
               timestamp: new Date().toISOString(),
             },
           ]);
@@ -286,7 +286,7 @@ export function ChatWidget({
     } catch (err) {
       const detail = await friendlyFunctionError(err);
       const contentForError = isCasualOrLowSignalInput(content)
-        ? casualFallbackMessage(content, botName ? `${botName}'s docs` : 'the uploaded docs')
+        ? casualFallbackMessage(content, botName)
         : detail;
       setMessages((prev) => [
         ...prev,

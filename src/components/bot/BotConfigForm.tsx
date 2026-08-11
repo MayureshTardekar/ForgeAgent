@@ -332,7 +332,7 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
           <div className="space-y-2">
             <Label htmlFor="instructions">Bot Instructions</Label>
             <p className="text-xs text-muted-foreground">
-              Define your bot's purpose and scope. E.g. "Only answer questions about Git. For unrelated topics, redirect users back to Git."
+              Private behavior rules only. Do not put a company or person description here; that belongs in Client Business Context.
             </p>
             <Textarea
               id="instructions"
@@ -394,6 +394,9 @@ export function BotConfigForm({ bot, onSave, isSaving }: BotConfigFormProps) {
 
             <div className="space-y-2">
               <Label htmlFor="business-context">Client Business Context</Label>
+              <p className="text-xs text-muted-foreground">
+                A short factual description used for overview questions, such as “What is this company?” or “Who is this person?”
+              </p>
               <Textarea
                 id="business-context"
                 placeholder="e.g. AWS learning academy for beginners. Users are students and founders who need a practical roadmap, verified resources, and course guidance."
