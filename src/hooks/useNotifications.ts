@@ -154,7 +154,7 @@ export function useNotifications() {
         type: notification.type,
         title: notification.title,
         message: notification.message,
-        metadata: notification.metadata ?? {},
+        metadata: (notification.metadata as any) ?? {},
         read: false,
       });
 
