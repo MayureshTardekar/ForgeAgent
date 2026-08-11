@@ -12,6 +12,7 @@ import { useParams } from 'react-router-dom';
 export default function BotDocuments() {
   const { id } = useParams<{ id: string }>();
   const [urlInput, setUrlInput] = useState('');
+  const [crawlSubpages, setCrawlSubpages] = useState(true);
   const { data: documents = [], isLoading } = useDocuments(id);
   const uploadMutation = useUploadDocument();
   const deleteMutation = useDeleteDocument();
@@ -29,7 +30,7 @@ export default function BotDocuments() {
 
   const handleScrapeUrl = () => {
     if (!id || !urlInput.trim()) return;
-    scrapeMutation.mutate({ botId: id, url: urlInput.trim() });
+    scrapeMutation.mutate({ botId: id, url: urlInput.trim(), crawlSubpages });
     setUrlInput('');
   };
 
@@ -102,8 +103,20 @@ export default function BotDocuments() {
                   )}
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Works with any public webpage — blog posts, docs, FAQs, etc.
+              <div className="flex items-center gap-2 mt-3">
+                <input
+                  type="checkbox"
+                  id="crawlSubpages"
+                  checked={crawlSubpages}
+                  onChange={(e) => setCrawlSubpages(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+                />
+                <label htmlFor="crawlSubpages" className="text-xs text-foreground font-medium cursor-pointer">
+                  🕸️ Deep Scrape (Auto-crawl all linked subpages & articles)
+                </label>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Extracts content from the page + automatically crawls all linked documentation subpages.
               </p>
             </CardContent>
           </Card>

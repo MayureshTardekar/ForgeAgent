@@ -13,10 +13,10 @@ const MIN_CHUNK_LENGTH = 10;
 const MAX_CHUNKS = 50;
 const MAX_CONTENT_LENGTH = 500_000; // 500KB of text max
 const FETCH_TIMEOUT_MS = 15_000;
+const DEFAULT_MAX_PAGES = 12;
 
 // ─── Helpers ─────────────────────────────────────────────────
 
-// corsJson is set per-request below after cors is computed
 let _cors: Record<string, string> = {};
 function corsJson(body: Record<string, unknown>, status = 200) {
     return new Response(JSON.stringify(body), {
@@ -52,7 +52,7 @@ function htmlToText(html: string): string {
         // Remove HTML comments
         .replace(/<!--[\s\S]*?-->/g, "")
         // Convert common block elements to newlines
-        .replace(/<\/(p|div|h[1-6]|li|tr|br|hr)[^>]*>/gi, "\n")
+        .replace(/<\/(p|div|h[1-6]|li|tr|br|hr|td|th)[^>]*>/gi, "\n")
         .replace(/<br\s*\/?>/gi, "\n")
         // Strip all remaining tags
         .replace(/<[^>]+>/g, " ")
@@ -69,6 +69,48 @@ function htmlToText(html: string): string {
         .replace(/[ \t]+/g, " ")
         .replace(/\n\s*\n/g, "\n\n")
         .trim();
+}
+
+/**
+ * Extract internal subpage links from HTML that share the same origin and path prefix.
+ */
+function extractChildLinks(html: string, rootUrlStr: string, maxLinks = DEFAULT_MAX_PAGES): string[] {
+    try {
+        const rootUrl = new URL(rootUrlStr);
+        const links = new Set<string>();
+        // Base prefix e.g. /developers/docs/ or /en/developers/docs/
+        const basePath = rootUrl.pathname.endsWith('/') ? rootUrl.pathname : rootUrl.pathname.slice(0, rootUrl.pathname.lastIndexOf('/') + 1);
+
+        const hrefRegex = /href=["']([^"']+)["']/gi;
+        let match: RegExpExecArray | null;
+
+        while ((match = hrefRegex.exec(html)) !== null) {
+            let href = match[1].split('#')[0].split('?')[0].trim();
+            if (!href || href.startsWith('javascript:') || href.startsWith('mailto:')) continue;
+
+            try {
+                const resolved = new URL(href, rootUrl);
+                // Must match origin and start with same path prefix
+                if (resolved.origin === rootUrl.origin && resolved.pathname.startsWith(basePath)) {
+                    // Exclude non-page assets
+                    if (!/\.(png|jpg|jpeg|gif|svg|pdf|zip|css|js|ico|json|mp4|webm)$/i.test(resolved.pathname)) {
+                        // Normalize trailing slash
+                        const normalized = resolved.href.replace(/\/$/, "");
+                        const rootNormalized = rootUrl.href.replace(/\/$/, "");
+                        if (normalized !== rootNormalized) {
+                            links.add(resolved.href);
+                        }
+                    }
+                }
+            } catch {}
+
+            if (links.size >= maxLinks) break;
+        }
+
+        return Array.from(links);
+    } catch {
+        return [];
+    }
 }
 
 // ─── Handler ─────────────────────────────────────────────────
@@ -95,7 +137,7 @@ serve(async (req) => {
         const user = auth.user;
 
         // Parse request
-        const { bot_id, url } = await req.json();
+        const { bot_id, url, crawl_subpages = false, max_pages = DEFAULT_MAX_PAGES } = await req.json();
 
         if (!bot_id || !UUID_REGEX.test(bot_id)) {
             return corsJson({ error: "Invalid bot_id" }, 400);
@@ -128,127 +170,140 @@ serve(async (req) => {
             return corsJson({ error: "Invalid URL format" }, 400);
         }
 
-        // Create document record first (status: processing)
-        const hostname = parsedUrl.hostname;
-        const filename = `${hostname}${parsedUrl.pathname}`.slice(0, 100).replace(/[^a-zA-Z0-9._-]/g, "_");
+        // Helper to process a single URL page and store document + chunks
+        async function processSingleUrl(targetUrlStr: string): Promise<{ docId: string; chunksProcessed: number }> {
+            const targetUrl = new URL(targetUrlStr);
+            const hostname = targetUrl.hostname;
+            const pathParts = targetUrl.pathname.split('/').filter(Boolean);
+            const pageSlug = pathParts.slice(-2).join('_') || 'home';
+            const filename = `🌐 ${hostname}_${pageSlug}`.slice(0, 100);
 
-        const { data: doc, error: docError } = await supabaseAdmin
-            .from("documents")
-            .insert({
-                bot_id,
-                filename: `🌐 ${filename}`,
-                file_path: url, // Store original URL as file_path
-                status: "processing",
-            })
-            .select()
-            .single();
+            // Create document record
+            const { data: docRecord, error: createErr } = await supabaseAdmin
+                .from("documents")
+                .insert({
+                    bot_id,
+                    filename,
+                    file_path: targetUrlStr,
+                    status: "processing",
+                })
+                .select()
+                .single();
 
-        if (docError) {
-            console.error("[scrape-url] Failed to create document:", docError);
-            return corsJson({ error: "Failed to create document record" }, 500);
-        }
+            if (createErr || !docRecord) {
+                throw new Error(`Failed to create document record: ${createErr?.message}`);
+            }
 
-        document_id = doc.id;
-        console.log(`[scrape-url] Created document ${document_id} for URL: ${url}`);
-
-        // Fetch the page
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
-        let response: Response;
-        try {
-            response = await fetch(url, {
-                signal: controller.signal,
-                headers: {
-                    "User-Agent": "ForgeAgent Bot/1.0 (+https://forgeagent.in)",
-                    "Accept": "text/html, text/plain, application/json",
-                },
-            });
-        } catch (err) {
-            clearTimeout(timeout);
-            throw new Error(`Failed to fetch URL: ${(err as Error).message}`);
-        }
-        clearTimeout(timeout);
-
-        if (!response.ok) {
-            throw new Error(`URL returned HTTP ${response.status}`);
-        }
-
-        const contentType = response.headers.get("Content-Type") || "";
-        const rawBody = await response.text();
-
-        if (rawBody.length > MAX_CONTENT_LENGTH) {
-            console.warn(`[scrape-url] Content too large (${rawBody.length} chars), truncating`);
-        }
-
-        // Extract text based on content type
-        let textContent: string;
-        if (contentType.includes("text/html")) {
-            textContent = htmlToText(rawBody.slice(0, MAX_CONTENT_LENGTH));
-        } else if (contentType.includes("application/json")) {
-            // For JSON, stringify nicely
+            // Fetch page content
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+            let response: Response;
             try {
-                textContent = JSON.stringify(JSON.parse(rawBody.slice(0, MAX_CONTENT_LENGTH)), null, 2);
-            } catch {
+                response = await fetch(targetUrlStr, {
+                    signal: controller.signal,
+                    headers: {
+                        "User-Agent": "ForgeAgent Bot/1.0 (+https://forgeagent.in)",
+                        "Accept": "text/html, text/plain, application/json",
+                    },
+                });
+            } catch (err) {
+                clearTimeout(timeout);
+                await supabaseAdmin.from("documents").update({ status: "failed" }).eq("id", docRecord.id);
+                throw new Error(`Failed to fetch ${targetUrlStr}: ${(err as Error).message}`);
+            }
+            clearTimeout(timeout);
+
+            if (!response.ok) {
+                await supabaseAdmin.from("documents").update({ status: "failed" }).eq("id", docRecord.id);
+                throw new Error(`URL ${targetUrlStr} returned HTTP ${response.status}`);
+            }
+
+            const contentType = response.headers.get("Content-Type") || "";
+            const rawBody = await response.text();
+
+            let textContent: string;
+            if (contentType.includes("text/html")) {
+                textContent = htmlToText(rawBody.slice(0, MAX_CONTENT_LENGTH));
+            } else if (contentType.includes("application/json")) {
+                try {
+                    textContent = JSON.stringify(JSON.parse(rawBody.slice(0, MAX_CONTENT_LENGTH)), null, 2);
+                } catch {
+                    textContent = rawBody.slice(0, MAX_CONTENT_LENGTH);
+                }
+            } else {
                 textContent = rawBody.slice(0, MAX_CONTENT_LENGTH);
             }
-        } else {
-            // Plain text or other
-            textContent = rawBody.slice(0, MAX_CONTENT_LENGTH);
-        }
 
-        console.log(`[scrape-url] Extracted ${textContent.length} chars from ${url}`);
-
-        if (textContent.trim().length < 20) {
-            throw new Error("Page has too little readable text content");
-        }
-
-        // Chunk and embed (same pipeline as process-document)
-        const rawChunks = chunkText(textContent);
-        const chunks = rawChunks.slice(0, MAX_CHUNKS);
-        console.log(`[scrape-url] Split into ${chunks.length} chunks`);
-
-        if (chunks.length === 0) {
-            throw new Error("No valid text could be extracted from the page");
-        }
-
-        let processed = 0;
-        for (let i = 0; i < chunks.length; i++) {
-            const embedResult = await embedWithFallback(chunks[i]);
-            console.log(`[scrape-url] Chunk ${i + 1}/${chunks.length} embedded via ${embedResult.provider}`);
-
-            const { error } = await supabaseAdmin.from("embeddings").insert({
-                document_id,
-                content: chunks[i],
-                embedding: JSON.stringify(embedResult.embedding),
-            });
-
-            if (error) {
-                console.error(`[scrape-url] DB insert failed for chunk ${i + 1}:`, error.message);
-            } else {
-                processed++;
+            if (textContent.trim().length < 20) {
+                await supabaseAdmin.from("documents").update({ status: "failed" }).eq("id", docRecord.id);
+                throw new Error(`Page ${targetUrlStr} has too little readable text`);
             }
 
-            // Small delay to avoid rate limiting
-            if (i < chunks.length - 1) {
-                await new Promise((r) => setTimeout(r, 300));
+            // Chunk & embed
+            const rawChunks = chunkText(textContent);
+            const chunks = rawChunks.slice(0, MAX_CHUNKS);
+            let processed = 0;
+
+            for (let i = 0; i < chunks.length; i++) {
+                const embedResult = await embedWithFallback(chunks[i]);
+                const { error: insErr } = await supabaseAdmin.from("embeddings").insert({
+                    document_id: docRecord.id,
+                    content: chunks[i],
+                    embedding: JSON.stringify(embedResult.embedding),
+                });
+                if (!insErr) processed++;
+                if (i < chunks.length - 1) await new Promise((r) => setTimeout(r, 200));
+            }
+
+            const finalStatus = processed > 0 ? "ready" : "failed";
+            await supabaseAdmin.from("documents").update({ status: finalStatus }).eq("id", docRecord.id);
+
+            return { docId: docRecord.id, chunksProcessed: processed, html: rawBody };
+        }
+
+        // Process Root URL
+        console.log(`[scrape-url] Processing Root URL: ${url} (crawl_subpages=${crawl_subpages})`);
+        const rootResult = await processSingleUrl(url);
+        document_id = rootResult.docId;
+        let totalDocs = 1;
+        let totalChunks = rootResult.chunksProcessed;
+
+        // If Deep Crawling enabled → discover child links and process subpages
+        if (crawl_subpages && (rootResult as any).html) {
+            const childLinks = extractChildLinks((rootResult as any).html, url, max_pages);
+            console.log(`[scrape-url] Discovered ${childLinks.length} child subpages to crawl`);
+
+            for (const childUrl of childLinks) {
+                try {
+                    console.log(`[scrape-url] Crawling child subpage: ${childUrl}`);
+                    const childRes = await processSingleUrl(childUrl);
+                    totalDocs++;
+                    totalChunks += childRes.chunksProcessed;
+                } catch (childErr) {
+                    console.warn(`[scrape-url] Failed to crawl child ${childUrl}:`, childErr);
+                }
             }
         }
 
-        const finalStatus = processed > 0 ? "ready" : "failed";
-        await supabaseAdmin
-            .from("documents")
-            .update({ status: finalStatus })
-            .eq("id", document_id);
-
-        console.log(`[scrape-url] Done. ${processed}/${chunks.length} chunks stored. Status: ${finalStatus}`);
+        // Fire notification
+        await supabaseAdmin.from("notifications").insert({
+            user_id: user.id,
+            type: "document_processed",
+            title: crawl_subpages ? "🌐 Deep Website Crawled" : "🌐 URL Scraped",
+            message: crawl_subpages
+                ? `Scraped ${totalDocs} pages (${totalChunks} vector chunks total).`
+                : `Processed "${parsedUrl.hostname}" (${totalChunks} chunks embedded).`,
+            metadata: { url, total_docs: totalDocs, total_chunks: totalChunks },
+            read: false,
+        });
 
         return corsJson({
-            message: processed > 0 ? "URL processed successfully" : "Failed to process URL",
+            message: "URL processing complete",
             document_id,
-            chunks_total: chunks.length,
-            chunks_processed: processed,
+            total_documents: totalDocs,
+            chunks_processed: totalChunks,
         });
+
     } catch (error) {
         console.error("[scrape-url] Error:", error);
 

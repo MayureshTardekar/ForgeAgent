@@ -149,7 +149,7 @@ export function useScrapeUrl() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ botId, url }: { botId: string; url: string }) => {
+        mutationFn: async ({ botId, url, crawlSubpages = true }: { botId: string; url: string; crawlSubpages?: boolean }) => {
             const { data: { session } } = await supabase.auth.getSession();
             const baseUrl = (supabase as any).supabaseUrl as string;
             const apiKey = (supabase as any).supabaseKey as string;
@@ -161,7 +161,7 @@ export function useScrapeUrl() {
                     'Authorization': `Bearer ${session?.access_token}`,
                     'apikey': apiKey,
                 },
-                body: JSON.stringify({ bot_id: botId, url }),
+                body: JSON.stringify({ bot_id: botId, url, crawl_subpages: crawlSubpages }),
             });
 
             if (!res.ok) {
