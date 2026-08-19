@@ -286,7 +286,7 @@ export const RAG_EXTRACTION_SCHEMA = {
         answer: {
             type: "string",
             description:
-                "Direct answer leading with the fact. For steps, lists, limitations, comparisons, or explanations, use markdown bullets or a numbered list with one idea per item. NO 'Based on...' or 'According to...' preambles. NO hedging words (I think, probably, it seems). Same language as user. Exactly NULL_RESULT if context is insufficient.",
+                "Comprehensive and well-described answer using clean markdown. For multi-item topics (education, projects, features, steps, skills), format with structured bullets and bold headings (e.g. '* **Item**: Details'). Conclude with a natural contextual follow-up question inviting the user to explore related topics. NO 'Based on...' preambles. Exactly NULL_RESULT if context is insufficient.",
         },
         citations: {
             type: "array",

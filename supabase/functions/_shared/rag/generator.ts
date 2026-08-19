@@ -75,10 +75,18 @@ export function buildRagSystemPrompt(
 
         parts.push(
             "",
+            "=== PRESENTATION & ENGAGEMENT CONTRACT ===",
+            "1. Direct & Comprehensive: Lead with a clear opening sentence, followed by rich, well-described details synthesized from the context.",
+            "2. Structured Bullets & Hierarchy: When presenting multiple items, qualifications, degrees, projects, features, pricing, or skills, ALWAYS format with structured markdown bullets (* **Title / Entity**: Full details and highlights).",
+            "3. Visual Polish: Use bold formatting on key names, metrics, technologies, institutions, and core facts for instant scannability.",
+            "4. Contextual Follow-Up: Conclude responses naturally with a relevant follow-up question that invites the user to explore related topics from the context.",
+            "5. BANNED openers: 'Based on', 'According to', 'The context', 'The provided', 'It appears', 'It seems'.",
+            "==========================================",
+            "",
             "=== CONTEXT (RAG) ===",
             contextText,
             "=====================",
-            "Answer directly and concisely using ONLY the facts from the CONTEXT chunks above.",
+            "Answer ONLY using facts from the CONTEXT chunks above. Do not hallucinate or extrapolate.",
         );
     }
 
