@@ -137,11 +137,11 @@ export function getGeminiChatModels(): string[] {
     const custom = Deno.env.get("GEMINI_CHAT_MODEL")?.trim();
     const cascade = [
         custom,
-        "gemini-3.6-flash",
-        "gemini-3.1-pro-preview",
-        "gemini-2.5-flash",
         "gemini-2.0-flash",
         "gemini-1.5-flash",
+        "gemini-2.5-flash",
+        "gemini-3.6-flash",
+        "gemini-3.1-pro-preview",
     ].filter((m): m is string => Boolean(m && m.length > 0));
 
     return [...new Set(cascade)];

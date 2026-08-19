@@ -31,35 +31,57 @@ interface ChatWidgetProps {
 }
 
 async function friendlyFunctionError(error: unknown) {
-  const status = typeof (error as { status?: unknown })?.status === 'number'
-    ? (error as { status: number }).status
-    : typeof (error as { context?: { status?: unknown } })?.context?.status === 'number'
-      ? (error as { context: { status: number } }).context.status
-      : undefined;
-  const message = error instanceof Error ? error.message : String(error || '');
-  const context = (error as { context?: unknown })?.context;
+  let status: number | undefined;
   let serverMsg: string | undefined;
 
+  const errObj = error as Record<string, any> | undefined;
+  if (typeof errObj?.status === 'number') {
+    status = errObj.status;
+  } else if (typeof errObj?.context?.status === 'number') {
+    status = errObj.context.status;
+  }
+
+  const message = error instanceof Error ? error.message : String(error || '');
+  const context = errObj?.context;
+
   if (context instanceof Response) {
-    const body = await context.clone().json().catch(() => null);
-    serverMsg = typeof body?.error === 'string'
-      ? body.error
-      : typeof body?.answer === 'string'
-        ? body.answer
-        : undefined;
+    try {
+      const cloned = context.clone();
+      const body = await cloned.json().catch(() => null);
+      if (body) {
+        serverMsg = typeof body.error === 'string'
+          ? body.error
+          : typeof body.answer === 'string'
+            ? body.answer
+            : typeof body.message === 'string'
+              ? body.message
+              : undefined;
+      } else {
+        const text = await context.clone().text().catch(() => '');
+        if (text && text.length < 300) serverMsg = text;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  console.error('[ChatWidget] Backend function error details:', { status, message, serverMsg, rawError: error });
+
+  if (serverMsg) {
+    return serverMsg;
   }
 
   if (status === 429 || /rate limit/i.test(message)) {
-    return serverMsg || 'The AI service is busy right now. Please try again in a moment.';
+    return 'The AI service is busy right now. Please try again in a moment.';
   }
   if (status === 401 || status === 403) {
-    return serverMsg || 'This chat is not authorized from the current page.';
+    return 'This chat is not authorized from the current page.';
   }
   if (status === 404) {
-    return serverMsg || 'I could not find this bot configuration.';
+    return 'I could not find this bot configuration.';
   }
   if (status === 503 || /temporarily unavailable|non-2xx|function invocation|edge function/i.test(message)) {
-    return serverMsg || 'I hit a temporary issue while generating the answer. Please try once more.';
+    return 'I hit a temporary issue while generating the answer. Please try once more.';
   }
 
   return 'Sorry, I encountered an issue. Please try again.';
