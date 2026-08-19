@@ -36,6 +36,13 @@ import {
     providerCooldownKeyNvidiaQwen,
     routerLog,
 } from "../_shared/provider-cooldown.ts";
+import {
+    executeHybridRetrieval,
+    rerankCandidates,
+    RAG_MATCH_COUNT,
+    RAG_MATCH_THRESHOLD,
+    RAG_PROMPT_MAX_CHUNKS,
+} from "../_shared/rag/retriever.ts";
 
 // ─── Plan Limits ─────────────────────────────────────────────
 
@@ -58,16 +65,6 @@ const PLAN_BURST_LIMITS: Record<string, number> = {
 const UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_QUERY_LENGTH = 5000;
-/** Wider candidate pool for rerank; only RAG_PROMPT_MAX_CHUNKS are injected into the LLM. */
-const RAG_MATCH_COUNT = 12;
-/** Cosine similarity floor for semantic leg of hybrid search (1 - distance). */
-const RAG_MATCH_THRESHOLD = 0.18;
-/** Max chunks in the prompt. Broad roadmap/setup questions need a few related chunks. */
-const RAG_PROMPT_MAX_CHUNKS = 5;
-/** When Cohere rerank is enabled, drop chunks below this relevance (unless none pass).
- * Raised from 0.38 → 0.45 for stricter relevance filtering. */
-const RAG_COHERE_MIN_SCORE = 0.45;
-
 
 function isCasualMessage(raw: string): boolean {
     const text = raw
@@ -110,33 +107,14 @@ function isLowSignalMessage(raw: string): boolean {
     return false;
 }
 
+// ─── Constants & Word Sets ───────────────────────────────────
+
 const RETRIEVAL_STOP_WORDS = new Set([
     "using", "only", "knowledge", "base", "docs", "documentation", "official",
     "links", "give", "tell", "about", "with", "from", "your", "that", "this",
     "what", "where", "when", "which", "should", "would", "could", "please",
     "beginner", "friendly", "common", "mistakes",
 ]);
-
-function normalizePortfolioTypos(raw: string): string {
-    return raw
-        .replace(/\beduction\b/gi, "education")
-        .replace(/\bedukation\b/gi, "education")
-        .replace(/\beducaton\b/gi, "education")
-        .replace(/\beductn\b/gi, "education")
-        .replace(/\bprojct(s)?\b/gi, "project$1")
-        .replace(/\bprofect(s)?\b/gi, "project$1")
-        .replace(/\bprjct(s)?\b/gi, "project$1")
-        .replace(/\bskil(s)?\b/gi, "skill$1")
-        .replace(/\bskll(s)?\b/gi, "skill$1")
-        .replace(/\bexprience\b/gi, "experience")
-        .replace(/\bexpereince\b/gi, "experience")
-        .replace(/\bexpeirnce\b/gi, "experience")
-        .replace(/\bcontct\b/gi, "contact")
-        .replace(/\bcntact\b/gi, "contact")
-        .replace(/\breusme\b/gi, "resume")
-        .replace(/\bresum\b/gi, "resume")
-        .replace(/\bqualifcation(s)?\b/gi, "qualification$1");
-}
 
 function buildRetrievalQuery(raw: string): string {
     return raw
@@ -154,16 +132,14 @@ function isBotOverviewQuestion(raw: string, botName: string): boolean {
         .toLowerCase();
     const bot = botName.trim().toLowerCase();
 
-    // An identity question is a short introduction only. Once the visitor asks
-    // for projects, skills, education, experience, etc., let normal retrieval
-    // and the LLM provide the detailed, source-grounded answer.
-    const asksForProfileDetails = /\b(projects?|skills?|experience|education|qualifications?|background|work|built|builds|technical|technology|technologies|stack|achievements?|resume|cv|portfolio)\b/i.test(text);
-    if (asksForProfileDetails) return false;
+    // Specific detail questions should go to standard retrieval
+    const asksForSpecificDetails = /\b(features?|pricing|plans?|costs?|hours|location|address|contact|email|phone|policies|specs?|steps?|how\s+to)\b/i.test(text);
+    if (asksForSpecificDetails) return false;
 
     const asksAssistantIdentity = /^(who are you|who r u|what are you|introduce yourself|about you)\b/i.test(text);
     const compactText = text.replace(/[^a-z0-9]/g, "");
     const compactBot = bot.replace(/[^a-z0-9]/g, "");
-    const isJustBotName = compactBot.length >= 3 && (compactText === compactBot || compactText === "mayuresh");
+    const isJustBotName = compactBot.length >= 3 && compactText === compactBot;
 
     const asksForBotOverview = (bot.length > 1 && text.includes(bot) && /^(who is|what is|tell me about|introduce|about)\b/i.test(text)) || isJustBotName;
 
@@ -171,10 +147,7 @@ function isBotOverviewQuestion(raw: string, botName: string): boolean {
 }
 
 function overviewRetrievalTerms(businessContext = ""): string {
-    const isPersonalProfile = /\b(portfolio|developer|engineer|student|intern|resume|curriculum vitae|cv)\b/i.test(businessContext);
-    return isPersonalProfile
-        ? "profile overview background projects skills experience education portfolio"
-        : "overview company organization products services policies pricing support processes team offerings";
+    return "overview background details information services features policies support specifications team";
 }
 
 function expandKnownShortQuery(raw: string, botName: string, businessContext = ""): string {
@@ -184,73 +157,41 @@ function expandKnownShortQuery(raw: string, botName: string, businessContext = "
         .trim()
         .toLowerCase();
     const wordCount = text.split(/\s+/).length;
-    const bot = botName.trim().toLowerCase();
 
     // Only expand short/terse queries (<= 4 words). Full questions already have rich natural context.
     if (wordCount > 4) return raw;
 
-    // Portfolio topic-specific short query expansions (2-3 key terms max to prevent FTS AND-query failures)
-    if (/\b(education|academic|studies|college|university|degree|sgpa|cgpa|spit|thakur)\b/i.test(text)) {
-        return `${raw} education SPIT MCA degree`;
-    }
-    if (/\b(projects?|built|applications?|products?|apps?|forgeagent|bidarena|ezyvote|sahayak)\b/i.test(text)) {
-        return `${raw} projects ForgeAgent BidArena EzyVote SAHAYAK`;
-    }
-    if (/\b(skills?|tech\s*stack|technologies|languages?|frameworks?|tools?)\b/i.test(text)) {
-        return `${raw} skills React Node.js TypeScript Python PostgreSQL`;
-    }
-    if (/\b(contact|email|linkedin|github|portfolio|website|reach|location)\b/i.test(text)) {
-        return `${raw} contact email LinkedIn GitHub`;
-    }
-    if (/\b(experience|work|background|summary|bio|profile|resume|cv)\b/i.test(text)) {
-        return `${raw} experience developer profile resume`;
-    }
-    if ((bot.length > 1 && text.includes(bot)) || (bot.includes("mayuresh") && /\b(mayuresh|tardekar|mayu)\b/i.test(text))) {
-        return `${raw} Mayuresh Tardekar developer profile`;
-    }
+    const contextKeywords = businessContext ? businessContext.slice(0, 100) : "";
 
-    if ((bot.includes("eth") || /\b(eth|ether|ethereum|rth)\b/i.test(text))) {
-        return `${raw} ETH Ether Ethereum cryptocurrency`;
+    if (/\b(pricing|plans?|cost|subscription|price|rates?|tier|tiers)\b/i.test(text)) {
+        return `${raw} pricing plans cost subscription tiers ${botName} ${contextKeywords}`.trim();
     }
-
+    if (/\b(features?|capabilities|offerings?|services?|modules?)\b/i.test(text)) {
+        return `${raw} features capabilities services specifications ${botName} ${contextKeywords}`.trim();
+    }
+    if (/\b(refund|cancellation|returns?|policy|guarantee|terms)\b/i.test(text)) {
+        return `${raw} refund cancellation return policy terms ${botName}`.trim();
+    }
+    if (/\b(contact|email|phone|support|helpdesk|reach|address|location)\b/i.test(text)) {
+        return `${raw} contact email support phone location ${botName}`.trim();
+    }
+    if (/\b(education|academic|studies|college|university|degree|courses?|training|certification)\b/i.test(text)) {
+        return `${raw} education degree coursework academic university college ${botName}`.trim();
+    }
+    if (/\b(projects?|products?|built|applications?|portfolio|case\s*studies)\b/i.test(text)) {
+        return `${raw} projects products overview key highlights ${botName}`.trim();
+    }
+    if (/\b(skills?|tech\s*stack|technologies|tools?|experience|background|career)\b/i.test(text)) {
+        return `${raw} skills technical stack experience background ${botName}`.trim();
+    }
     if (isBotOverviewQuestion(raw, botName)) {
-        return `${raw} ${botName} ${overviewRetrievalTerms(businessContext)}`;
+        return `${raw} ${botName} ${overviewRetrievalTerms(businessContext)}`.trim();
     }
 
-    return raw;
-}
-
-function normalizeShortEntityQuestion(raw: string, botName: string): string {
-    const text = raw
-        .normalize("NFKC")
-        .replace(/\s+/g, " ")
-        .trim()
-        .toLowerCase();
-    const bot = botName.trim().toLowerCase();
-
-    if ((bot.includes("eth") || /\b(eth|ether|ethereum|rth)\b/i.test(text)) && /^(eth|ether|ethereum|rth)$/i.test(text)) {
-        return "What is ETH (Ether) in Ethereum?";
-    }
-
-    return raw;
+    return botName ? `${raw} ${botName}`.trim() : raw;
 }
 
 function fallbackEntityRetrievalQuery(raw: string, botName: string, businessContext = ""): string | null {
-    const text = raw
-        .normalize("NFKC")
-        .replace(/\s+/g, " ")
-        .trim()
-        .toLowerCase();
-    const bot = botName.trim().toLowerCase();
-
-    if (bot.includes("eth") || /\b(eth|ether|ethereum|rth)\b/i.test(text)) {
-        return [
-            raw,
-            "Ethereum ether ETH native cryptocurrency decentralized application platform",
-            "Bitcoin scripting smart contracts rapid development security interaction whitepaper",
-        ].join(" ");
-    }
-
     if (isBotOverviewQuestion(raw, botName)) {
         return [
             raw,
@@ -269,9 +210,8 @@ function isContextualFollowup(raw: string): boolean {
         .toLowerCase();
 
     if (!text || text.length > 140) return false;
-    if (/\b(stripe|checkout|webhook|payment|payments|api|authentication|testing|sandbox|aws|ethereum)\b/i.test(text)) {
-        return false;
-    }
+    const wordCount = text.split(/\s+/).length;
+    if (wordCount > 6) return false;
 
     return /\b(read more|learn more|more about|more bout|tell me more|where (?:i|can i|can we) (?:read|learn)|what about|how about|about it|about this|about that|that|this|it)\b/i.test(text);
 }
@@ -320,61 +260,6 @@ function wantsStructuredAnswer(raw: string): boolean {
 function polishStructuredAnswer(text: string, rawQuery: string): string {
     if (!wantsStructuredAnswer(rawQuery)) return text;
     if (/\n\s*(-|\d+\.)\s+/.test(text)) return text;
-
-    if (/\blimitations?\b/i.test(rawQuery)) {
-        const knownLimitations = [
-            {
-                label: "Lack of Turing-completeness",
-                pattern: /lack(?:s)?(?: of)? Turing-completeness/i,
-                detail: "Bitcoin Script does not support loops, so complex computations must be manually repeated and become space-inefficient.",
-            },
-            {
-                label: "Value-blindness",
-                pattern: /value-blind(?:ness)?/i,
-                detail: "A UTXO script cannot finely control how much value is withdrawn; UTXOs are effectively all-or-nothing.",
-            },
-            {
-                label: "Lack of state",
-                pattern: /(?:lack(?:s)?(?: of)?|no) state/i,
-                detail: "UTXOs can only be spent or unspent, so multi-stage contracts and contracts with internal state are hard to build.",
-            },
-            {
-                label: "Blockchain-blindness",
-                pattern: /blockchain-blind(?:ness)?/i,
-                detail: "Scripts cannot access blockchain data such as nonce, timestamp, or previous block hash, limiting apps that need randomness or chain context.",
-            },
-        ];
-
-        const labelsOnly = knownLimitations.filter((item) => item.pattern.test(text));
-        if (labelsOnly.length >= 4 && !/[.:]\s+\S.{28,}/.test(text.replace(/^[^:]+:/, ""))) {
-            return [
-                "Bitcoin Script has four primary limitations:",
-                "",
-                ...labelsOnly.map((item) => `- **${item.label}**: ${item.detail}`),
-            ].join("\n");
-        }
-
-        const knownLimitationPattern =
-            /(lack of Turing-completeness|value-blindness|lack of state|blockchain-blindness)\s+(.*?)(?=(?:,\s*(?:and\s+)?(?:lack of Turing-completeness|value-blindness|lack of state|blockchain-blindness)\b)|\.$|$)/gi;
-        const matches = [...text.matchAll(knownLimitationPattern)]
-            .map((match) => ({
-                label: match[1].trim(),
-                detail: match[2]
-                    .replace(/^(?:is|means|due to|preventing)\s+/i, "")
-                    .replace(/^[-:,\s]+/, "")
-                    .replace(/,\s*(?:and\s*)?$/i, "")
-                    .trim(),
-            }))
-            .filter((item) => item.label && item.detail);
-
-        if (matches.length >= 3) {
-            return [
-                "Bitcoin Script has four primary limitations:",
-                "",
-                ...matches.map((item) => `- **${item.label}**: ${item.detail}`),
-            ].join("\n");
-        }
-    }
 
     const inlineNumbered = text.match(/^([^:\n]{0,80}:)?\s*1\)\s+(.+)$/s);
     if (inlineNumbered) {
@@ -431,58 +316,51 @@ function noMatchResponse(botName: string, botConfig: any): string {
 
     if (isFactualBusinessContext(businessContext)) {
         const topicHint = configuredTopicHint(botName, botConfig);
-        const isPersonalProfile = /\b(portfolio|developer|engineer|student|intern|resume|curriculum vitae|cv)\b/i.test(businessContext);
-        const scope = isPersonalProfile
-            ? `I can help you explore ${subject}'s projects, technical skills, education, and experience.`
-            : `I can help with ${subject}'s products, services, policies, and next steps.`;
+        const scope = `I'm here to assist with ${subject}. Please feel free to ask about any topics covered in our knowledge base.`;
         return topicHint ? `${topicHint}\n\n${scope}` : scope;
     }
 
-    return botName.trim()
-        ? `I'm the assistant for ${subject}. Ask about the topics this assistant is set up to cover.`
-        : "I'm here to help with the topics this assistant is set up to cover.";
+    return `I'm here to help with ${subject}. Feel free to ask about the topics this assistant is set up to cover.`;
 }
 
 function businessProfileOverviewResponse(raw: string, botName: string, businessContext: string): string {
+    const subject = botName.trim() || "this assistant";
     if (!isFactualBusinessContext(businessContext)) {
-        return botName.trim()
-            ? `I'm the assistant for ${botName.trim()}. Ask me about the topics this assistant is set up to cover.`
-            : "I'm here to help with the topics this assistant is set up to cover.";
+        return `I'm the assistant for ${subject}. How can I assist you today?`;
     }
 
     const overview = businessContext.slice(0, 700).trim();
-    const isPersonalProfile = /\b(portfolio|developer|engineer|student|intern|resume|curriculum vitae|cv)\b/i.test(overview);
-    const possessiveSubject = botName.trim() ? `${botName.trim()}'s` : "their";
-    const scope = isPersonalProfile
-        ? `I can also help you explore ${possessiveSubject} projects, technical skills, education, and experience.`
-        : `I can also help with ${botName.trim() || "this business"}'s products, services, policies, and next steps.`;
+    const followUp = `How can I help you today with ${subject}?`;
 
     if (/^(who are you|who r u|what are you|introduce yourself|about you)\b/i.test(raw.trim())) {
         return botName.trim()
-            ? `I'm the assistant for ${botName.trim()}. ${overview}\n\n${scope}`
-            : `${overview}\n\n${scope}`;
+            ? `I'm the assistant for ${botName.trim()}.\n\n${overview}\n\n${followUp}`
+            : `${overview}\n\n${followUp}`;
     }
 
-    return `${overview}\n\n${scope}`;
+    return `${overview}\n\n${followUp}`;
 }
 
-function casualMessageResponse(raw: string, botName = ""): string {
+function casualMessageResponse(raw: string, botName = "", welcomeMessage = ""): string {
     const text = raw.toLowerCase();
     const subject = botName.trim() || "this assistant";
 
     if (/\b(thanks?|thank you|thanku)\b/i.test(text)) {
-        return `You're welcome! What else would you like to know about ${subject}?`;
+        return `You're welcome! How else can I help you with ${subject}?`;
     }
     if (/\b(bye|goodbye)\b/i.test(text)) {
-        return "Bye! I'll be here whenever you want to continue.";
+        return "Goodbye! Feel free to reach back out whenever you need assistance.";
     }
     if (/\b(namaste|namaskar)\b/i.test(text)) {
-        return `Namaste! What would you like to know about ${subject}?`;
+        return `Namaste! How can I assist you with ${subject} today?`;
     }
     if (/\b(kaise ho|kese ho|kya haal|kem cho)\b/i.test(text)) {
-        return `I'm doing well. What would you like to know about ${subject}?`;
+        return `I'm doing well, thank you! How can I assist you with ${subject} today?`;
     }
-    return `Hi! What would you like to know about ${subject}?`;
+    if (welcomeMessage && welcomeMessage.trim().length > 0) {
+        return welcomeMessage.trim();
+    }
+    return `Hi! How can I assist you with ${subject} today?`;
 }
 
 // ─── Handler ─────────────────────────────────────────────────
@@ -673,7 +551,6 @@ serve(async (req) => {
 
         // ── Zero-Trust Input Gate (runs after auth, before any AI call) ─
         let { safeQuery, guardText } = normalizeUserInput(query);
-        safeQuery = normalizePortfolioTypos(safeQuery);
         const { blocked, reason } = detectJailbreakIntent(guardText);
 
         if (blocked) {
@@ -930,238 +807,53 @@ serve(async (req) => {
         }
 
         const botNameForRetrieval = botName.trim();
-        const typoAwareQuery = botNameForRetrieval.toLowerCase() === "stripe"
-            ? safeQuery.replace(/\bstrip\b/gi, "Stripe")
-            : safeQuery;
-        const llmUserQuery = normalizeShortEntityQuestion(typoAwareQuery, botNameForRetrieval);
+        const llmUserQuery = safeQuery;
         const businessContextForRetrieval = cleanConfigText(botConfig?.business_context);
-        const expandedQuery = expandKnownShortQuery(typoAwareQuery, botNameForRetrieval, businessContextForRetrieval);
+        const expandedQuery = expandKnownShortQuery(safeQuery, botNameForRetrieval, businessContextForRetrieval);
         const queryWithBotName = botNameForRetrieval && !expandedQuery.toLowerCase().includes(botNameForRetrieval.toLowerCase())
             ? `${expandedQuery} ${botNameForRetrieval}`
             : expandedQuery;
         const retrievalQuery = buildContextualRetrievalQuery(queryWithBotName, retrievalHistory);
 
-        // 3a. Generate query embedding (with graceful degradation to lexical search)
-        let queryEmbedding: number[] | null = null;
-        try {
-            const embedResult = await embedWithFallback(retrievalQuery, embedUserKey);
-            queryEmbedding = embedResult.embedding;
-            console.log(`[chat-response] Embedding via ${embedResult.provider}:${embedResult.model}`);
-        } catch (err) {
-            console.warn(`[chat-response] Embedding generation failed; falling back gracefully to lexical document search:`, (err as Error).message);
-            queryEmbedding = null;
-        }
-
-        // 3b. Hybrid Vector + Keyword Search (RRF)
-        const [matchResult, documentCountResult] = await Promise.all([
-            queryEmbedding
-                ? supabaseAdmin.rpc(
-                    "match_documents_hybrid",
-                    {
-                        bot_id_param: bot_id,
-                        query_text: retrievalQuery,
-                        query_embedding: queryEmbedding,
-                        match_threshold: RAG_MATCH_THRESHOLD,
-                        match_count: RAG_MATCH_COUNT,
-                    },
-                )
-                : Promise.resolve({ data: null, error: null }),
-            supabaseAdmin
-                .from("documents")
-                .select("id", { count: "exact", head: true })
-                .eq("bot_id", bot_id),
-        ]);
-
         type Chunk = { id?: string; content: string; similarity: number; document_id?: string; filename?: string; source_url?: string };
-        let rawChunks = ((matchResult.data ?? []) as Chunk[]);
-        const matchError = matchResult.error;
-        const knowledgeDocumentCount = documentCountResult.count ?? 0;
-        const documentsCountError = documentCountResult.error;
 
-        if (matchError) {
-            console.error("[chat-response] Vector search error:", matchError);
-        }
-        if (documentsCountError) {
-            console.warn("[chat-response] Document count error:", documentsCountError.message);
-        }
+        // 3a. Execute Unified Hybrid Vector + Lexical Search with dynamic fallback
+        const { chunks: rawRetrievedChunks, usedLexicalFallback } = await executeHybridRetrieval(
+            supabaseAdmin,
+            bot_id,
+            retrievalQuery,
+            embedUserKey,
+        );
 
-        async function lexicalFallbackChunks(q: string): Promise<Chunk[]> {
-            const terms = retrievalTerms(q);
-            if (terms.length === 0) return [];
-
-            console.log(`[chat-response] Lexical fallback for bot ${bot_id}, terms: ${terms.join(",")}`);
-            const { data: readyDocs, error: docsError } = await supabaseAdmin
-                .from("documents")
-                .select("id, filename, file_path")
-                .eq("bot_id", bot_id);
-
-            console.log(`[chat-response] readyDocs count: ${readyDocs?.length ?? 0}, error: ${docsError?.message ?? "none"}`);
-            if (docsError) {
-                console.warn("[chat-response] Lexical fallback docs lookup failed:", docsError.message);
-                return [];
-            }
-            if (!readyDocs?.length) return [];
-
-            const filenameByDocumentId = new Map(
-                readyDocs.map((doc: any) => [doc.id, doc.filename]),
+        let rawChunks = rawRetrievedChunks as Chunk[];
+        if (rawChunks.length === 0 && safeQuery !== retrievalQuery) {
+            const retryFallback = await executeHybridRetrieval(
+                supabaseAdmin,
+                bot_id,
+                safeQuery,
+                embedUserKey,
             );
-            const filePathByDocumentId = new Map(
-                readyDocs.map((doc: any) => [doc.id, doc.file_path]),
-            );
-
-            const { data, error } = await supabaseAdmin
-                .from("embeddings")
-                .select("id, content, document_id")
-                .in("document_id", readyDocs.map((doc: any) => doc.id))
-                .limit(160);
-
-            console.log(`[chat-response] Embeddings fetched for lexical match: ${data?.length ?? 0}, error: ${error?.message ?? "none"}`);
-
-            if (error) {
-                console.warn("[chat-response] Lexical fallback embeddings lookup failed:", error.message);
-                return [];
-            }
-
-            return (data ?? [])
-                .map((row: any) => {
-                    const content = String(row.content ?? "");
-                    const lower = content.toLowerCase();
-                    const score = terms.reduce((sum, term) => {
-                        const stem = term.length > 5 ? term.slice(0, 4) : term;
-                        if (lower.includes(term)) {
-                            return sum + (lower.slice(0, 500).includes(term) ? 2 : 1);
-                        } else if (lower.includes(stem)) {
-                            return sum + 0.5;
-                        }
-                        return sum;
-                    }, 0);
-                    return {
-                        id: row.id,
-                        content,
-                        document_id: row.document_id,
-                        filename: filenameByDocumentId.get(row.document_id),
-                        source_url: filePathByDocumentId.get(row.document_id),
-                        similarity: score / Math.max(terms.length, 1),
-                    };
-                })
-                .filter((chunk: Chunk) => chunk.content.trim().length > 0 && chunk.similarity > 0)
-                .sort((a: Chunk, b: Chunk) => b.similarity - a.similarity)
-                .slice(0, RAG_MATCH_COUNT);
+            rawChunks = retryFallback.chunks as Chunk[];
         }
 
-        async function rerankChunks(q: string, candidates: Chunk[]): Promise<Chunk[]> {
-            const cap = (arr: Chunk[]) => arr.slice(0, RAG_PROMPT_MAX_CHUNKS);
-            if (candidates.length === 0) return [];
+        const { count: docCount } = await supabaseAdmin
+            .from("documents")
+            .select("id", { count: "exact", head: true })
+            .eq("bot_id", bot_id);
+        const knowledgeDocumentCount = docCount ?? 0;
 
-            const cohereKey = Deno.env.get("COHERE_API_KEY");
-            if (!cohereKey) return cap(candidates);
-
-            try {
-                const res = await fetch("https://api.cohere.com/v1/rerank", {
-                    method: "POST",
-                    headers: { "Authorization": `Bearer ${cohereKey}`, "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        model: "rerank-english-v3.0",
-                        query: q,
-                        documents: candidates.map((c) => c.content),
-                        top_n: Math.min(candidates.length, 12),
-                        return_documents: false,
-                    }),
-                });
-                if (!res.ok) return cap(candidates);
-                const data = await res.json();
-                const results = data.results as Array<{ index: number; relevance_score: number }>;
-                if (!results?.length) return cap(candidates);
-
-                const orderedAll = results.map((r) => candidates[r.index]);
-                const highConf = results
-                    .filter((r) => r.relevance_score >= 0.85)
-                    .map((r) => candidates[r.index]);
-                const baseOrdered = highConf.length > 0 ? highConf : orderedAll;
-
-                const softFiltered = results
-                    .filter((r) => r.relevance_score >= RAG_COHERE_MIN_SCORE)
-                    .map((r) => candidates[r.index]);
-                const chosen = softFiltered.length > 0 ? softFiltered : baseOrdered;
-                return cap(chosen);
-            } catch {
-                return cap(candidates);
-            }
-        }
-
-        if (rawChunks.length === 0) {
-            rawChunks = await lexicalFallbackChunks(retrievalQuery);
-            if (rawChunks.length === 0 && safeQuery !== retrievalQuery) {
-                rawChunks = await lexicalFallbackChunks(safeQuery);
-            }
-            if (rawChunks.length === 0) {
-                const { data: allDocs } = await supabaseAdmin
-                    .from("documents")
-                    .select("id, filename, file_path")
-                    .eq("bot_id", bot_id);
-
-                if (allDocs && allDocs.length > 0) {
-                    const docIds = allDocs.map((d: any) => d.id);
-                    const { data: allEmbs } = await supabaseAdmin
-                        .from("embeddings")
-                        .select("id, content, document_id")
-                        .in("document_id", docIds)
-                        .limit(10);
-
-                    if (allEmbs && allEmbs.length > 0) {
-                        const docMap = new Map(allDocs.map((d: any) => [d.id, d.filename]));
-                        rawChunks = allEmbs.map((e: any) => ({
-                            id: e.id,
-                            content: String(e.content ?? ""),
-                            document_id: e.document_id,
-                            filename: docMap.get(e.document_id),
-                            similarity: 0.5,
-                        }));
-                    }
-                }
-            }
-            console.log(`[chat-response] Final retrieved chunks: ${rawChunks.length}`);
-
-            try {
-                const res = await fetch("https://api.cohere.com/v1/rerank", {
-                    method: "POST",
-                    headers: { "Authorization": `Bearer ${cohereKey}`, "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        model: "rerank-english-v3.0",
-                        query: q,
-                        documents: candidates.map((c) => c.content),
-                        top_n: Math.min(candidates.length, 12),
-                        return_documents: false,
-                    }),
-                });
-                if (!res.ok) return cap(candidates);
-                const data = await res.json();
-                const results = data.results as Array<{ index: number; relevance_score: number }>;
-                if (!results?.length) return cap(candidates);
-
-                const orderedAll = results.map((r) => candidates[r.index]);
-                const highConf = results
-                    .filter((r) => r.relevance_score >= 0.85)
-                    .map((r) => candidates[r.index]);
-                const baseOrdered = highConf.length > 0 ? highConf : orderedAll;
-
-                const softFiltered = results
-                    .filter((r) => r.relevance_score >= RAG_COHERE_MIN_SCORE)
-                    .map((r) => candidates[r.index]);
-                const chosen = softFiltered.length > 0 ? softFiltered : baseOrdered;
-                return cap(chosen);
-            } catch {
-                return cap(candidates);
-            }
-        }
-
-        let chunks = await rerankChunks(retrievalQuery, rawChunks ?? []);
+        let chunks = await rerankCandidates(retrievalQuery, rawChunks ?? []);
         if (chunks.length === 0 && knowledgeDocumentCount > 0) {
             const entityFallbackQuery = fallbackEntityRetrievalQuery(safeQuery, botNameForRetrieval, businessContextForRetrieval);
             if (entityFallbackQuery) {
-                const lexicalChunks = await lexicalFallbackChunks(entityFallbackQuery);
-                chunks = lexicalChunks.slice(0, RAG_PROMPT_MAX_CHUNKS);
-                console.log(`[chat-response] Entity lexical fallback chunks: ${chunks.length}`);
+                const entityRes = await executeHybridRetrieval(
+                    supabaseAdmin,
+                    bot_id,
+                    entityFallbackQuery,
+                    embedUserKey,
+                );
+                chunks = entityRes.chunks.slice(0, RAG_PROMPT_MAX_CHUNKS);
+                console.log(`[chat-response] Entity fallback chunks: ${chunks.length}`);
             }
         }
         const chunksNeedingSourceUrl = chunks.filter((chunk) => chunk.document_id && !chunk.source_url);
@@ -1184,7 +876,7 @@ serve(async (req) => {
                 }
             }
         }
-        console.log(`[chat-response] Chunks in prompt: ${chunks.length} (cap ${RAG_PROMPT_MAX_CHUNKS}, raw: ${rawChunks?.length ?? 0})`);
+        console.log(`[chat-response] Chunks in prompt: ${chunks.length} (cap ${RAG_PROMPT_MAX_CHUNKS}, raw: ${rawChunks?.length ?? 0}, fallback: ${usedLexicalFallback})`);
 
         const contextText = chunks.map((c: Chunk, idx: number) => {
             const src = (c.filename || "document").replace(/\s+/g, " ").trim();
@@ -1224,9 +916,7 @@ serve(async (req) => {
             businessContext.length > 0 ||
             brandVoice.length > 0 ||
             handoffGuidance.length > 0;
-        const hasKnowledgeBase = documentsCountError
-            ? Array.isArray(rawChunks) && rawChunks.length > 0 && !matchError
-            : knowledgeDocumentCount > 0;
+        const hasKnowledgeBase = knowledgeDocumentCount > 0 || (Array.isArray(rawChunks) && rawChunks.length > 0);
         const isOffTopic = hasKnowledgeBase && !hasContext && !hasBusinessProfile;
         const hasInstructions = !!botConfig?.instructions?.trim();
 
@@ -1234,11 +924,11 @@ serve(async (req) => {
         // Specialized bots NEVER fall back to general LLM knowledge.
         const isSpecialized = hasInstructions || hasKnowledgeBase || hasBusinessProfile;
 
-        console.log(`[chat-response] RAG state: hasContext=${hasContext}, hasKnowledgeBase=${hasKnowledgeBase}, hasBusinessProfile=${hasBusinessProfile}, isOffTopic=${isOffTopic}, isSpecialized=${isSpecialized}, chunks=${chunks?.length ?? 0}, documents=${knowledgeDocumentCount}, matchError=${!!matchError}`);
+        console.log(`[chat-response] RAG state: hasContext=${hasContext}, hasKnowledgeBase=${hasKnowledgeBase}, hasBusinessProfile=${hasBusinessProfile}, isOffTopic=${isOffTopic}, isSpecialized=${isSpecialized}, chunks=${chunks?.length ?? 0}, documents=${knowledgeDocumentCount}`);
 
         if (safeQuery.toLowerCase().startsWith("debug")) {
             return new Response(JSON.stringify({
-                answer: `DEBUG: hasContext=${hasContext}, chunks=${chunks.length}, rawChunks=${rawChunks.length}, docs=${knowledgeDocumentCount}, matchError=${matchError?.message ?? "none"}`,
+                answer: `DEBUG: hasContext=${hasContext}, chunks=${chunks.length}, rawChunks=${rawChunks.length}, docs=${knowledgeDocumentCount}`,
                 chunks: chunks.map(c => ({ id: c.id, content: c.content.slice(0, 100), similarity: c.similarity }))
             }), { headers: { ...cors, "Content-Type": "application/json" }, status: 200 });
         }
@@ -1799,33 +1489,13 @@ serve(async (req) => {
             return "high";
         }
 
-        // ── Helper: auto-handoff on consecutive unresolved support issues ──
-        function hasSupportEscalationIntent(text: string): boolean {
-            const normalized = text.toLowerCase();
-            const supportSignals = [
-                "not working", "doesn't work", "isn't working", "stuck",
-                "issue", "problem", "error", "failed", "failure", "broken",
-                "can't", "cannot", "unable", "urgent", "asap",
-                "refund", "billing", "charged", "payment failed",
-                "support", "help me", "need help",
-            ];
-            const learningSignals = [
-                "explain", "roadmap", "step-by-step", "step by step",
-                "documentation", "docs", "official links", "checklist",
-                "compare", "difference", "where should i start",
-            ];
-
-            return supportSignals.some((signal) => normalized.includes(signal))
-                && !learningSignals.some((signal) => normalized.includes(signal));
-        }
-
+        // ── Helper: auto-handoff on consecutive unresolved inquiries ──
         async function checkAutoHandoff(
             confidence: string,
             conversationId: string | null,
-            currentQuery: string,
+            _currentQuery: string,
         ): Promise<boolean> {
             if (confidence !== "unanswered" || !conversationId) return false;
-            if (!hasSupportEscalationIntent(currentQuery)) return false;
             try {
                 // Check for existing pending/in_progress handoff on this conversation
                 const { data: existing } = await supabaseAdmin
@@ -1837,9 +1507,7 @@ serve(async (req) => {
 
                 if (existing && existing.length > 0) return false; // Already has active handoff
 
-                // Check last 5 assistant messages. Current message is already saved before this
-                // helper runs, so require 5 consecutive unanswered assistant turns before
-                // automatic escalation.
+                // Require 5 consecutive unanswered assistant turns before automatic escalation
                 const { data: recentMsgs } = await supabaseAdmin
                     .from("messages")
                     .select("confidence")
@@ -1854,7 +1522,7 @@ serve(async (req) => {
                 if (consecutiveUnanswered >= 5) {
                     await supabaseAdmin.from("human_handoffs").insert({
                         conversation_id: conversationId,
-                        reason: "Bot unable to answer repeated support issue",
+                        reason: "Bot unable to answer multiple consecutive inquiries",
                         status: "pending",
                     });
                     console.log(`[chat-response] Auto-handoff created for conversation ${conversationId}`);
@@ -2271,6 +1939,7 @@ serve(async (req) => {
             JSON.stringify({
                 answer,
                 conversation_id: null,
+                error_detail: (error as Error)?.message ?? String(error),
             }),
             {
                 headers: { ...cors, "Content-Type": "application/json" },

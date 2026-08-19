@@ -59,7 +59,7 @@ serve(async (req) => {
             .from('bot_configs')
             .insert({
                 bot_id: bot.id,
-                welcome_message: `Hello! I am your ${template_type} assistant. How can I help?`,
+                welcome_message: `Hello! I am your ${sanitizedName} assistant. How can I help you today?`,
                 personality: personality || 'professional',
                 primary_color: '#2563eb'
             })
