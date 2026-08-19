@@ -941,32 +941,31 @@ serve(async (req) => {
             : expandedQuery;
         const retrievalQuery = buildContextualRetrievalQuery(queryWithBotName, retrievalHistory);
 
-        // 3a. Generate query embedding
-        let queryEmbedding: number[];
+        // 3a. Generate query embedding (with graceful degradation to lexical search)
+        let queryEmbedding: number[] | null = null;
         try {
             const embedResult = await embedWithFallback(retrievalQuery, embedUserKey);
             queryEmbedding = embedResult.embedding;
             console.log(`[chat-response] Embedding via ${embedResult.provider}:${embedResult.model}`);
         } catch (err) {
-            if (err instanceof ProviderError) {
-                const r = mapProviderError(err);
-                if (r) return r;
-            }
-            throw err;
+            console.warn(`[chat-response] Embedding generation failed; falling back gracefully to lexical document search:`, (err as Error).message);
+            queryEmbedding = null;
         }
 
         // 3b. Hybrid Vector + Keyword Search (RRF)
         const [matchResult, documentCountResult] = await Promise.all([
-            supabaseAdmin.rpc(
-                "match_documents_hybrid",
-                {
-                    bot_id_param: bot_id,
-                    query_text: retrievalQuery,
-                    query_embedding: queryEmbedding,
-                    match_threshold: RAG_MATCH_THRESHOLD,
-                    match_count: RAG_MATCH_COUNT,
-                },
-            ),
+            queryEmbedding
+                ? supabaseAdmin.rpc(
+                    "match_documents_hybrid",
+                    {
+                        bot_id_param: bot_id,
+                        query_text: retrievalQuery,
+                        query_embedding: queryEmbedding,
+                        match_threshold: RAG_MATCH_THRESHOLD,
+                        match_count: RAG_MATCH_COUNT,
+                    },
+                )
+                : Promise.resolve({ data: null, error: null }),
             supabaseAdmin
                 .from("documents")
                 .select("id", { count: "exact", head: true })

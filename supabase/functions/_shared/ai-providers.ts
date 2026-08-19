@@ -127,7 +127,25 @@ async function fetchWithChatTimeout(
 
 const GEMINI_BASE_URL =
     "https://generativelanguage.googleapis.com/v1beta/models";
-const GEMINI_CHAT_MODEL = "gemini-2.0-flash";
+
+/**
+ * Returns prioritized Gemini model cascade.
+ * If a custom model is set in GEMINI_CHAT_MODEL, it takes top priority.
+ * Models automatically cascade downwards if a model endpoint is unavailable (404/400).
+ */
+export function getGeminiChatModels(): string[] {
+    const custom = Deno.env.get("GEMINI_CHAT_MODEL")?.trim();
+    const cascade = [
+        custom,
+        "gemini-3.6-flash",
+        "gemini-3.1-pro-preview",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-1.5-flash",
+    ].filter((m): m is string => Boolean(m && m.length > 0));
+
+    return [...new Set(cascade)];
+}
 
 const GEMINI_SAFETY_SETTINGS = [
     { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
@@ -162,6 +180,14 @@ function buildGenerationConfig(temperature: number): Record<string, unknown> {
     };
 }
 
+function isModelUnavailableError(status: number, body: string): boolean {
+    if (status === 404) return true;
+    if (status === 400 && (body.includes("not found") || body.includes("not supported") || body.includes("unsupported"))) {
+        return true;
+    }
+    return false;
+}
+
 function geminiMissingTextError(data: any, message: string): ProviderError {
     const blockReason = data?.promptFeedback?.blockReason;
     const finishReason = data?.candidates?.[0]?.finishReason;
@@ -189,6 +215,7 @@ async function geminiChat(
     apiKey: string,
     temperature: number = 0.7,
 ): Promise<ChatResult> {
+    const models = getGeminiChatModels();
     const systemMessage = messages.find((m) => m.role === "system");
     const conversationMessages = messages.filter((m) => m.role !== "system");
 
@@ -207,28 +234,44 @@ async function geminiChat(
         };
     }
 
-    const url =
-        `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
-    const response = await fetchWithChatTimeout(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
-    });
+    let lastError: unknown;
+    for (const model of models) {
+        try {
+            const url = `${GEMINI_BASE_URL}/${model}:generateContent?key=${apiKey}`;
+            const response = await fetchWithChatTimeout(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(requestBody),
+            });
 
-    if (!response.ok) {
-        const body = await response.text();
-        throw new ProviderError(
-            `Gemini chat failed: ${response.status} ${body}`,
-            "gemini",
-            response.status,
-        );
+            if (!response.ok) {
+                const body = await response.text();
+                if (isModelUnavailableError(response.status, body)) {
+                    console.warn(`[ai-providers] Gemini model ${model} unavailable (${response.status}), cascading to next...`);
+                    continue;
+                }
+                throw new ProviderError(
+                    `Gemini chat failed (${model}): ${response.status} ${body}`,
+                    "gemini",
+                    response.status,
+                );
+            }
+
+            const data = await response.json();
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!text) throw geminiMissingTextError(data, `Gemini (${model}) returned empty response`);
+
+            return { text, provider: "gemini", model };
+        } catch (err) {
+            lastError = err;
+            if (err instanceof ProviderError && (err.status === 404 || (err.status === 400 && err.message.includes("not found")))) {
+                continue;
+            }
+            throw err;
+        }
     }
 
-    const data = await response.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw geminiMissingTextError(data, "Gemini returned empty response");
-
-    return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
+    throw lastError || new ProviderError("All Gemini chat models failed in cascade", "gemini", 500);
 }
 
 // ─── Structured RAG Output (JSON Schema Enforcement) ─────────
@@ -258,13 +301,13 @@ export const RAG_EXTRACTION_SCHEMA = {
 /**
  * Gemini call with JSON schema enforcement (RAG mode only).
  * Temperature locked to 0.0. Returns raw JSON string matching RAG_EXTRACTION_SCHEMA.
- * Does NOT fall back to Groq — Groq does not support responseSchema.
- * Caller should catch ProviderError and fall back to sanitizeAnswer path if needed.
+ * Automatically cascades through models (3.6 -> 3.1 -> 2.5 -> 2.0).
  */
 export async function geminiChatStructured(
     messages: ChatMessage[],
     apiKey: string,
 ): Promise<ChatResult> {
+    const models = getGeminiChatModels();
     const systemMessage = messages.find((m) => m.role === "system");
     const conversationMessages = messages.filter((m) => m.role !== "system");
 
@@ -277,7 +320,6 @@ export async function geminiChatStructured(
             temperature: 0.0,
             topP: 0.1,
             topK: 1,
-            // Aligned with buildGenerationConfig RAG cap — structured path must match.
             maxOutputTokens: 900,
             responseMimeType: "application/json",
             responseSchema: RAG_EXTRACTION_SCHEMA,
@@ -291,33 +333,49 @@ export async function geminiChatStructured(
         };
     }
 
-    const url = `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
-    const response = await fetchWithChatTimeout(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
-    });
+    let lastError: unknown;
+    for (const model of models) {
+        try {
+            const url = `${GEMINI_BASE_URL}/${model}:generateContent?key=${apiKey}`;
+            const response = await fetchWithChatTimeout(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(requestBody),
+            });
 
-    if (!response.ok) {
-        const body = await response.text();
-        throw new ProviderError(
-            `Gemini structured chat failed: ${response.status} ${body}`,
-            "gemini",
-            response.status,
-        );
+            if (!response.ok) {
+                const body = await response.text();
+                if (isModelUnavailableError(response.status, body)) {
+                    console.warn(`[ai-providers] Gemini structured model ${model} unavailable (${response.status}), cascading to next...`);
+                    continue;
+                }
+                throw new ProviderError(
+                    `Gemini structured chat failed (${model}): ${response.status} ${body}`,
+                    "gemini",
+                    response.status,
+                );
+            }
+
+            const data = await response.json();
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!text) throw geminiMissingTextError(data, `Gemini structured (${model}) response empty`);
+
+            return { text, provider: "gemini", model };
+        } catch (err) {
+            lastError = err;
+            if (err instanceof ProviderError && (err.status === 404 || (err.status === 400 && err.message.includes("not found")))) {
+                continue;
+            }
+            throw err;
+        }
     }
 
-    const data = await response.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw geminiMissingTextError(data, "Gemini structured response empty");
-
-    return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
+    throw lastError || new ProviderError("All Gemini structured models failed in cascade", "gemini", 500);
 }
 
 /**
  * Gemini chat with function calling support.
- * If Gemini returns a functionCall, returns it for the caller to execute.
- * If Gemini returns text, returns it as a normal ChatResult.
+ * Cascades across model list if a model is unavailable.
  */
 export async function geminiChatWithTools(
     messages: ChatMessage[],
@@ -325,6 +383,7 @@ export async function geminiChatWithTools(
     apiKey: string,
     temperature: number = 0.7,
 ): Promise<ChatResult & { functionCall?: FunctionCallResult }> {
+    const models = getGeminiChatModels();
     const systemMessage = messages.find((m) => m.role === "system");
     const conversationMessages = messages.filter((m) => m.role !== "system");
 
@@ -350,46 +409,61 @@ export async function geminiChatWithTools(
         };
     }
 
-    const url = `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
-    const response = await fetchWithChatTimeout(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
-    });
+    let lastError: unknown;
+    for (const model of models) {
+        try {
+            const url = `${GEMINI_BASE_URL}/${model}:generateContent?key=${apiKey}`;
+            const response = await fetchWithChatTimeout(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(requestBody),
+            });
 
-    if (!response.ok) {
-        const body = await response.text();
-        throw new ProviderError(
-            `Gemini tool call failed: ${response.status} ${body}`,
-            "gemini",
-            response.status,
-        );
+            if (!response.ok) {
+                const body = await response.text();
+                if (isModelUnavailableError(response.status, body)) {
+                    console.warn(`[ai-providers] Gemini tool model ${model} unavailable (${response.status}), cascading...`);
+                    continue;
+                }
+                throw new ProviderError(
+                    `Gemini tool call failed (${model}): ${response.status} ${body}`,
+                    "gemini",
+                    response.status,
+                );
+            }
+
+            const data = await response.json();
+            const parts = data?.candidates?.[0]?.content?.parts;
+
+            if (!parts?.length) {
+                throw geminiMissingTextError(data, `Gemini (${model}) returned empty response`);
+            }
+
+            const fnCallPart = parts.find((p: any) => p.functionCall);
+            if (fnCallPart?.functionCall) {
+                return {
+                    text: "",
+                    provider: "gemini",
+                    model,
+                    functionCall: {
+                        name: fnCallPart.functionCall.name,
+                        args: fnCallPart.functionCall.args ?? {},
+                    },
+                };
+            }
+
+            const text = parts.find((p: any) => p.text)?.text ?? "";
+            return { text, provider: "gemini", model };
+        } catch (err) {
+            lastError = err;
+            if (err instanceof ProviderError && (err.status === 404 || (err.status === 400 && err.message.includes("not found")))) {
+                continue;
+            }
+            throw err;
+        }
     }
 
-    const data = await response.json();
-    const parts = data?.candidates?.[0]?.content?.parts;
-
-    if (!parts?.length) {
-        throw geminiMissingTextError(data, "Gemini returned empty response");
-    }
-
-    // Check if Gemini wants to call a function
-    const fnCallPart = parts.find((p: any) => p.functionCall);
-    if (fnCallPart?.functionCall) {
-        return {
-            text: "",
-            provider: "gemini",
-            model: GEMINI_CHAT_MODEL,
-            functionCall: {
-                name: fnCallPart.functionCall.name,
-                args: fnCallPart.functionCall.args ?? {},
-            },
-        };
-    }
-
-    // Normal text response
-    const text = parts.find((p: any) => p.text)?.text ?? "";
-    return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
+    throw lastError || new ProviderError("All Gemini tool models failed in cascade", "gemini", 500);
 }
 
 /**
@@ -403,6 +477,7 @@ export async function geminiChatWithFunctionResponse(
     apiKey: string,
     temperature: number = 0.7,
 ): Promise<ChatResult> {
+    const models = getGeminiChatModels();
     const systemMessage = messages.find((m) => m.role === "system");
     const conversationMessages = messages.filter((m) => m.role !== "system");
 
@@ -411,12 +486,10 @@ export async function geminiChatWithFunctionResponse(
             role: m.role === "assistant" ? "model" : "user",
             parts: [{ text: m.content }],
         })),
-        // Gemini's function call (model's turn)
         {
             role: "model",
             parts: [{ functionCall: { name: functionName, args: {} } }],
         },
-        // Our function response
         {
             role: "function",
             parts: [{
@@ -447,27 +520,44 @@ export async function geminiChatWithFunctionResponse(
         };
     }
 
-    const url = `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
-    const response = await fetchWithChatTimeout(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
-    });
+    let lastError: unknown;
+    for (const model of models) {
+        try {
+            const url = `${GEMINI_BASE_URL}/${model}:generateContent?key=${apiKey}`;
+            const response = await fetchWithChatTimeout(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(requestBody),
+            });
 
-    if (!response.ok) {
-        const body = await response.text();
-        throw new ProviderError(
-            `Gemini function response failed: ${response.status} ${body}`,
-            "gemini",
-            response.status,
-        );
+            if (!response.ok) {
+                const body = await response.text();
+                if (isModelUnavailableError(response.status, body)) {
+                    console.warn(`[ai-providers] Gemini function response model ${model} unavailable (${response.status}), cascading...`);
+                    continue;
+                }
+                throw new ProviderError(
+                    `Gemini function response failed (${model}): ${response.status} ${body}`,
+                    "gemini",
+                    response.status,
+                );
+            }
+
+            const data = await response.json();
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!text) throw geminiMissingTextError(data, `Gemini (${model}) returned empty after function call`);
+
+            return { text, provider: "gemini", model };
+        } catch (err) {
+            lastError = err;
+            if (err instanceof ProviderError && (err.status === 404 || (err.status === 400 && err.message.includes("not found")))) {
+                continue;
+            }
+            throw err;
+        }
     }
 
-    const data = await response.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw geminiMissingTextError(data, "Gemini returned empty after function call");
-
-    return { text, provider: "gemini", model: GEMINI_CHAT_MODEL };
+    throw lastError || new ProviderError("All Gemini function models failed in cascade", "gemini", 500);
 }
 
 // Streaming version — returns a ReadableStream of text chunks
@@ -476,6 +566,7 @@ async function geminiChatStream(
     apiKey: string,
     temperature: number = 0.7,
 ): Promise<{ stream: ReadableStream<string>; provider: string; model: string }> {
+    const models = getGeminiChatModels();
     const systemMessage = messages.find((m) => m.role === "system");
     const conversationMessages = messages.filter((m) => m.role !== "system");
 
@@ -494,126 +585,156 @@ async function geminiChatStream(
         };
     }
 
-    const url =
-        `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:streamGenerateContent?alt=sse&key=${apiKey}`;
-    const response = await fetchWithChatTimeout(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
-    });
+    let lastError: unknown;
+    for (const model of models) {
+        try {
+            const url = `${GEMINI_BASE_URL}/${model}:streamGenerateContent?alt=sse&key=${apiKey}`;
+            const response = await fetchWithChatTimeout(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(requestBody),
+            });
 
-    if (!response.ok) {
-        const body = await response.text();
-        throw new ProviderError(
-            `Gemini stream failed: ${response.status} ${body}`,
-            "gemini",
-            response.status,
-        );
+            if (!response.ok) {
+                const body = await response.text();
+                if (isModelUnavailableError(response.status, body)) {
+                    console.warn(`[ai-providers] Gemini stream model ${model} unavailable (${response.status}), cascading...`);
+                    continue;
+                }
+                throw new ProviderError(
+                    `Gemini stream failed (${model}): ${response.status} ${body}`,
+                    "gemini",
+                    response.status,
+                );
+            }
+
+            const reader = response.body!.getReader();
+            const decoder = new TextDecoder();
+
+            const stream = new ReadableStream<string>({
+                async pull(controller) {
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) {
+                            controller.close();
+                            return;
+                        }
+                        const text = decoder.decode(value, { stream: true });
+                        for (const line of text.split("\n")) {
+                            if (!line.startsWith("data: ")) continue;
+                            try {
+                                const json = JSON.parse(line.slice(6));
+                                const chunk = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+                                if (chunk) controller.enqueue(chunk);
+                            } catch {
+                                // skip malformed lines
+                            }
+                        }
+                    }
+                },
+                cancel() {
+                    reader.cancel();
+                },
+            });
+
+            return { stream, provider: "gemini", model };
+        } catch (err) {
+            lastError = err;
+            if (err instanceof ProviderError && (err.status === 404 || (err.status === 400 && err.message.includes("not found")))) {
+                continue;
+            }
+            throw err;
+        }
     }
 
-    // Transform Gemini SSE into a stream of plain text chunks
-    const reader = response.body!.getReader();
-    const decoder = new TextDecoder();
-
-    const stream = new ReadableStream<string>({
-        async pull(controller) {
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) {
-                    controller.close();
-                    return;
-                }
-                const text = decoder.decode(value, { stream: true });
-                // Gemini SSE sends "data: {...}\n\n" lines
-                for (const line of text.split("\n")) {
-                    if (!line.startsWith("data: ")) continue;
-                    try {
-                        const json = JSON.parse(line.slice(6));
-                        const chunk = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-                        if (chunk) controller.enqueue(chunk);
-                    } catch {
-                        // skip malformed lines
-                    }
-                }
-            }
-        },
-        cancel() {
-            reader.cancel();
-        },
-    });
-
-    return { stream, provider: "gemini", model: GEMINI_CHAT_MODEL };
+    throw lastError || new ProviderError("All Gemini stream models failed in cascade", "gemini", 500);
 }
 
-// ─── Dynamic Embed Model Discovery ──────────────────────────
+// ─── Dynamic Embed Model Discovery & Robust Fallback ──────────
+
+const EMBEDDING_CANDIDATE_MODELS = [
+    "text-embedding-004",
+    "gemini-embedding-001",
+    "embedding-001",
+];
 
 let _cachedEmbedModel: string | null = null;
 
 async function discoverEmbedModel(apiKey: string): Promise<string> {
     if (_cachedEmbedModel) return _cachedEmbedModel;
 
-    const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`,
-    );
-    if (!res.ok) {
-        throw new ProviderError(`ListModels failed: ${res.status}`, "gemini", res.status);
-    }
-
-    const data = await res.json();
-    const embedModel = (data.models as any[])?.find((m) =>
-        m.supportedGenerationMethods?.includes("embedContent"),
-    );
-
-    if (!embedModel) {
-        // List all available models in error for debugging
-        const names = (data.models as any[])?.map((m) => m.name).join(", ") ?? "none";
-        throw new ProviderError(
-            `No embedding model found. Available models: ${names}`,
-            "gemini",
-            404,
+    try {
+        const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`,
         );
+        if (res.ok) {
+            const data = await res.json();
+            const embedModel = (data.models as any[])?.find((m) =>
+                m.supportedGenerationMethods?.includes("embedContent"),
+            );
+            if (embedModel) {
+                _cachedEmbedModel = embedModel.name.replace("models/", "");
+                console.log(`[ai-providers] Discovered embedding model: ${_cachedEmbedModel}`);
+                return _cachedEmbedModel!;
+            }
+        }
+    } catch (e) {
+        console.warn("[ai-providers] ListModels discovery failed, falling back to static list:", e);
     }
 
-    // model.name is like "models/text-embedding-004", strip prefix
-    _cachedEmbedModel = embedModel.name.replace("models/", "");
-    console.log(`[ai-providers] Discovered embedding model: ${_cachedEmbedModel}`);
-    return _cachedEmbedModel!;
+    _cachedEmbedModel = "text-embedding-004";
+    return _cachedEmbedModel;
 }
 
 async function geminiEmbed(
     input: string,
     apiKey: string,
 ): Promise<EmbedResult> {
-    // Auto-discover the correct embedding model for this API key
-    const model = await discoverEmbedModel(apiKey);
+    const discovered = await discoverEmbedModel(apiKey);
+    const modelsToTry = [...new Set([discovered, ...EMBEDDING_CANDIDATE_MODELS])];
 
-    const url =
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${apiKey}`;
-    const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            content: { parts: [{ text: input }] },
-            outputDimensionality: 1536,
-        }),
-    });
+    let lastError: unknown;
+    for (const model of modelsToTry) {
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${apiKey}`;
+            const response = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    content: { parts: [{ text: input }] },
+                    outputDimensionality: 1536,
+                }),
+            });
 
-    if (!response.ok) {
-        const body = await response.text();
-        throw new ProviderError(
-            `Gemini embed failed: ${response.status} ${body}`,
-            "gemini",
-            response.status,
-        );
+            if (!response.ok) {
+                const body = await response.text();
+                if (isModelUnavailableError(response.status, body)) {
+                    console.warn(`[ai-providers] Embedding model ${model} unavailable (${response.status}), trying next candidate...`);
+                    continue;
+                }
+                throw new ProviderError(
+                    `Gemini embed failed (${model}): ${response.status} ${body}`,
+                    "gemini",
+                    response.status,
+                );
+            }
+
+            const data = await response.json();
+            const embedding = data?.embedding?.values;
+            if (embedding?.length) {
+                _cachedEmbedModel = model;
+                return { embedding, provider: "gemini", model };
+            }
+        } catch (err) {
+            lastError = err;
+            if (err instanceof ProviderError && (err.status === 404 || (err.status === 400 && err.message.includes("not found")))) {
+                continue;
+            }
+            throw err;
+        }
     }
 
-    const data = await response.json();
-    const embedding = data?.embedding?.values;
-    if (!embedding?.length) {
-        throw new ProviderError("Gemini returned empty embedding", "gemini", 500);
-    }
-
-    return { embedding, provider: "gemini", model };
+    throw lastError || new ProviderError("All Gemini embedding model candidates failed", "gemini", 500);
 }
 
 // ─── Gemini PDF OCR (Vision) ─────────────────────────────────
@@ -622,47 +743,65 @@ export async function geminiExtractPdfText(
     base64Pdf: string,
     apiKey: string,
 ): Promise<string> {
-    const url =
-        `${GEMINI_BASE_URL}/${GEMINI_CHAT_MODEL}:generateContent?key=${apiKey}`;
-    const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            contents: [
-                {
-                    role: "user",
-                    parts: [
+    const models = getGeminiChatModels();
+    let lastError: unknown;
+
+    for (const model of models) {
+        try {
+            const url = `${GEMINI_BASE_URL}/${model}:generateContent?key=${apiKey}`;
+            const response = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    contents: [
                         {
-                            text:
-                                "Extract all text from this PDF document. Return only the raw text content, preserving paragraphs and key-value pairs. Do not add any markdown, commentary, or formatting.",
-                        },
-                        {
-                            inline_data: {
-                                mime_type: "application/pdf",
-                                data: base64Pdf,
-                            },
+                            role: "user",
+                            parts: [
+                                {
+                                    text:
+                                        "Extract all text from this PDF document. Return only the raw text content, preserving paragraphs and key-value pairs. Do not add any markdown, commentary, or formatting.",
+                                },
+                                {
+                                    inline_data: {
+                                        mime_type: "application/pdf",
+                                        data: base64Pdf,
+                                    },
+                                },
+                            ],
                         },
                     ],
-                },
-            ],
-            safetySettings: GEMINI_SAFETY_SETTINGS,
-        }),
-    });
+                    safetySettings: GEMINI_SAFETY_SETTINGS,
+                }),
+            });
 
-    if (!response.ok) {
-        const body = await response.text();
-        throw new ProviderError(
-            `Gemini PDF OCR failed: ${response.status} ${body}`,
-            "gemini",
-            response.status,
-        );
+            if (!response.ok) {
+                const body = await response.text();
+                if (isModelUnavailableError(response.status, body)) {
+                    console.warn(`[ai-providers] Gemini PDF OCR model ${model} unavailable (${response.status}), cascading...`);
+                    continue;
+                }
+                throw new ProviderError(
+                    `Gemini PDF OCR failed (${model}): ${response.status} ${body}`,
+                    "gemini",
+                    response.status,
+                );
+            }
+
+            const data = await response.json();
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!text) throw geminiMissingTextError(data, `Gemini OCR (${model}) returned empty result`);
+
+            return text;
+        } catch (err) {
+            lastError = err;
+            if (err instanceof ProviderError && (err.status === 404 || (err.status === 400 && err.message.includes("not found")))) {
+                continue;
+            }
+            throw err;
+        }
     }
 
-    const data = await response.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw geminiMissingTextError(data, "Gemini OCR returned empty result");
-
-    return text;
+    throw lastError || new ProviderError("All Gemini PDF OCR models failed", "gemini", 500);
 }
 
 // ─── NVIDIA NIM (OpenAI-compatible chat completions) ───────────
