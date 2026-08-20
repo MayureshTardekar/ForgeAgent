@@ -37,7 +37,7 @@ const legalLinks = [
 
 const socialLinks = [
   { href: 'https://x.com', icon: Twitter, label: 'Twitter/X' },
-  { href: 'https://github.com/MayureshTardekar/agent-forge', icon: Github, label: 'GitHub' },
+  { href: 'https://github.com/MayureshTardekar/ForgeAgent', icon: Github, label: 'GitHub' },
   { href: 'https://www.linkedin.com/in/mayuop', icon: Linkedin, label: 'LinkedIn' },
   { href: 'mailto:mayutardekar1205@gmail.com', icon: Mail, label: 'Email' },
 ];

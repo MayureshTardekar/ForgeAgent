@@ -79,43 +79,14 @@ serve(async (req) => {
         let { document_id, bot_id } = reqBody;
 
         let user: any = null;
-        if (!isServiceRole && !bot_id) {
+        if (!isServiceRole) {
             const auth = await requireSessionUser(req, _cors);
             if (!auth.ok) return auth.response;
             user = auth.user;
         }
 
-        if (!document_id && bot_id) {
-            const filePath = `${bot_id}/mayuresh_portfolio_memory.md`;
-            const { data: existingDoc } = await supabaseAdmin
-                .from("documents")
-                .select("*")
-                .eq("bot_id", bot_id)
-                .eq("filename", "mayuresh_portfolio_memory.md")
-                .maybeSingle();
-
-            if (existingDoc) {
-                document_id = existingDoc.id;
-            } else {
-                const { data: newDoc, error: createErr } = await supabaseAdmin
-                    .from("documents")
-                    .insert({
-                        bot_id,
-                        filename: "mayuresh_portfolio_memory.md",
-                        file_path: filePath,
-                        status: "processing"
-                    })
-                    .select()
-                    .single();
-                if (createErr || !newDoc) {
-                    return corsJson({ error: createErr?.message || "Failed to create document record" }, 500);
-                }
-                document_id = newDoc.id;
-            }
-        }
-
         if (!document_id || !UUID_REGEX.test(document_id)) {
-            return corsJson({ error: "Invalid document ID" }, 400);
+            return corsJson({ error: "Invalid or missing document_id" }, 400);
         }
 
         // Fetch document and verify ownership: document → bot → user

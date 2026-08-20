@@ -121,14 +121,25 @@ dist
 # Supabase
 supabase/functions/_shared/deno.lock
 
-# Project cleanup
-docs/
+# Project cleanup & scratch files
+docs/interview/
+docs/interview.md
+!docs/screenshots/
 .lovableignore
 .claude/
+*.local.json
+antigravity-global-rules.md
 vite.config.ts.timestamp*
+*.timestamp-*.mjs
+*.memory.md
+mayuresh_portfolio_memory.md
+Might to do.txt
+security_Break.md
+
 # Added by code-review-graph
 .code-review-graph/
 
 # Supabase local/generated files
 supabase/.temp/
 supabase/schema.sql
+
