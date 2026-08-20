@@ -286,7 +286,7 @@ export const RAG_EXTRACTION_SCHEMA = {
         answer: {
             type: "string",
             description:
-                "Comprehensive and well-described answer using clean markdown. For multi-item topics (education, projects, features, steps, skills), format with structured bullets and bold headings (e.g. '* **Item**: Details'). Conclude with a natural contextual follow-up question inviting the user to explore related topics. NO 'Based on...' preambles. Exactly NULL_RESULT if context is insufficient.",
+                "Crisp, clear answer using clean markdown. For broad multi-item overviews, provide a crisp 1-2 sentence summary per item (e.g. '* **Item**: 1-2 line summary'). For specific drill-downs, provide full technical details. Conclude with a natural contextual follow-up question. NO 'Based on...' preambles. Exactly NULL_RESULT if context is insufficient.",
         },
         citations: {
             type: "array",

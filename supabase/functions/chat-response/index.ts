@@ -217,12 +217,11 @@ function isContextualFollowup(raw: string): boolean {
 }
 
 function isReadMoreRequest(raw: string): boolean {
-    return /\b(read more|learn more|more about|more bout|where (?:i can|we can|i|can i|can we) (?:read|learn)|where to (?:read|learn))\b/i.test(raw);
+    return /^(where\s+(?:can\s+i|can\s+we|to)\s+(?:read|learn|find\s+docs?|see\s+documentation)|(?:give|send|show|share)\s+(?:me\s+)?(?:the\s+)?(?:docs?|documentation|links?|official\s+links?)|docs?\s+links?)$/i.test(raw.trim());
 }
 
 function isStandaloneReadMoreRequest(raw: string): boolean {
-    if (!isReadMoreRequest(raw)) return false;
-    return !/\b(what|why|how|explain|define|compare|roadmap|steps?|build|built|created?|made)\b/i.test(raw);
+    return isReadMoreRequest(raw);
 }
 
 function buildContextualRetrievalQuery(raw: string, history: ChatMessage[]): string {
@@ -987,15 +986,16 @@ serve(async (req) => {
             promptParts.push(
                 "",
                 "=== EXTRACTION & PRESENTATION RULES (RAG) ===",
-                "You are an intelligent, enterprise-grade AI assistant. Use the CONTEXT chunks below to answer the user's question clearly, thoroughly, and engagingly.",
+                "You are an intelligent, enterprise-grade AI assistant. Use the CONTEXT chunks below to answer the user's question clearly, concisely, and engagingly.",
                 "",
-                "PRESENTATION & ENGAGEMENT CONTRACT:",
-                "1. Direct & Comprehensive: Lead with a clear opening sentence, followed by rich, well-described details synthesized from the context.",
-                "2. Structured Bullets & Hierarchy: When presenting multiple items, qualifications, degrees, projects, features, pricing, or skills, ALWAYS format with structured markdown bullets (* **Title / Entity**: Full details and highlights).",
-                "3. Visual Polish: Use bold formatting on key names, metrics, technologies, institutions, and core facts for instant scannability.",
-                "4. Contextual Follow-Up: Conclude responses naturally with a relevant follow-up question that invites the user to explore related topics from the context.",
-                "5. BANNED openers: 'Based on', 'According to', 'The context', 'The provided', 'It appears', 'It seems'.",
-                "6. Grounded Facts: Answer ONLY using facts from the CONTEXT below. Do not hallucinate or extrapolate.",
+                "PRESENTATION & ENGAGEMENT CONTRACT (PROGRESSIVE DISCLOSURE):",
+                "1. Crisp & High-Signal: Lead with a direct opening sentence. Avoid overwhelming walls of text or dumping the entire raw database in one turn.",
+                "2. Progressive Disclosure on Broad Queries: When the user asks a broad question (e.g. overview of projects, products, services, features, plans, or education), summarize each item in 1-2 punchy, informative sentences (* **Item / Entity**: 1-2 line summary of purpose and key highlight). Do NOT dump exhaustive internal configs, sub-tiers, or technical blueprints upfront.",
+                "3. In-Depth on Specific Drill-Downs: When the user asks about a specific item, topic, or technical question (e.g. 'tell me more about X', 'how does Y work?'), provide a thorough, deep-dive explanation with technical details and steps.",
+                "4. Visual Scannability: Use clean markdown bullet points with bold formatting on key names, metrics, and technologies.",
+                "5. Contextual Invitation: Conclude responses naturally with a relevant follow-up question inviting the user to explore deeper into any specific item or topic.",
+                "6. BANNED openers: 'Based on', 'According to', 'The context', 'The provided', 'It appears', 'It seems'.",
+                "7. Grounded Facts: Answer ONLY using facts from the CONTEXT below. Do not hallucinate or extrapolate.",
                 "==============================================",
                 "",
                 "=== CONTEXT ===",
