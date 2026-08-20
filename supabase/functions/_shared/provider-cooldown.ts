@@ -5,7 +5,7 @@
 
 const cooldownUntilMs = new Map<string, number>();
 
-export const PROVIDER_COOLDOWN_MS = 90_000;
+export const PROVIDER_COOLDOWN_MS = 20_000;
 
 export function providerCooldownKeyGeminiChat(slotIndex: number): string {
     return `gemini:chat:${slotIndex}`;
