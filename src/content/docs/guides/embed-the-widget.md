@@ -9,7 +9,7 @@ Copy the snippet from the bot's **Overview** tab. It looks like this:
 <script>
   (function () {
     var s = document.createElement('script');
-    s.src = 'https://your-deployment.example/widget.js';
+    s.src = 'https://forgeagent.in/widget.js';
     s.async = true;
     s.dataset.botId = 'YOUR_BOT_ID';
     document.body.appendChild(s);
@@ -39,7 +39,7 @@ Example with several options:
 
 ```html
 <script
-  src="https://your-deployment.example/widget.js"
+  src="https://forgeagent.in/widget.js"
   data-bot-id="YOUR_BOT_ID"
   data-position="bottom-left"
   data-color="#0f766e"
@@ -96,8 +96,8 @@ If the allow-list is empty, widget requests from any origin are refused. This is
 If your site sends a CSP header, allow the widget origin in `script-src` and `frame-src`:
 
 ```text
-script-src 'self' https://your-deployment.example;
-frame-src  https://your-deployment.example;
+script-src 'self' https://forgeagent.in;
+frame-src  https://forgeagent.in;
 ```
 
 ## Troubleshooting

@@ -1,6 +1,6 @@
 ForgeAgent is a multi-tenant platform for building retrieval-augmented (RAG) chatbots that answer from your own documents instead of from the model's general memory. You create a bot, give it a knowledge base, choose how it should behave, and drop a single script tag on your website.
 
-The project started as a security evaluation: most "chatbot builder" products are easy to launch but hard to reason about once untrusted documents and multiple tenants enter the picture. ForgeAgent keeps the builder workflow simple while putting guardrails in the request path rather than in a prompt.
+Most chatbot builder products are easy to launch but hard to reason about once untrusted documents and multiple tenants enter the picture. ForgeAgent keeps the builder workflow simple while putting guardrails in the request path rather than in a prompt.
 
 ## What you can do
 
@@ -25,9 +25,6 @@ Each stage is described in more detail in [Core concepts](/docs/getting-started/
 ## Who this is for
 
 The dashboard is built for people who want a working assistant without maintaining a vector database by hand. The API and webhook surface is there for teams that want to embed the same bot in a product, a help centre or an internal tool.
-
-> **Note**
-> ForgeAgent is a final-year MCA project, not a hosted commercial service. The deployment you are reading about runs on Supabase and a Vite front end. Treat the numbers and limits in these pages as the defaults of this deployment, not as a service-level agreement.
 
 ## Next steps
 

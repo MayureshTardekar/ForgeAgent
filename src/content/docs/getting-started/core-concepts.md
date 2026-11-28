@@ -2,7 +2,7 @@ The dashboard uses a small vocabulary consistently. This page defines each term 
 
 ## Tenant and workspace
 
-A **tenant** is one signed-in account and everything it owns: bots, documents, conversations, API keys and webhooks. Tenants are isolated with Postgres row-level security, so a query made with one user's session cannot read another user's rows. There is no shared "organisation" layer in this deployment; one account is one tenant.
+A **tenant** is one signed-in account and everything it owns: bots, documents, conversations, API keys and webhooks. Tenants are isolated with Postgres row-level security, so a query made with one user's session cannot read another user's rows. There is no shared "organisation" layer; one account is one tenant.
 
 ## Bot
 

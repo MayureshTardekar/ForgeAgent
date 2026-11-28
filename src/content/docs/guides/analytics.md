@@ -45,7 +45,7 @@ A request that fails before generation may appear in neither table. Treat small 
 
 ## Exporting
 
-The current deployment does not provide a CSV export from the analytics page. Use the API or query the `messages` and `usage_logs` tables directly if you need raw data. See [API reference](/docs/reference/api/chat) for the request shape and [Configuration](/docs/reference/configuration) for the database connection details.
+The analytics page does not provide a CSV export yet. Use the API or query the `messages` and `usage_logs` tables directly if you need raw data. See [API reference](/docs/reference/api/chat) for the request shape and [Configuration](/docs/reference/configuration) for the database connection details.
 
 ## Related pages
 

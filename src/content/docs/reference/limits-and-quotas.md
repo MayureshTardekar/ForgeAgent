@@ -1,4 +1,4 @@
-Limits exist to keep a shared deployment predictable and to stop a runaway loop from exhausting provider quotas. All values below are the defaults of this deployment.
+Limits exist to keep the platform predictable for everyone and to stop a runaway loop from exhausting provider quotas. All values below are the current plan defaults.
 
 ## Plan limits
 

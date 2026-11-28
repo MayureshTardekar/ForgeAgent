@@ -2,7 +2,7 @@ This page walks through the shortest path from an empty dashboard to a bot answe
 
 ## Before you start
 
-You need an account on the deployment you are using, and at least one document or public URL that describes your product. A support FAQ, a pricing page or an onboarding guide all work well.
+You need a ForgeAgent account and at least one document or public URL that describes your product. A support FAQ, a pricing page or an onboarding guide all work well.
 
 > **Tip**
 > Start with a small, clean document. A ten-page PDF with clear headings gives better answers than a 200-page export with tables and footers.

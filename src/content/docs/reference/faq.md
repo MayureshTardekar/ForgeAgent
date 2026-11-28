@@ -1,6 +1,6 @@
-## Is ForgeAgent a hosted product?
+## Do I need to host anything myself?
 
-No. It is a final-year MCA project deployed on Supabase and a Vite front end. You can run your own instance, but there is no commercial support contract or uptime guarantee.
+No. ForgeAgent runs as a hosted platform: the dashboard, widget and API are managed for you. You create a bot, embed the script tag or call the API, and the platform handles storage, retrieval and model calls.
 
 ## Which models does it use?
 
@@ -8,7 +8,7 @@ Gemini 2.0 Flash is the primary chat model, with Gemini 2.5 Flash as the first f
 
 ## Do I need my own API key?
 
-No. The deployment ships with platform keys for the default providers. Bring-your-own-key exists for tenants who want their usage billed to their own account or who need a provider the platform does not configure.
+No. The platform ships with keys for the default providers. Bring-your-own-key exists for tenants who want their usage billed to their own account or who need a provider the platform does not configure.
 
 ## Can I use it on more than one website?
 
@@ -44,7 +44,7 @@ Start a new conversation by omitting `conversation_id`. The old transcript remai
 
 ## Where are the limits documented?
 
-See [Limits and quotas](/docs/reference/limits-and-quotas). The values are the defaults of this deployment and can differ if you change the plan table.
+See [Limits and quotas](/docs/reference/limits-and-quotas). The values reflect the current plans and may change as plans evolve.
 
 ## Related pages
 
