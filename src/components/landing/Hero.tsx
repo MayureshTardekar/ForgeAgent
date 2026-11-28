@@ -135,7 +135,7 @@ export function Hero() {
                 size="lg"
                 className="border-border text-foreground hover:bg-muted px-8 py-6 text-lg"
               >
-                <a href="#features">View Documentation</a>
+                <Link to="/docs">View Documentation</Link>
               </Button>
             </motion.div>
           </div>

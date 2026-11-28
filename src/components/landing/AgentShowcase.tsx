@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { gsap } from '@/hooks/useGsapScrollTrigger';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -21,7 +21,7 @@ const AGENTS = [
 // ── Mobile: Simple vertical stack ──
 function MobileAgentShowcase() {
   return (
-    <section className="py-20 px-6 bg-background">
+    <section id="showcase" className="py-20 px-6 bg-background">
       <div className="max-w-3xl mx-auto">
         <motion.h2
           initial={{ opacity: 0, y: 20 }}
@@ -75,7 +75,8 @@ function DesktopAgentShowcase() {
   const cardsRef = useRef<HTMLDivElement>(null);
   const [visibleIndex, setVisibleIndex] = useState(0);
 
-  useEffect(() => {
+  // useLayoutEffect so GSAP unpins before React detaches the section on unmount.
+  useLayoutEffect(() => {
     if (!sectionRef.current) return;
 
     const ctx = gsap.context(() => {
@@ -112,6 +113,7 @@ function DesktopAgentShowcase() {
   return (
     <section
       ref={sectionRef}
+      id="showcase"
       className="relative h-screen flex items-center bg-background overflow-hidden"
     >
       {/* Background gradient */}

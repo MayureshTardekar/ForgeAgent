@@ -20,11 +20,11 @@ const companyLinks = [
 ];
 
 const resourceLinks = [
-  { label: 'Documentation', href: '#', badge: null },
-  { label: 'API Reference', href: '#', badge: null },
-  { label: 'Templates', href: '/dashboard', badge: null },
-  { label: 'Changelog', href: '#', badge: 'NEW' },
-  { label: 'Status Page', href: '#', badge: null },
+  { label: 'Documentation', href: '/docs', badge: null },
+  { label: 'API Reference', href: '/docs/reference/api/chat', badge: null },
+  { label: 'Quickstart', href: '/docs/getting-started/quickstart', badge: null },
+  { label: 'Security', href: '/docs/guides/security', badge: null },
+  { label: 'Troubleshooting', href: '/docs/reference/troubleshooting', badge: null },
 ];
 
 const legalLinks = [

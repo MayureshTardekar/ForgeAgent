@@ -24,6 +24,7 @@ const Analytics = lazy(() => import('@/pages/dashboard/Analytics'));
 const Handoffs = lazy(() => import('@/pages/dashboard/Handoffs'));
 const Settings = lazy(() => import('@/pages/dashboard/Settings'));
 const Embed = lazy(() => import('@/pages/Embed'));
+const Docs = lazy(() => import('@/pages/Docs'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -67,6 +68,8 @@ function App() {
                 <Routes>
                   <Route path="/" element={<Index />} />
                   <Route path="/auth" element={<Auth />} />
+                  <Route path="/docs" element={<Docs />} />
+                  <Route path="/docs/*" element={<Docs />} />
                   <Route path="/dashboard" element={<DashboardLayout />}>
                     <Route index element={<Dashboard />} />
                     <Route path="bots" element={<Bots />} />

@@ -6,6 +6,7 @@ import {
   MessageSquare,
   Users,
   Settings,
+  BookOpen,
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
@@ -68,6 +69,9 @@ export function DashboardSidebar({ collapsed, onToggle }: DashboardSidebarProps)
 
         <div className="my-4 border-t" />
 
+        <NavLink to="/docs" icon={BookOpen} collapsed={collapsed}>
+          Documentation
+        </NavLink>
         <NavLink to="/dashboard/settings" icon={Settings} collapsed={collapsed}>
           Settings
         </NavLink>
